@@ -144,13 +144,166 @@ mod tests {
         assert!(section(dir.path()).is_empty());
         Ok(())
     }
+
+    #[test]
+    fn settings_preserves_order_presets_and_validation() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let token = "tok123";
+        let page = settings(dir.path(), token, None)?;
+        assert!(page.contains("34 of 34 sources saved"));
+        let pred_pos = page
+            .find("Prediction markets and research")
+            .expect("prediction group");
+        let stocks_pos = page
+            .find("Stocks, options and filings")
+            .expect("stocks group");
+        let compute_pos = page.find("Computing costs").expect("compute group");
+        assert!(pred_pos < stocks_pos && stocks_pos < compute_pos);
+
+        let rev = |html: &str| {
+            html.split("name=\"revision\" value=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+                .to_owned()
+        };
+
+        // Disable all via preset=none
+        let r1 = rev(&page);
+        let after_none = settings(
+            dir.path(),
+            token,
+            Some(format!("token={token}&revision={r1}&preset=none").as_bytes()),
+        )?;
+        assert!(after_none.contains("0 of 34 sources saved"));
+        assert!(after_none.contains("Saved on this computer."));
+
+        // Stale revision rejected
+        assert!(
+            settings(
+                dir.path(),
+                token,
+                Some(format!("token={token}&revision={r1}&preset=all").as_bytes()),
+            )
+            .is_err()
+        );
+
+        // Enable all via preset=all
+        let r2 = rev(&after_none);
+        let after_all = settings(
+            dir.path(),
+            token,
+            Some(format!("token={token}&revision={r2}&preset=all").as_bytes()),
+        )?;
+        assert!(after_all.contains("34 of 34 sources saved"));
+
+        // Saving with no provider checkboxes checked saves empty list
+        let r3 = rev(&after_all);
+        let after_empty = settings(
+            dir.path(),
+            token,
+            Some(format!("token={token}&revision={r3}").as_bytes()),
+        )?;
+        assert!(after_empty.contains("0 of 34 sources saved"));
+
+        // Reject duplicate provider, unknown provider, wrong token, oversized body
+        let r4 = rev(&after_empty);
+        assert!(
+            settings(
+                dir.path(),
+                token,
+                Some(format!("token={token}&revision={r4}&provider=fred&provider=fred").as_bytes()),
+            )
+            .is_err()
+        );
+        assert!(
+            settings(
+                dir.path(),
+                token,
+                Some(format!("token={token}&revision={r4}&provider=nope").as_bytes()),
+            )
+            .is_err()
+        );
+        assert!(
+            settings(
+                dir.path(),
+                token,
+                Some(format!("token=bad&revision={r4}&provider=fred").as_bytes()),
+            )
+            .is_err()
+        );
+        assert!(settings(dir.path(), token, Some(&vec![b'a'; 4097])).is_err());
+
+        // Corrupted providers.json fails cleanly
+        fs::write(dir.path().join("sources/providers.json"), "not-json")?;
+        assert!(settings(dir.path(), token, None).is_err());
+        Ok(())
+    }
 }
 
-type Groups = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+type OrderedEntries = Vec<(String, String)>;
+type Groups = Vec<(String, OrderedEntries)>;
+
+fn parse_groups(json: &str) -> Result<Groups> {
+    struct EntryMap;
+    impl<'de> serde::de::DeserializeSeed<'de> for EntryMap {
+        type Value = OrderedEntries;
+        fn deserialize<D: serde::Deserializer<'de>>(
+            self,
+            deserializer: D,
+        ) -> std::result::Result<Self::Value, D::Error> {
+            struct V;
+            impl<'de> serde::de::Visitor<'de> for V {
+                type Value = OrderedEntries;
+                fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                    f.write_str("provider map")
+                }
+                fn visit_map<A: serde::de::MapAccess<'de>>(
+                    self,
+                    mut map: A,
+                ) -> std::result::Result<Self::Value, A::Error> {
+                    let mut out = Vec::new();
+                    while let Some((k, v)) = map.next_entry()? {
+                        out.push((k, v));
+                    }
+                    Ok(out)
+                }
+            }
+            deserializer.deserialize_map(V)
+        }
+    }
+
+    struct GroupMap;
+    impl<'de> serde::de::Visitor<'de> for GroupMap {
+        type Value = Groups;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("provider groups")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut out = Vec::new();
+            while let Some(group) = map.next_key()? {
+                let entries = map.next_value_seed(EntryMap)?;
+                out.push((group, entries));
+            }
+            Ok(out)
+        }
+    }
+
+    let mut de = serde_json::Deserializer::from_str(json);
+    Ok(serde::Deserializer::deserialize_map(&mut de, GroupMap)?)
+}
 
 pub fn settings(profile: &Path, token: &str, input: Option<&[u8]>) -> Result<String> {
-    let groups: Groups = serde_json::from_str(CATALOGUE)?;
-    let all: Vec<_> = groups.values().flat_map(|g| g.keys().cloned()).collect();
+    let groups = parse_groups(CATALOGUE)?;
+    let all: Vec<_> = groups
+        .iter()
+        .flat_map(|(_, items)| items.iter().map(|(id, _)| id.clone()))
+        .collect();
     let path = profile.join("sources/providers.json");
     let mut chosen: Vec<String> = if path.try_exists()? {
         serde_json::from_value(crate::read_json(&path)?)?
@@ -192,19 +345,23 @@ pub fn settings(profile: &Path, token: &str, input: Option<&[u8]>) -> Result<Str
     }
     let mut fields = String::new();
     for (group, items) in groups {
+        let group = html_escape::encode_text(&group);
         fields += &format!("<fieldset><legend>{group}</legend><div>");
         for (id, label) in items {
             let checked = if chosen.contains(&id) { " checked" } else { "" };
+            let attr_id = html_escape::encode_double_quoted_attribute(&id);
+            let label = html_escape::encode_text(&label);
             fields += &format!(
-                r#"<label><input type="checkbox" name="provider" value="{id}"{checked}>{label}</label>"#
+                r#"<label><input type="checkbox" name="provider" value="{attr_id}"{checked}>{label}</label>"#
             );
         }
         fields += "</div></fieldset>";
     }
+    let attr_token = html_escape::encode_double_quoted_attribute(token);
     Ok(format!(
         include_str!("web/providers.html"),
         fields = fields,
-        token = token,
+        token = attr_token,
         revision = revision(&chosen),
         notice = notice,
         selected = chosen.len(),

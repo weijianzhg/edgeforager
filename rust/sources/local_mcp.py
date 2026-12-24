@@ -156,7 +156,7 @@ def serve(folder, history, transport, host, port):
         def do_POST(self):
             if (
                 self.path != "/mcp"
-                or self.headers.get("Host") != f"127.0.0.1:{port}"
+                or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}"
                 or "Origin" in self.headers
             ):
                 self.send_error(403)

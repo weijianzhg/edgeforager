@@ -3,9 +3,22 @@
 import html
 import json
 import re
+from itertools import islice
 from urllib.parse import parse_qs, urlsplit
 
-from data_core import CLIENT, action, bound, card, get, number, read, stamp, token
+from data_core import (
+    CLIENT,
+    action,
+    bound,
+    card,
+    enabled,
+    get,
+    number,
+    read,
+    series,
+    stamp,
+    token,
+)
 
 GAMMA = "https://gamma-api.polymarket.com/"
 CLOB = "https://clob.polymarket.com/"
@@ -52,8 +65,6 @@ def pm_card(token_id):
 
 
 def series_for_pm(token_id, points):
-    from data_core import series
-
     return series(
         "pm_" + token_id,
         "Outcome token " + token_id,
@@ -259,11 +270,7 @@ def manifold_results(query, n):
 
 
 def search(folder, query, limit=5):
-    from data_core import enabled
-
     allow = enabled(folder)
-    from itertools import islice
-
     limit = bound(limit, 20)
     result = {"markets": {}, "unavailable": {}, "skipped": []}
     for name, fn in (

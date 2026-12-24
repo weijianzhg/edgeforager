@@ -11,8 +11,8 @@ input{{accent-color:#98f5db;width:18px;height:18px;flex-shrink:0}}footer{{positi
 button{{border:none;background:#98f5db;color:#121435;border-radius:10px;padding:12px 20px;font:600 16px system-ui;cursor:pointer}}button:hover{{background:#cdfff2}}.preset{{color:#c9b8fa;border:1px solid #55517b;background:transparent;padding:7px 13px;font-size:14px}}.preset:hover{{background:#313052}}
 </style></head>
 <body><a href="./">← Dashboard</a><h1>Data providers</h1>
-<p>Choose which public sources the data tools and connected agents may query. Your desktop watch and private scans keep their own settings.</p>
-<p>Saving only changes this profile. Some feeds share a publisher, such as Yahoo Finance.</p>
+<p>Choose which public sources the data tools and connected agents may query. No API keys or extra Python packages are needed. Your desktop watch and private scans keep their own settings.</p>
+<p>Saving only changes this profile. Some feeds share a publisher: turning off Yahoo Finance also disables Fed funds futures and Energy, freight and metals. To collect a snapshot and show it on the dashboard, run <code>edgeforager sources snapshot recession --save</code>.</p>
 <form method="post" action="providers"><input type="hidden" name="token" value="{token}"><input type="hidden" name="revision" value="{revision}">
 <button type="submit" hidden>Save</button>
 <button type="submit" class="preset" name="preset" value="all">Enable all</button> <button type="submit" class="preset" name="preset" value="none">Disable all</button>

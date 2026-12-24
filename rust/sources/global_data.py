@@ -1,6 +1,7 @@
 """China prices, GPU rental quotes and language model list prices."""
 
 import json
+import re
 from statistics import median
 
 from data_core import action, business_days, card, get, number, read, series, stamp
@@ -17,8 +18,6 @@ def quote(secid="1.600519"):
 @action("eastmoney.get_history")
 def bars(secid="1.600519"):
     # Eastmoney margin-eligible equity reports include the official closing price.
-    import re
-
     if not re.fullmatch(r"[01]\.[0-9]{6}", secid):
         raise ValueError("Expected market.code")
     params = {
@@ -189,8 +188,6 @@ def freight(symbol="EC"):
 
 @action("sge_gold.get_quote")
 def gold():
-    import re
-
     for day in business_days():
         text = read(
             "https://www.sge.com.cn/sjzx/quotation_daily_new",

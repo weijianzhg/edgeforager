@@ -9,7 +9,7 @@ import economy  # noqa: F401
 import global_data  # noqa: F401
 import predictions  # noqa: F401
 import securities  # noqa: F401
-from data_core import ACTIONS, PROVIDERS, call, enabled, now
+from data_core import ACTIONS, PROVIDERS, bound, call, enabled, now
 
 TOPICS = {
     "recession": [
@@ -139,8 +139,7 @@ def catalogue(folder, provider=""):
     return {"providers": out}
 
 
-def signal(folder, provider, action, params=None, max_items=30):
-    allow = enabled(folder)
+def required_providers(provider, action):
     required = {provider}
     if provider in {"real_assets", "fed_funds"} or (provider, action) in {
         ("sge_gold", "get_premium"),
@@ -154,13 +153,17 @@ def signal(folder, provider, action, params=None, max_items=30):
         "get_margin_balance",
     }:
         required.add("eastmoney")
-    if required - allow:
+    return required
+
+
+def signal(folder, provider, action, params=None, max_items=30):
+    allow = enabled(folder)
+    missing = required_providers(provider, action) - allow
+    if missing:
         raise ValueError(
-            ", ".join(sorted(required - allow))
+            ", ".join(sorted(missing))
             + " disabled or unknown. Check Data providers."
         )
-    from data_core import bound
-
     size = bound(max_items, 1000)
     result = call(provider, action, {} if params is None else params)
     if isinstance(result, list):
@@ -197,12 +200,23 @@ def batch(folder, specs, jobs=4, timeout=75):
 
 
 def snapshot(folder, topic, timeout=75):
+    if topic not in TOPICS:
+        raise ValueError(
+            f"Unknown topic '{topic}'. Run 'edgeforager sources topics' to list available topics."
+        )
     specs = TOPICS[topic]
     allow = enabled(folder)
-    skipped = sorted({s.split(".")[0] for s in specs} - allow)
-    values, missing = batch(
-        folder, [s for s in specs if s.split(".")[0] in allow], timeout=timeout
-    )
+    runnable = []
+    skipped = set()
+    for spec in specs:
+        p, a = spec.partition(":")[0].split(".")
+        missing = required_providers(p, a) - allow
+        if missing:
+            skipped.update(missing)
+        else:
+            runnable.append(spec)
+    skipped = sorted(skipped)
+    values, missing = batch(folder, runnable, timeout=timeout)
     cards = list(values.values())
     notes = []
     if topic == "us_equities":
@@ -225,7 +239,8 @@ def snapshot(folder, topic, timeout=75):
 def smoke(folder, only=None, jobs=4, check_timeout=75):
     providers = only or list(CHECKS)
     allow = enabled(folder)
-    specs = [p + "." + CHECKS[p] for p in providers if p in allow]
+    eligible = {p for p in providers if required_providers(p, CHECKS[p]) <= allow}
+    specs = [p + "." + CHECKS[p] for p in providers if p in eligible]
     _, errors = batch(folder, specs, jobs, check_timeout)
     return {
         "providers": [
@@ -233,7 +248,7 @@ def smoke(folder, only=None, jobs=4, check_timeout=75):
                 "provider": p,
                 "action": CHECKS[p],
                 "status": "SKIP"
-                if p not in allow
+                if p not in eligible
                 else "FAIL"
                 if p + "." + CHECKS[p] in errors
                 else "PASS",

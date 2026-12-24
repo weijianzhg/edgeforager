@@ -120,11 +120,10 @@ def fred_signal(series_id="T10Y2Y"):
 @action("worldbank.get_indicator")
 def worldbank(country="US", indicator="NY.GDP.MKTP.KD.ZG", years=8):
     url = f"https://api.worldbank.org/v2/country/{token(country)}/indicator/{token(indicator)}"
-    return [
-        x
-        for x in get(url, {"format": "json", "per_page": bound(years)})[1]
-        if x["value"] is not None
-    ]
+    resp = get(url, {"format": "json", "per_page": bound(years)})
+    if not isinstance(resp, list) or len(resp) < 2 or not isinstance(resp[1], list):
+        raise ValueError("No World Bank observations returned")
+    return [x for x in resp[1] if x["value"] is not None]
 
 
 @action("treasury.list_yield_curve")

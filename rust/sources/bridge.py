@@ -12,7 +12,7 @@ from pathlib import Path
 
 import predictions
 import research
-from data_core import bound
+from data_core import PROVIDERS, bound, enabled
 
 
 def record(folder, payload):
@@ -63,11 +63,18 @@ def record(folder, payload):
                     ),
                 )
     if "topic" in payload:
-        with tempfile.NamedTemporaryFile(
-            dir=folder, mode="w", encoding="utf-8", delete=False
-        ) as tmp:
-            json.dump(payload, tmp, allow_nan=False)
-        os.replace(tmp.name, folder / "latest.json")
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=folder, mode="w", encoding="utf-8", delete=False
+            ) as tmp:
+                tmp_path = tmp.name
+                json.dump(payload, tmp, allow_nan=False)
+            os.replace(tmp_path, folder / "latest.json")
+        except BaseException:
+            if tmp_path and os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+            raise
 
 
 def parser():
@@ -169,6 +176,9 @@ def history(folder, action="status", metric_id="", market_id="", days=30, limit=
 
 
 def run(folder, argv):
+    if sys.version_info < (3, 10):
+        print(json.dumps({"error": "Python 3.10 or newer is required"}))
+        return 1
     args = parser().parse_args(argv)
     cmd = args.command
     opts = {
@@ -181,7 +191,18 @@ def run(folder, argv):
 
         return serve(folder, history, **opts)
     if cmd == "setup":
-        print("EdgeForager public data tools are ready. No packages to install.")
+        try:
+            active = enabled(folder)
+        except (OSError, ValueError) as e:
+            print(json.dumps({"error": str(e) or type(e).__name__}))
+            return 1
+        version = f"{sys.version_info.major}.{sys.version_info.minor}"
+        print(
+            f"EdgeForager public data tools are ready (Python {version}, {len(active)} of {len(PROVIDERS)} providers enabled). No packages to install."
+        )
+        print(
+            "Next: run 'edgeforager sources snapshot recession --save' or 'edgeforager sources smoke --only fred'."
+        )
         return 0
     status = 0
     try:
