@@ -25,6 +25,7 @@ mod public_text;
 mod research;
 #[cfg(target_os = "linux")]
 mod scan;
+mod sources;
 mod starter;
 mod system;
 #[cfg(target_os = "linux")]
@@ -63,6 +64,8 @@ fn main() -> Result<()> {
         },
         /// Guided live quote analysis through your OpenClaw models
         Live(live::Live),
+        /// Public market data, topic snapshots and MCP (optional)
+        Sources(sources::Sources),
     }
     match Command::parse() {
         Command::Setup {
@@ -77,6 +80,7 @@ fn main() -> Result<()> {
             }
         }
         Command::Live(args) => args.run(),
+        Command::Sources(args) => args.run(),
     }
 }
 

@@ -291,7 +291,8 @@ fn serve(profile: &Path) -> Result<()> {
                 Ok(report) => Response::from_string(page(
                     &report,
                     &latest.lock().unwrap(),
-                    watch::section(profile, &moves.lock().unwrap()),
+                    watch::section(profile, &moves.lock().unwrap())
+                        + &crate::sources::section(profile),
                 ))
                 .with_header(
                     Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap(),

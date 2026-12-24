@@ -14,6 +14,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the pinned provider catalogue and local history
+        working-directory: rust/sources
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ef-tools"
+          "$RUNNER_TEMP/ef-tools/bin/pip" install uv==0.11.26
+          "$RUNNER_TEMP/ef-tools/bin/uv" run --frozen --extra options python -B -m unittest
+
   desktop:
     timeout-minutes: 20
     strategy:

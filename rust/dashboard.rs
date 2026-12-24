@@ -719,6 +719,10 @@ fn route(
                 .replace("{{TOKEN}}", token)
                 .replace("{{SKY}}", include_str!("web/sky.html"))
                 .replace("{{MO}}", include_str!("../src/assets/mo.svg"))
+                .replace(
+                    "{{PUBLIC_SNAPSHOT}}",
+                    &crate::sources::section(&crate::home()),
+                )
                 .into_bytes(),
         ),
         "/Inter.woff2" => Reply::asset("font/woff2", include_bytes!("web/Inter.woff2")),

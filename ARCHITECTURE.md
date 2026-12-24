@@ -101,3 +101,7 @@ The digest groups qualifying markets by a hash of the notification settings, the
 The [Rust verification suites](rust/verify.rs) compare independent requests for the same pinned Base block, check supervisor denials and staged file permissions, and exercise validation and model shutdown. Request hashes cover the bytes supplied to TLS. They cannot establish what every process transmitted. An offline archive has no live request evidence.
 
 The [earlier agent replay](docs/openshell-agent-2026-12-20.json), [endpoint experiment](docs/privacy-evidence.md) and [16-session privacy benchmark](docs/isolated-privacy.md) are historical Python results. The separate network namespaces in the benchmark are specific to that experiment. See [current test commands](docs/operations.md#integration-tests) for the Rust runtime.
+
+## Optional public data commands
+
+[Market data tools](docs/sources.md) run separately on the host. Only an explicit CLI or MCP request triggers a fetch. They never expand the OpenShell collector allowlist or provide an outbound tool to the private analyst. With `--save`, the dashboards read the latest topic file as escaped text. These observations do not affect the analyst's score, verification or automatic alerts.
