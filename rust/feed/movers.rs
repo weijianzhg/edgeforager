@@ -32,7 +32,8 @@ fn add(
     title: &str,
     slug: &str,
     ts: i64,
-    token: Option<&str>,
+    // Polymarket outcome tokens or the specific Kalshi event ticker.
+    venue_id: Option<&str>,
     market: &V,
 ) {
     let price = if key.starts_with("K:") {
@@ -52,7 +53,7 @@ fn add(
                 ts,
                 title.chars().take(160).collect::<String>(),
                 slug.chars().take(180).collect::<String>(),
-                token,
+                venue_id,
                 timestamp(&market["close_time"]).or_else(|| timestamp(&market["endDate"])),
                 market["rules_primary"]
                     .as_str()
@@ -91,7 +92,9 @@ fn kalshi(events: &[V], out: &mut Quotes, ts: i64) {
                 &text,
                 e["series_ticker"].as_str().unwrap_or_default(),
                 ts,
-                None,
+                e["event_ticker"]
+                    .as_str()
+                    .filter(|event| m["event_ticker"].is_null() || m["event_ticker"] == **event),
                 m,
             );
         }
@@ -390,6 +393,18 @@ pub(super) fn collect(config: &EventClient<'_>, id: &str, include_news: bool) ->
         "request_capture":{"source":"rustls.write_all","capture_id":id,"captured_bytes":sent.len(),"request_count":writes.len(),"request_sha256":digest(sent)}}),
     )
 }
+#[test]
+fn kalshi_preserves_the_specific_event_for_links() {
+    let mut out = Quotes::new();
+    let event = json!({"category":"Economics","series_ticker":"KXCPI","event_ticker":"KXCPI-27MAY",
+        "markets":[{"ticker":"KXCPI-27MAY-T0.0","event_ticker":"KXCPI-27MAY",
+        "close_time":"2027-06-10T12:29:00Z","market_type":"binary","status":"active","last_price_dollars":"0.5600"}]});
+    kalshi(&[event], &mut out, 1798134091);
+    let quote = &out["K:KXCPI-27MAY-T0.0"];
+    assert_eq!(quote[3], "KXCPI");
+    assert_eq!(quote[4], "KXCPI-27MAY");
+}
+
 #[test]
 fn only_live_traded_yes_contracts() {
     let mut out = Quotes::new();

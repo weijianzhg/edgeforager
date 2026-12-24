@@ -373,9 +373,9 @@ fn summary(limit: usize, act: V) -> Result<V> {
                 }
                 details.push_str("</details>");
             }
-            notices.push_str(&format!(r#"<article class="empty"><div><b>{} · {}</b><p>{} Polymarket and {} Kalshi prices · {} compared · {} qualified · {} below $100 on at least one side · {} books unavailable · {} messages sent</p><small>{}</small>{details}</div></article>"#,
+            notices.push_str(&format!(r#"<article class="empty"><div><b>{} · {}</b><p>{} Polymarket and {} Kalshi prices · {} compared · {} qualified · {} below $100 on at least one side · {} books unavailable · {} stale or unverified Kalshi moves · {} messages sent</p><small>{}</small>{details}</div></article>"#,
                 html_escape::encode_text(&m.name),html_escape::encode_text(txt(&run["status"])),
-                count("polymarket"),count("kalshi"),count("compared"),count("triggered"),count("thin"),count("depth_unavailable"),count("sent"),
+                count("polymarket"),count("kalshi"),count("compared"),count("triggered"),count("thin"),count("depth_unavailable"),count("unverified_trades"),count("sent"),
                 html_escape::encode_text(txt(&run["time"]))));
             continue;
         }

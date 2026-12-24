@@ -56,6 +56,7 @@ function activityResult(run, check) {
   if (Number.isFinite(moves?.compared)) {
     const counts = [moves.compared.toLocaleString() + (moves.compared === 1 ? " price compared" : " prices compared"), moves.triggered + " qualified"];
     if (moves.thin) counts.push(moves.thin + " lacked sufficient liquidity");
+    if (moves.unverified_trades) counts.push(moves.unverified_trades + " skipped for stale or unverified Kalshi trades");
     if (moves.depth_unavailable) counts.push(moves.depth_unavailable + (moves.depth_unavailable === 1 ? " missing order book" : " missing order books"));
     return {
       label: moves.sent ? moves.sent + (moves.sent === 1 ? " alert sent" : " alerts sent") : "No alerts sent",

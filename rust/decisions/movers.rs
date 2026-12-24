@@ -54,7 +54,12 @@ pub(crate) fn check(m: &Mandate, b: &Value) -> Result<Value> {
     if !current(m)? || epoch != control::epoch() {
         return Ok(json!({"paused":true}));
     }
-    let mut moves = screen_depth(&mut stats, &b["prices"], crate::collection::event_depth);
+    let mut moves = screen_depth(
+        &mut stats,
+        &b["prices"],
+        m.settings.interval as i64,
+        crate::collection::event_depth,
+    );
     let clock = now();
     let partial = !rows(&b["feed_errors"]).is_empty()
         || stats["kalshi"] == 0

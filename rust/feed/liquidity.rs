@@ -83,6 +83,34 @@ fn quote(side: &str, book: &V, received: i64) -> Result<V> {
     Ok(json!({"ask":best,"ts":observed,"min_size":min_size}))
 }
 
+// Keep the public request independent of the scan schedule and price history.
+// Snapshots have second precision. Keep the newest execution in each second.
+fn executions(page: &V, ticker: &str) -> Result<V> {
+    let trades = page["trades"].as_array().context("Missing Kalshi trades")?;
+    ensure!(trades.len() <= 1000, "Oversized trade history");
+    let mut prices = std::collections::BTreeMap::new();
+    for trade in trades {
+        ensure!(trade["ticker"] == ticker, "Wrong trade ticker");
+        let at = chrono::DateTime::parse_from_rfc3339(
+            trade["created_time"]
+                .as_str()
+                .context("Missing trade time")?,
+        )?;
+        let price = micros(&trade["yes_price_dollars"])?;
+        ensure!(price <= 1_000_000, "Invalid trade price");
+        let entry = prices.entry(at.timestamp()).or_insert((at, price));
+        if at > entry.0 {
+            *entry = (at, price);
+        }
+    }
+    Ok(json!(
+        prices
+            .into_iter()
+            .map(|(ts, (_, price))| (ts, price))
+            .collect::<Vec<_>>()
+    ))
+}
+
 fn get_pair(config: &EventClient<'_>, key: &str, writes: &mut Vec<Vec<u8>>) -> Result<V> {
     let (yes, no) = if let Some(pair) = key.strip_prefix("P:") {
         let (y, n) = pair.split_once(':').context("Missing outcome token")?;
@@ -114,7 +142,20 @@ fn get_pair(config: &EventClient<'_>, key: &str, writes: &mut Vec<Vec<u8>>) -> R
         let t = now();
         (quote("YES", &book, t)?, quote("NO", &book, t)?)
     };
-    Ok(json!({"yes":yes,"no":no}))
+    let mut result = json!({"yes":yes,"no":no});
+    if let Some(ticker) = key.strip_prefix("K:")
+        && yes["ask"].is_array()
+        && no["ask"].is_array()
+    {
+        let path = format!("/trade-api/v2/markets/trades?ticker={ticker}&limit=1000");
+        match movers::fetch(config, "external-api.kalshi.com", &path, writes)
+            .and_then(|page| executions(&page, ticker))
+        {
+            Ok(trades) => result["trades"] = trades,
+            Err(e) => eprintln!("Kalshi trade history unavailable: {e}"),
+        }
+    }
+    Ok(result)
 }
 
 pub(super) fn worker(config: &EventClient<'_>, keys: &[String], id: &str) -> Result<V> {
@@ -152,6 +193,24 @@ pub(super) fn worker(config: &EventClient<'_>, keys: &[String], id: &str) -> Res
     Ok(
         json!({"books":books,"collected_ts":now(),"request_capture":{"source":"rustls.write_all","capture_id":id,"captured_bytes":sent.len(),"request_count":writes.len(),"request_sha256":digest(sent)}}),
     )
+}
+
+#[test]
+fn kalshi_trades_use_execution_time_and_exact_ticker() -> Result<()> {
+    let ticker = "KXCPI-27MAY-T0.0";
+    let mut page = json!({"trades":[
+        {"ticker":ticker,"yes_price_dollars":"0.5600","created_time":"2026-12-24T17:40:19.863879Z"},
+        {"ticker":ticker,"yes_price_dollars":"0.5000","created_time":"2026-12-24T17:40:19.120000Z"},
+        {"ticker":ticker,"yes_price_dollars":"0.4700","created_time":"2026-12-17T18:48:57.979094Z"}
+    ]});
+    assert_eq!(
+        executions(&page, ticker)?,
+        json!([[1797533337, 470000], [1798134019, 560000]])
+    );
+    assert!(executions(&page, "KXCPI-26DEC-T0.0").is_err());
+    page["trades"][0]["created_time"] = V::Null;
+    assert!(executions(&page, ticker).is_err());
+    Ok(())
 }
 
 #[test]
