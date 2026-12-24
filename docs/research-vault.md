@@ -51,7 +51,7 @@ This optional example tests whether early trades in daily [gold](https://polymar
 
 ```bash
 panels=$(mktemp -d)
-python3 examples/commodity_history.py "$panels" --start 2026-01-01 --end 2026-03-26
+cargo run --locked --example commodity_history -- "$panels" --start 2026-01-01 --end 2026-03-26
 for name in gold silver relative; do
   ./edgeforager research --panel "$panels/$name.json" \
     --holdout-from 2026-03-01T00:00:00Z --as-of 2026-03-26T00:00:00Z
@@ -68,10 +68,10 @@ The archive is reconstructed. A trade may be stale, a continuous contract can ro
 
 Keep the private question in **Private instructions** or pass it to local `research --question`. The public live watchlist uses Gamma **event IDs**. It scans up to 32 eligible binary contracts across the selected events, flags truncation, and identifies rows by `POLY-{event ID}-{market ID}`. Each row retains both outcome tokens. If you use a saved symbol, check the full identity before comparing it with older snapshots. A provider metadata update does not date a trade.
 
-For historical comparisons the optional standalone Python collector accepts a **market ID**, outcome index, one or more symbols and a window. It contacts Gamma, Polymarket Data API and Yahoo Finance directly. Providers can see the selection and timing. The output directory must be new. Only the resulting panel is needed for private scoring. For example, test a rate contract against three futures proxies.
+For historical comparisons the optional standalone Rust collector accepts a **market ID**, outcome index, one or more symbols and a window. It contacts Gamma, Polymarket Data API and Yahoo Finance directly. Providers can see the selection and timing. The output directory must be new. Only the resulting panel is needed for private scoring. For example, test a rate contract against three futures proxies.
 
 ```bash
-python3 examples/event_history.py /tmp/event-study --market 2252243 --index 0 \
+cargo run --locked --example event_history -- /tmp/event-study --market 2252243 --index 0 \
   --symbols GC=F SI=F CL=F --start 2026-06-18 --end 2026-09-16
 ./edgeforager score-panel /tmp/event-study/GC=F.json \
   --holdout-from 2026-08-01T00:00:00Z --as-of 2026-09-16T00:00:00Z

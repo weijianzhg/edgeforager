@@ -63,6 +63,6 @@ The comparison scripts take local panel files and block archives. The first also
 
 ```bash
 d=output/research-2026-12-21
-python3 -B examples/macro_walkforward.py "$d"/*-pool.json "$d"/metals/*.json
-python3 -B examples/size_replay.py "$d/archive/config/replay" "$d/round2"
+cargo run --locked --example macro_walkforward -- "$d"/*-pool.json "$d"/metals/*.json
+cargo run --locked --example size_replay -- "$d/archive/config/replay" "$d/round2"
 ```

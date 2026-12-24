@@ -1,0 +1,21 @@
+[package]
+name = "edgeforager-launch"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+aws-credential-types = "1"
+aws-sigv4 = { version = "1", features = ["http1"] }
+lambda_runtime = { version = "1", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt", "macros"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+strip = true

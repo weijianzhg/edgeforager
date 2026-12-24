@@ -23,9 +23,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.13'
       - run: rustup update stable --no-self-update
       - run: cargo +stable build --release --locked --bin edgeforager
       - name: Build one macOS executable for Apple silicon and Intel
@@ -45,7 +42,7 @@ jobs:
             Windows) cp target/release/edgeforager.exe "dist/edgeforager-windows-${RUNNER_ARCH,,}.exe" ;;
             Linux)   cp target/release/edgeforager "dist/edgeforager-linux-${RUNNER_ARCH,,}" ;;
           esac
-          python -B deploy/release/test_install.py dist/edgeforager-*
+          cargo +stable run --locked --release --example desktop_release -- test-install dist/edgeforager-*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-${{ matrix.os }}
@@ -65,12 +62,13 @@ jobs:
           pattern: native-*
           merge-multiple: true
           path: dist
+      - run: rustup update stable --no-self-update
       - name: Pin both installers to this release and verify all assets
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            python3 deploy/release/prepare.py dist "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+            cargo +stable run --locked --example desktop_release -- prepare dist "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
           else
-            python3 deploy/release/prepare.py dist "$GITHUB_REPOSITORY"
+            cargo +stable run --locked --example desktop_release -- prepare dist "$GITHUB_REPOSITORY"
           fi
           cd dist
           bash -n install.sh

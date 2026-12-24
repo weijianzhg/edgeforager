@@ -82,7 +82,7 @@ On the study machine the snapshot inputs and diagnostics are under `output/resea
 
 ```bash
 d="$PWD/output/research-2026-12-21"
-python3 -B "$d/verify_results.py"
+cargo run --locked --example verify_results -- "$d"
 ./edgeforager score-panel "$d/metals/gold.json" --holdout-from 2026-03-01T00:00:00Z --as-of 2026-03-26T00:00:00Z
 ./edgeforager score-panel "$d/SI=F-pool.json" --holdout-from 2026-09-17T00:00:00Z --as-of 2026-12-09T00:00:00Z
 EDGEFORAGER_HOME="$d/isolated" EDGEFORAGER_ROOT="$d/archive" target/release/edgeforager backtest --idea "$d/gap-0.07-60.json" --spot-threshold-bps 5 --holdout-from 2026-08-14T12:59:59Z --as-of 2026-12-18T13:00:01Z
