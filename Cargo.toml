@@ -30,6 +30,9 @@ url = "2"
 httparse = "1"
 chunked_transfer = "1"
 roxmltree = "0.21"
+csv = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = {version="0.61",features=["Win32_Foundation","Win32_System_Console"]}
@@ -41,9 +44,7 @@ webpki-roots = "1"
 [target.'cfg(target_os = "linux")'.dependencies]
 rand = "0.9"
 base64 = "0.22"
-csv = "1"
 reqwest = {version="0.12",default-features=false,features=["json","blocking","rustls-tls-webpki-roots-no-provider","gzip"]}
-rusqlite = {version="0.37",features=["bundled"]}
 num-traits = "0.2"
 unicode-casefold = "0.2"
 libc = "0.2"

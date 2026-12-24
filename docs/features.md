@@ -10,7 +10,7 @@ Run `./edgeforager dashboard` if the dashboard is not already running. Open [the
 
 [![A saved finding with the analyst’s reasoning and evidence on the local dashboard](dashboard.png)](dashboard.png)
 
-[Mobile view](dashboard-mobile.png) · [Collection settings](collection.png) · [Example reports](reports/README.md)
+[Mobile view](dashboard-mobile.png) · [Collection settings](collection.png) · [Public market data](sources.md) · [Example reports](reports/README.md)
 
 ## Choose what to collect
 

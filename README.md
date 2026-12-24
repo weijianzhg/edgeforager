@@ -72,7 +72,7 @@ Four minutes later, the Linux analyst sent the [Telegram alert](docs/telegram.md
 
 Open **Data providers** on your local dashboard to choose from [34 public data sources](docs/sources.md). Check interest rates, company filings or energy prices alongside prediction markets. Save a snapshot to compare readings over time.
 
-EdgeForager connects directly to the providers. The optional data tools need Python 3.10 or newer and a [source build](#build-from-source). The v0.3.0 installers include the prediction market watch and predate these tools.
+EdgeForager connects directly to the providers using native Rust connectors built into the binary — no Python, API keys, or extra packages required. Available in [source builds](#build-from-source) (the v0.3.0 installers include the prediction market watch and predate these tools).
 
 ## Install and get started
 
