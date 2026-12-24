@@ -42,7 +42,13 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     };
     assert!(run_setup()?.status.success());
 
+    fs::create_dir_all(home.join("sources"))?;
+    fs::write(
+        home.join("sources/latest.json"),
+        r#"{"topic":"gold","cards":[{"summary_line":"Gold & silver <sample>"}]}"#,
+    )?;
     let dash = DashboardHarness::spawn(home, Path::new(""))?;
+    assert!(dash.html.contains("Gold &amp; silver &lt;sample&gt;"));
     assert!(!dash.token.is_empty() && !dash.token.contains("{{"));
     assert!(dash.html.contains("src=\"/logo.svg\""));
     assert!(!dash.html.contains(r#"data-view="validation""#));

@@ -220,7 +220,13 @@ fn dashboard_survives_cli_exit_and_serves_only_its_private_link() -> anyhow::Res
         socket.read_to_string(&mut body)?;
         Ok(body)
     };
+    fs::create_dir_all(dir.path().join("sources"))?;
+    fs::write(
+        dir.path().join("sources/latest.json"),
+        r#"{"topic":"gold","cards":[{"summary_line":"Gold & silver <sample>"}]}"#,
+    )?;
     let page = fetch("GET", url.path(), &host)?;
+    assert!(page.contains("Gold &amp; silver &lt;sample&gt;"));
     assert!(page.contains("NVDA") && page.contains("loop/test"));
     assert!(page.contains("&lt;script&gt;") && !page.contains("<script>"));
     assert!(fetch("GET", "/", &host)?.contains("404"));

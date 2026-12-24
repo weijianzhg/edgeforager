@@ -1268,3 +1268,7 @@ body:not([data-page="findings"]) #markets { display: none; }
   #activity-checks { padding: 0 16px; }
   .activity-links { gap: 6px 14px; font-size: 13px; }
 }
+
+.source-snapshot { margin: 1rem 0; overflow-wrap: anywhere; line-height: 1.65; }
+.source-snapshot summary { cursor: pointer; font-weight: 600; }
+.source-snapshot ul { list-style: disc; padding-left: 1.4rem; }

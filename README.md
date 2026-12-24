@@ -2,19 +2,32 @@
 
 <a href="docs/mascot.md"><img align="right" src="src/assets/mo-solo.png" width="104" alt="Mo, the EdgeForager scout"></a>
 
-**EdgeForager is a free, open-source AI agent for market research.** Monitor Polymarket, Kalshi, stocks, ETFs, commodities and crypto on your own machine. Use OpenClaw with a local or hosted model to investigate a move.
+**EdgeForager is a free, open-source AI market research analyst you run on your own computer.** Choose the markets you follow and the questions you want to investigate. EdgeForager watches for changes, saves the evidence and checks whether the data supports an idea. It has no wallet or signing keys and never places orders.
 
-[Install the dashboard](#install-and-get-started) · [Watch Polymarket and Kalshi](#watch-polymarket-and-kalshi) · [See example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Discussions](https://github.com/weijianzhg/edgeforager/discussions)
+[Install the dashboard](#install-and-get-started) · [Market data sources](docs/sources.md) · [Example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Website](https://tunedtensor.com/edgeforager)
 
-**Research only.** EdgeForager has no wallet, holds no signing keys and places no orders.
+## What can I use it for?
+
+- **Monitor.** Watch Polymarket and Kalshi for price moves and check how much is available at the best YES and NO prices. You can also follow stocks, ETFs, commodities and crypto.
+- **Investigate.** Ask a question such as “Did CoreWeave fall more than QQQ today?” The Linux analyst uses OpenClaw to review saved quotes and news. Each research card shows the evidence and what could change the conclusion.
+- **Verify.** A separate program checks the original data. For [supported studies and Base price gaps](docs/validation.md), you can also test an idea against historical observations. Too little data is a valid reason to leave a question open.
+
+**An example from our research.** Did prediction markets forecast the direction of silver prices better than the morning trend? In January and February 2026, the market got 18 of 28 days right and the trend got 17. We set aside 12 days in March for testing. Both got five right. [Read the silver study](docs/reports/2026-12-21-muse-vs-inkling.md#what-we-tested).
+
+**Privacy.** With a local model, private research instructions stay on your machine. Data providers can see public requests such as ticker symbols and search terms. Hosted models receive the prompts and evidence you send them. [What leaves your machine](docs/faq.md#who-sees-my-research-question)
 
 ## Watch Polymarket and Kalshi
 
 The starter watch checks politics, elections, AI and economic contracts every ten minutes without calling a model. The [desktop dashboard](docs/desktop.md) shows price moves, liquidity on both sides and a related headline or venue rule when available. The [Linux analyst](docs/getting-started.md#prediction-market-watch) can also send Telegram alerts.
 
-**36-second demo with simulated prices and an example alert.** The watch is available in [desktop releases](https://github.com/weijianzhg/edgeforager/releases) starting with v0.3.0 for Linux, macOS and Windows.
+The watch is available in [desktop releases](https://github.com/weijianzhg/edgeforager/releases) starting with v0.3.0 for Linux, macOS and Windows.
+
+<details>
+<summary>Watch a 36-second demo with simulated prices</summary>
 
 https://github.com/user-attachments/assets/6c54886a-1bb8-4ebe-921a-019a301535dc
+
+</details>
 
 ## What would trigger an alert?
 
@@ -54,6 +67,12 @@ Four minutes later, the Linux analyst sent the [Telegram alert](docs/telegram.md
 [![Settings → Working hours lets you set a daily start and end time for research and automatic alerts.](docs/screenshots/working-hours.png)](docs/screenshots/working-hours.png)
 
 </details>
+
+## Explore more market data
+
+The optional [market data tools](docs/sources.md) use [Digital Oracle](https://github.com/komako-workshop/digital-oracle) to query 34 providers. Compare prediction markets with credit spreads, interest rates, energy prices or other data. Save a dated snapshot to your dashboard, search for contracts across venues or connect an MCP client. You can do this without a model.
+
+This feature is available in [builds from source](#build-from-source). The v0.3.0 desktop installers include the prediction market watch but predate the optional tools.
 
 ## Install and get started
 
@@ -125,8 +144,6 @@ For research cards, scheduled scans and Telegram alerts, see the [Linux analyst 
 [Architecture](ARCHITECTURE.md) · [Example reports](docs/reports/README.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Third-party terms](CONTRIBUTING.md#third-party-terms)
 
 ## Get involved
-
-If EdgeForager helps your research, star the repository so you can find it again.
 
 - [Share your setup](https://github.com/weijianzhg/edgeforager/discussions/categories/show-and-tell) or [ask a question](https://github.com/weijianzhg/edgeforager/discussions/categories/q-a). Keep private dashboard links, credentials and positions out of public posts.
 - [Choose a good first issue](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or [test a model or operating system](docs/compatibility-testing.md).

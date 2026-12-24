@@ -3,3 +3,6 @@
 *.bak
 .DS_Store
 /target/
+
+/rust/sources/.venv/
+__pycache__/

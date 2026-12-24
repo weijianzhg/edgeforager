@@ -26,6 +26,8 @@ struct Cli {
 enum Cmd {
     /// Guided live quote analysis through your OpenClaw models
     Live(crate::live::Live),
+    /// Public market data, topic snapshots and MCP (optional)
+    Sources(crate::sources::Sources),
     /// Set up a local profile, private mandate, model and optional notifications
     #[command(alias = "init")]
     Setup(Box<Setup>),
@@ -498,7 +500,7 @@ pub fn run() -> Result<()> {
         return Ok(());
     }
     // The portable live command never initializes a private analyst profile.
-    if !matches!(args.command, Cmd::Live(_)) {
+    if !matches!(args.command, Cmd::Live(_) | Cmd::Sources(_)) {
         for dir in ["staged", "cards", "memory", "audit", "activity"] {
             fs::create_dir_all(state().join(dir))?
         }
@@ -522,6 +524,7 @@ pub fn run() -> Result<()> {
     };
     match args.command {
         Cmd::Live(args) => args.run()?,
+        Cmd::Sources(args) => args.run()?,
         Cmd::Setup(a) => setup(*a)?,
         Cmd::Evidence { question, model } => {
             use std::io::Read;
