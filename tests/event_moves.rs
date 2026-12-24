@@ -32,6 +32,7 @@ fn watcher(delivery: &str) -> Result<Watcher<impl Fn(i64, i64, i64) -> Result<Va
         "openclaw",
         r#"#!/bin/sh
 [ "$1 $2" = 'message send' ] || exit 2
+[ ! -f "$HOME/fail-delivery" ] || exit 1
 printf '%s\n' "$*" >> "$HOME/outbox"
 printf '%s\n' '{"channel":"telegram","action":"send","messageId":1}'
 "#,
@@ -44,7 +45,7 @@ if [ "$1" = policy ]; then
 elif [ "$7" = depth-worker ]; then
   printf '{"request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":2},"collected_ts":%s,"books":%s}' "$8" "$RECEIVED" "$BOOKS"
 elif [ "$7" = event-worker ]; then
-  printf '{"asset_class":"prediction-markets","request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":2},"started":%s,"collected_ts":%s,"errors":%s,"prices":%s,"news":%s}' "$8" "$NOW" "$NOW" "$ERRORS" "$PRICES" "$NEWS"
+  printf '{"asset_class":"prediction-markets","request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":2},"started":%s,"collected_ts":%s,"errors":%s,"prices":%s,"news":%s,"news_coverage":%s}' "$8" "$NOW" "$NOW" "$ERRORS" "$PRICES" "$NEWS" "${COVERAGE:-null}"
 fi
 "#,
     )?;
@@ -69,19 +70,33 @@ fi
             };
             books["K:KXCPI-27MAY-T0.0"] = json!({"trades":trades,"no":{"ask":[400000,size],"ts":received,"min_size":0},"yes":{"ask":[610000,200000000],"ts":received,"min_size":0}});
         }
+        let missing = fs::read_to_string(dir.join("missing")).unwrap_or_default();
+        let missing = missing.parse::<usize>().unwrap_or(0);
+        let mut news = vec![];
+        for _ in missing..5 {
+            news.push(json!({"title":"Oregon Senate election results delayed","source":"https://apnews.com","published":ts-30,"link":"https://news.google.com/rss/articles/TestStory?oc=5"}));
+        }
+        let news = json!(news);
+        let coverage = json!({"topics":5,"missing":missing,"items":5-missing,"retries":missing,
+            "request_errors":missing*2,"parse_errors":0,"empty":0,"private":"RAW_ERROR"});
         let o = Command::new(env!("CARGO_BIN_EXE_edgeforager"))
             .env_clear()
             .env("HOME", &dir)
             .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
             .env("NOW", ts.to_string())
             .env("PRICES", prices.to_string())
-            .env("NEWS", json!([{"title":"Oregon Senate election results delayed","source":"https://apnews.com","published":ts-30,"link":"https://news.google.com/rss/articles/TestStory?oc=5"}]).to_string())
+            .env("NEWS", news.to_string())
+            .env("COVERAGE", coverage.to_string())
             .env("BOOKS", books.to_string())
             .env("RECEIVED", received.to_string())
             .env("ERRORS", if k == 0 { r#"["Kalshi"]"# } else { "[]" })
             .args(["watch", "--cycles", "1"])
             .output()?;
-        assert_eq!(o.status.success(), k != 0, "age {age} {o:?}");
+        assert_eq!(
+            o.status.success(),
+            k != 0 && !dir.join("fail-delivery").exists(),
+            "age {age} {o:?}"
+        );
         let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
         Ok(serde_json::from_str(log.lines().last().unwrap())?)
     };
@@ -95,7 +110,13 @@ fn fresh_kalshi_cpi_move_shows_trade_times_and_correct_event() -> Result<()> {
     run(200, 400000, 470000)?;
     fs::write(
         tmp.path().join("trades.json"),
-        json!([[t - 300, 470000], [t - 150, 560000]]).to_string(),
+        json!([
+            [t - 300, 470000],
+            [t - 300, 480000],
+            [t - 150, 560000],
+            [t - 150, 570000]
+        ])
+        .to_string(),
     )?;
     assert_eq!(run(95, 400000, 560000)?["event_moves"]["sent"], 1);
     let outbox = fs::read_to_string(tmp.path().join("outbox"))?;
@@ -127,6 +148,7 @@ fn kalshi_cpi_suppresses_week_old_price_and_recovers_on_fresh_trades() -> Result
     )?;
     let skipped = run(95, 400000, 560000)?;
     assert_eq!(skipped["event_moves"]["unverified_trades"], 1);
+    assert_eq!(skipped["event_moves"]["trade_gaps"]["stale"], 1);
     assert_eq!(skipped["event_moves"]["sent"], 0);
     assert!(!outbox.exists());
     // The skipped move must still update the baseline for a fresh reversal.
@@ -196,6 +218,72 @@ fn daily_digest_counts_each_qualifying_contract_once() -> Result<()> {
 }
 
 #[test]
+fn failed_alert_has_a_delivery_status_even_with_partial_prices() -> Result<()> {
+    let (tmp, run) = watcher("instant")?;
+    run(110, 400000, 400000)?;
+    fs::write(tmp.path().join("fail-delivery"), "")?;
+    let failed = run(40, 470000, 0)?;
+    assert_eq!(failed["status"], "Alert delivery incomplete");
+    assert_eq!(failed["event_moves"]["partial_prices"], true);
+    assert_eq!(failed["event_moves"]["sent"], 0);
+    assert_eq!(failed["failures"], 1);
+    assert!(!tmp.path().join("outbox").exists());
+    Ok(())
+}
+
+#[test]
+fn news_outage_does_not_block_price_alerts_and_recovers_across_restarts() -> Result<()> {
+    let (tmp, run) = watcher("instant")?;
+    let health = || -> Result<()> {
+        let result = Command::new(env!("CARGO_BIN_EXE_edgeforager"))
+            .env_clear()
+            .env("HOME", tmp.path())
+            .env("PATH", format!("{}:/usr/bin:/bin", tmp.path().display()))
+            .args(["alerts", "health", "--notify"])
+            .output()?;
+        assert!(result.status.success(), "{result:?}");
+        Ok(())
+    };
+    let missing = tmp.path().join("missing");
+    fs::write(&missing, "5")?;
+    assert_eq!(run(110, 400000, 400000)?["news_failures"], 1);
+    let alert = run(90, 470000, 400000)?;
+    assert_eq!(alert["status"], "Completed");
+    assert_eq!(alert["event_moves"]["sent"], 1);
+    assert_eq!(alert["failures"], 0);
+    assert_eq!(alert["news_failures"], 2);
+    assert_eq!(alert["event_moves"]["news_coverage"]["missing"], 5);
+    let text = fs::read_to_string(tmp.path().join("outbox"))?;
+    assert!(text.contains("Venue rules") && !text.contains("Related news"));
+    health()?;
+    assert!(!fs::read_to_string(tmp.path().join("outbox"))?.contains("Scan health"));
+    fs::write(&missing, "1")?;
+    let partial = run(40, 390000, 400000)?;
+    assert_eq!(partial["news_failures"], 3);
+    assert_eq!(partial["event_moves"]["news_coverage"]["items"], 4);
+    assert!(fs::read_to_string(tmp.path().join("outbox"))?.contains("Related news · AP"));
+    health()?;
+    health()?;
+    fs::remove_file(&missing)?;
+    assert_eq!(run(20, 390000, 400000)?["news_failures"], 0);
+    health()?;
+    health()?;
+    let text = fs::read_to_string(tmp.path().join("outbox"))?;
+    assert_eq!(
+        text.matches("news coverage incomplete").count(),
+        1,
+        "{text}"
+    );
+    assert_eq!(text.matches("news coverage recovered").count(), 1);
+    assert!(!text.contains("RAW_ERROR"));
+    for file in ["mandate_runs.jsonl", "collector_requests.jsonl"] {
+        let logs = fs::read_to_string(tmp.path().join(".edgeforager/state/audit").join(file))?;
+        assert!(logs.contains("news_coverage") && !logs.contains("RAW_ERROR"));
+    }
+    Ok(())
+}
+
+#[test]
 fn venue_only_ignores_unrequested_news_even_if_returned_by_worker() -> Result<()> {
     let (tmp, run) = watcher("instant")?;
     let config = tmp.path().join(".edgeforager/collection.json");
@@ -203,7 +291,8 @@ fn venue_only_ignores_unrequested_news_even_if_returned_by_worker() -> Result<()
     settings["extras"] = json!(["event-moves"]);
     fs::write(config, settings.to_string())?;
     run(110, 400000, 400000)?;
-    run(90, 470000, 400000)?;
+    let last = run(90, 470000, 400000)?;
+    assert!(last["event_moves"]["news_coverage"].is_null());
     let text = fs::read_to_string(tmp.path().join("outbox"))?;
     assert!(text.contains("Venue rules · The certified statewide result"));
     assert!(!text.contains("news.google.com") && !text.contains("Related news"));
@@ -270,6 +359,10 @@ fn fresh_setup_runs_only_the_starter_with_news() -> Result<()> {
         .args(["watch", "--cycles", "2", "--interval", "1"])
         .output()?;
     assert!(result.status.success(), "{result:?}");
+    let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
+    let last: Value = serde_json::from_str(log.lines().last().unwrap())?;
+    assert_eq!(last["event_moves"]["news_coverage"]["missing"], 5);
+    assert_eq!(last["news_failures"], 2);
     Ok(())
 }
 

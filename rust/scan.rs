@@ -471,6 +471,7 @@ fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
 
 fn attempt_status(row: &V, captured: bool) -> &'static str {
     match row["status"].as_str() {
+        Some("Alert delivery incomplete") => return "Alert delivery incomplete",
         Some("Deferred") => return "Deferred",
         Some("Missing prices") => return "Missing prices",
         Some("Stale prices") => return "Stale prices",
@@ -556,6 +557,19 @@ fn record_attempt(m: &crate::mandates::Mandate, row: &V, snapshot: Option<&V>) -
         if !row[k].is_null() {
             item[k] = row[k].clone();
         }
+    }
+    // Count scan attempts, never health timer polls. A failed price capture
+    // without a news measurement cannot establish a recovery.
+    let gaps = if same && prior["epoch"] == epoch {
+        prior["news_failures"].as_u64().unwrap_or(0)
+    } else {
+        0
+    };
+    match item["event_moves"]["news_coverage"]["missing"].as_u64() {
+        Some(0) => item["news_failures"] = json!(0),
+        Some(_) => item["news_failures"] = json!(gaps.saturating_add(1)),
+        None if gaps > 0 => item["news_failures"] = json!(gaps),
+        None => {}
     }
     item["feed_errors"] = json!(
         snapshot

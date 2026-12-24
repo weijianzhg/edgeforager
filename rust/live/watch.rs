@@ -172,6 +172,9 @@ fn report(
             "Moves over 15% · Cause unverified"
         }
     );
+    if let Some(text) = crate::movements::news_summary(&bundle["news_coverage"]) {
+        summary.push_str(&format!("\n{text}"));
+    }
     if stats["unverified_trades"] != 0 {
         summary.push_str(&format!(
             "\nKalshi moves skipped (stale or unverified trades) · {}",

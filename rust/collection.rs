@@ -440,7 +440,16 @@ fn capture(
         } else {
             V::Null
         };
-        bundle["news_items"] = json!(news.as_array().map_or(0, Vec::len));
+        // Optional news gaps are independent of price coverage. Only retain
+        // numeric diagnostics, never raw RSS errors or provider text.
+        let items = news.as_array().map_or(0, Vec::len);
+        if p.event_news() {
+            bundle["news_coverage"] = json!(feed::NewsCoverage::from_worker(
+                data["news_coverage"].take(),
+                items
+            ));
+        }
+        bundle["news_items"] = json!(items);
         bundle["news_sha256"] = json!(digest(serde_json::to_vec(&news)?));
         // Keep the receipt in the normal audit trail. Only the rolling baseline and
         // actual moves need to retain per-contract data across scans.
@@ -650,7 +659,10 @@ fn stage(bundle: &V) -> Result<()> {
         .append(true)
         .create(true)
         .open(state().join("audit/collector_requests.jsonl"))?;
-    let row = json!({"ts":now(),"snapshot_id":id,"request_descriptor":bundle["request_descriptor"],"request_capture":bundle["request_capture"],"request_sha256":bundle["request_sha256"],"descriptor_sha256":bundle["descriptor_sha256"],"errors":bundle["feed_errors"]});
+    let mut row = json!({"ts":now(),"snapshot_id":id,"request_descriptor":bundle["request_descriptor"],"request_capture":bundle["request_capture"],"request_sha256":bundle["request_sha256"],"descriptor_sha256":bundle["descriptor_sha256"],"errors":bundle["feed_errors"]});
+    if bundle["news_coverage"].is_object() {
+        row["news_coverage"] = bundle["news_coverage"].clone();
+    }
     file.write_all(format!("{row}\n").as_bytes())?;
     Ok(())
 }

@@ -303,48 +303,124 @@ fn pages(
     }
     anyhow::bail!("Catalogue page limit")
 }
-// Fixed topic searches only. The venue, specific contracts, prices and which
-// alerts qualified are never used to construct news requests.
-fn headlines(config: &EventClient<'_>) -> (Vec<Vec<u8>>, Vec<V>) {
-    let mut writes = vec![];
+// Fixed topics only. Neither the qualifying contracts nor watch settings
+// affect which queries we send. Give every topic a turn before retrying.
+const NEWS_TOPICS: [&str; 5] = [
+    "election OR senate OR presidential OR governor",
+    "geopolitics OR ceasefire OR sanctions OR tariffs OR diplomacy",
+    "OpenAI OR Anthropic OR Gemini OR DeepSeek OR OpenRouter",
+    "inflation OR payrolls OR GDP OR \"Federal Reserve\" OR \"interest rates\"",
+    "\"gas prices\" OR \"diesel prices\" OR \"gasoline prices\"",
+];
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub(crate) struct NewsCoverage {
+    topics: usize,
+    missing: usize,
+    retries: usize,
+    items: usize,
+    request_errors: usize,
+    parse_errors: usize,
+    empty: usize,
+}
+
+#[cfg(target_os = "linux")]
+impl NewsCoverage {
+    pub(crate) fn from_worker(raw: V, items: usize) -> Self {
+        // Never let invalid or absent telemetry masquerade as full coverage.
+        serde_json::from_value::<Self>(raw)
+            .ok()
+            .filter(|c| {
+                c.topics == NEWS_TOPICS.len()
+                    && c.missing <= c.topics
+                    && c.items == items
+                    && (c.topics - c.missing..=(c.topics - c.missing) * 100).contains(&items)
+                    && c.retries <= c.topics
+                    && c.request_errors
+                        .saturating_add(c.parse_errors)
+                        .saturating_add(c.empty)
+                        <= c.topics + c.retries
+            })
+            .unwrap_or(Self {
+                topics: NEWS_TOPICS.len(),
+                missing: NEWS_TOPICS.len(),
+                items,
+                ..Default::default()
+            })
+    }
+}
+
+fn gather_news(
+    current: impl Fn() -> bool,
+    mut get: impl FnMut(&str) -> Result<Vec<u8>>,
+    pause: impl Fn(),
+) -> (Vec<V>, NewsCoverage) {
+    let mut coverage = NewsCoverage {
+        topics: NEWS_TOPICS.len(),
+        ..Default::default()
+    };
     let mut news = vec![];
-    for topic in [
-        "election OR senate OR presidential OR governor",
-        "geopolitics OR ceasefire OR sanctions OR tariffs OR diplomacy",
-        "OpenAI OR Anthropic OR Gemini OR DeepSeek OR OpenRouter",
-        "inflation OR payrolls OR GDP OR \"Federal Reserve\" OR \"interest rates\"",
-        "\"gas prices\" OR \"diesel prices\" OR \"gasoline prices\"",
-    ] {
-        let path = format!(
-            "/rss/search?q={}&hl=en-US&gl=US&ceid=US:en",
-            encode(&format!("({topic}) when:1d"))
-        );
-        let host = "news.google.com";
-        let mut sent = vec![];
-        if !(config.current)() {
+    let mut pending = NEWS_TOPICS.to_vec();
+    for retry in [false, true] {
+        if pending.is_empty() || !current() {
             break;
         }
-        let result = exchange(&config.tls, host, &request(host, &path, None), &mut sent)
-            .and_then(|bytes| rss("event-news", &bytes));
-        if !sent.is_empty() {
-            writes.push(sent);
+        if retry {
+            pause();
         }
-        match result {
-            Ok(items) => news.extend(items),
-            Err(err) => {
-                eprintln!("Optional event news unavailable: {err}");
-                break;
+        pending.retain(|topic| {
+            if !current() {
+                return true;
             }
-        }
+            coverage.retries += usize::from(retry);
+            match get(topic) {
+                Err(_) => coverage.request_errors += 1,
+                Ok(bytes) => match rss("event-news", &bytes) {
+                    Err(_) => coverage.parse_errors += 1,
+                    Ok(items) if items.is_empty() => coverage.empty += 1,
+                    Ok(items) => {
+                        news.extend(items);
+                        return false;
+                    }
+                },
+            }
+            true
+        });
     }
-    (writes, news)
+    coverage.missing = pending.len();
+    coverage.items = news.len();
+    (news, coverage)
+}
+
+fn headlines(config: &EventClient<'_>) -> (Vec<Vec<u8>>, Vec<V>, Option<NewsCoverage>) {
+    let mut writes = vec![];
+    let host = "news.google.com";
+    let start = std::time::Instant::now();
+    // Leave room for a final in-flight request within the catalogue deadline.
+    let (news, coverage) = gather_news(
+        || (config.current)() && start.elapsed() < Duration::from_secs(75),
+        |topic| {
+            let path = format!(
+                "/rss/search?q={}&hl=en-US&gl=US&ceid=US:en",
+                encode(&format!("({topic}) when:1d"))
+            );
+            let mut sent = vec![];
+            let result = exchange(&config.tls, host, &request(host, &path, None), &mut sent);
+            if !sent.is_empty() {
+                writes.push(sent);
+            }
+            result
+        },
+        || std::thread::sleep(Duration::from_secs(2)),
+    );
+    (writes, news, Some(coverage))
 }
 
 pub(super) fn collect(config: &EventClient<'_>, id: &str, include_news: bool) -> Result<V> {
     let start = now();
     // Kalshi, then Polymarket politics, AI, economy, geopolitics, elections,
     // global elections, AI (alternate tag), macro and Fed. Merge overlaps by ID.
-    let (results, (mut writes, news)) = rayon::ThreadPoolBuilder::new()
+    let (results, (mut writes, news, news_coverage)) = rayon::ThreadPoolBuilder::new()
         .num_threads(6)
         .build()?
         .install(|| {
@@ -392,7 +468,7 @@ pub(super) fn collect(config: &EventClient<'_>, id: &str, include_news: bool) ->
     }
     let sent = writes.concat();
     Ok(
-        json!({"asset_class":"prediction-markets","prices":prices,"news":news,"errors":errors,"started":start,"collected_ts":now(),
+        json!({"asset_class":"prediction-markets","prices":prices,"news":news,"news_coverage":news_coverage,"errors":errors,"started":start,"collected_ts":now(),
         "request_capture":{"source":"rustls.write_all","capture_id":id,"captured_bytes":sent.len(),"request_count":writes.len(),"request_sha256":digest(sent)}}),
     )
 }
@@ -464,4 +540,50 @@ fn news_keeps_source_time_and_article_without_rss_markup() -> Result<()> {
     );
     assert!(items[0]["published"].is_i64());
     Ok(())
+}
+
+#[test]
+fn news_retries_only_failed_topics_after_the_first_pass() {
+    let mut queries = Vec::new();
+    let (news, coverage) = gather_news(
+        || true,
+        |topic| {
+            queries.push(topic.to_owned());
+            match queries.len() {
+                1 | 8 => anyhow::bail!("network error"),
+                2 => Ok(b"invalid".to_vec()),
+                3 => Ok(b"<rss/>".to_vec()),
+                _ => Ok(b"<rss><item><title>one</title></item></rss>".to_vec()),
+            }
+        },
+        || {},
+    );
+    assert_eq!(queries[..5], NEWS_TOPICS);
+    assert_eq!(queries[5..], NEWS_TOPICS[..3]);
+    assert_eq!(news.len(), 4);
+    assert_eq!(
+        json!(coverage),
+        json!({"topics":5, "missing":1,"items":4,"retries":3,
+        "request_errors":2,"parse_errors":1,"empty":1})
+    );
+}
+
+#[test]
+fn news_outage_is_bounded_and_pause_stops_further_requests() {
+    let (news, coverage) = gather_news(|| true, |_| anyhow::bail!("offline"), || {});
+    assert!(news.is_empty());
+    assert_eq!(coverage.request_errors, 10);
+    assert_eq!(coverage.missing, 5);
+    let active = std::cell::Cell::new(true);
+    let (_, coverage) = gather_news(
+        || active.get(),
+        |_| {
+            active.set(false);
+            anyhow::bail!("paused")
+        },
+        || panic!("retry after pause"),
+    );
+    assert_eq!(coverage.request_errors, 1);
+    assert_eq!(coverage.retries, 0);
+    assert_eq!(coverage.missing, 5);
 }

@@ -427,6 +427,8 @@ function renderAlertMandates() {
     if (m.settings.extras?.includes("event-moves")) {
       const run = runHealth[m.id], v = run?.event_moves, note = document.createElement("small");
       note.textContent = v ? new Date(run.time).toLocaleString() + " · " + v.polymarket + " Polymarket · " + v.kalshi + " Kalshi · " + v.compared + " compared · " + v.triggered + " qualified · " + (v.thin ?? 0) + " below $100 · " + (v.depth_unavailable ?? 0) + " books unavailable · " + (v.unverified_trades ?? 0) + " stale or unverified Kalshi moves · " + v.sent + " messages sent" : run?.status || "Waiting for initial prices";
+      const news = newsCoverageText(v?.news_coverage);
+      if (news) note.textContent += " · " + news;
       detail.append(note);
     } else if (check) {
       const link = document.createElement("a");
