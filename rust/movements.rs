@@ -64,7 +64,7 @@ fn market_link(venue: &str, id: &str, quote: &Value) -> String {
                 .strip_prefix(parent)
                 .is_some_and(|s| s.starts_with('-') && s.len() > 1)
     };
-    if !identifier(event) || event == slug || !belongs(event, slug) || !belongs(id, event) {
+    if !identifier(event) || !belongs(event, slug) || !belongs(id, event) {
         return String::new();
     }
     let series = slug.to_ascii_lowercase();
@@ -318,9 +318,12 @@ fn links_never_fall_back_to_a_different_month_or_allow_path_injection() {
         link("KXCPI-27MAY"),
         "\nhttps://kalshi.com/markets/kxcpi/cpi/kxcpi-27may"
     );
+    assert_eq!(
+        market_link("K", "KXBILLS-CCR", &json!([0, 0, "", "KXBILLS", "KXBILLS"])),
+        "\nhttps://kalshi.com/markets/kxbills/bills/kxbills"
+    );
     for bad in [
         "",
-        "KXCPI",
         "KXCPI-26DEC",
         "../bad",
         "KXCPI-27MAY?x",

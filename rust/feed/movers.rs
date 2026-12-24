@@ -92,9 +92,12 @@ fn kalshi(events: &[V], out: &mut Quotes, ts: i64) {
                 &text,
                 e["series_ticker"].as_str().unwrap_or_default(),
                 ts,
-                e["event_ticker"]
-                    .as_str()
-                    .filter(|event| m["event_ticker"].is_null() || m["event_ticker"] == **event),
+                // Some single-event series share their ticker with the event.
+                // In that case require the market to confirm the exact event.
+                e["event_ticker"].as_str().filter(|event| {
+                    m["event_ticker"] == **event
+                        || (m["event_ticker"].is_null() && e["series_ticker"] != **event)
+                }),
                 m,
             );
         }
@@ -403,6 +406,23 @@ fn kalshi_preserves_the_specific_event_for_links() {
     let quote = &out["K:KXCPI-27MAY-T0.0"];
     assert_eq!(quote[3], "KXCPI");
     assert_eq!(quote[4], "KXCPI-27MAY");
+}
+
+#[test]
+fn shared_series_ticker_requires_market_confirmation() {
+    let mut event = json!({"category":"Politics","series_ticker":"KXBILLS","event_ticker":"KXBILLS",
+        "markets":[{"ticker":"KXBILLS-CCR","close_time":"2027-06-10T12:29:00Z",
+        "market_type":"binary","status":"active","last_price_dollars":"0.5600"}]});
+    for (market_event, expected) in [
+        (V::Null, V::Null),
+        (json!("KXBILLS-OTHER"), V::Null),
+        (json!("KXBILLS"), json!("KXBILLS")),
+    ] {
+        event["markets"][0]["event_ticker"] = market_event;
+        let mut out = Quotes::new();
+        kalshi(std::slice::from_ref(&event), &mut out, 1798134091);
+        assert_eq!(out["K:KXBILLS-CCR"][4], expected);
+    }
 }
 
 #[test]
