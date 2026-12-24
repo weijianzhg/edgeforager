@@ -1,4 +1,4 @@
-//! Per-user loopback dashboard. The browser has read-only access. The CLI
+//! Per-user loopback dashboard. Only public provider choices are editable from the browser. The CLI
 //! controls the process through a private session file, never a PID or HTTP POST.
 use super::{autostart, watch};
 use crate::{digest, home, read_json, save_json};
@@ -259,6 +259,7 @@ fn serve(profile: &Path) -> Result<()> {
     };
     let path = format!("/{}/", own.key);
     let proof = digest(&own.key);
+    let form_token = uuid::Uuid::new_v4().simple().to_string();
     let latest = Arc::new(Mutex::new(Value::Null));
     let updates = latest.clone();
     let saved = profile.to_owned();
@@ -276,15 +277,44 @@ fn serve(profile: &Path) -> Result<()> {
     save_json(file, &serde_json::to_value(&own)?)?;
     let moves = watch::start(profile);
     while saved_session(profile)?.as_ref() == Some(&own) {
-        let Some(request) = server.recv_timeout(Duration::from_millis(500))? else {
+        let Some(mut request) = server.recv_timeout(Duration::from_millis(500))? else {
             continue;
         };
-        let valid = request.method() == &Method::Get
-            && request
+        let header = |name: &'static str| {
+            request
                 .headers()
                 .iter()
-                .any(|h| h.field.equiv("Host") && h.value.as_str() == format!("127.0.0.1:{port}"));
-        let response = if valid && request.url() == "/health" {
+                .find(|h| h.field.equiv(name))
+                .map(|h| h.value.as_str())
+        };
+        let local = header("Host") == Some(&format!("127.0.0.1:{port}"));
+        let valid = local && request.method() == &Method::Get;
+        let form = local && request.url() == format!("{path}providers");
+        let submit = form
+            && request.method() == &Method::Post
+            && header("Origin") == Some(&format!("http://127.0.0.1:{port}"))
+            && header("Content-Type") == Some("application/x-www-form-urlencoded")
+            && request.body_length().is_some_and(|n| n > 0 && n <= 4096);
+        let response = if form && (valid || submit) {
+            let mut data = Vec::new();
+            let result = (|| -> Result<_> {
+                if submit {
+                    let n = request.body_length().unwrap();
+                    request.as_reader().take(4097).read_to_end(&mut data)?;
+                    ensure!(data.len() == n, "Incomplete settings");
+                }
+                crate::sources::settings(profile, &form_token, submit.then_some(data.as_slice()))
+            })();
+            match result {
+                Ok(html) => Response::from_string(html).with_header(
+                    Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap(),
+                ),
+                Err(_) => Response::from_string(
+                    "Cannot use these settings. Reopen Data providers and try again.",
+                )
+                .with_status_code(400),
+            }
+        } else if valid && request.url() == "/health" {
             Response::from_string(proof.clone())
         } else if valid && request.url() == path {
             match read_report(profile) {
@@ -307,7 +337,7 @@ fn serve(profile: &Path) -> Result<()> {
             .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
             .with_header(Header::from_bytes("Referrer-Policy", "no-referrer").unwrap())
             .with_header(Header::from_bytes("Content-Security-Policy",
-                "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").unwrap()));
+                if form {"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"} else {"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}).unwrap()));
     }
     Ok(())
 }

@@ -70,9 +70,9 @@ Four minutes later, the Linux analyst sent the [Telegram alert](docs/telegram.md
 
 ## Explore more market data
 
-The optional [market data tools](docs/sources.md) use [Digital Oracle](https://github.com/komako-workshop/digital-oracle) to query 34 providers. Compare prediction markets with credit spreads, interest rates, energy prices or other data. Save a dated snapshot to your dashboard, search for contracts across venues or connect an MCP client. You can do this without a model.
+Open **Data providers** on your local dashboard to choose from [34 public data sources](docs/sources.md). Check interest rates, company filings or energy prices alongside prediction markets. Save a snapshot to compare readings over time.
 
-This feature is available in [builds from source](#build-from-source). The v0.3.0 desktop installers include the prediction market watch but predate the optional tools.
+EdgeForager connects directly to the providers. The optional data tools need Python 3.10 or newer and a [source build](#build-from-source). The v0.3.0 installers include the prediction market watch and predate these tools.
 
 ## Install and get started
 

@@ -1,0 +1,20 @@
+{
+  "Prediction markets and research": {
+    "polymarket":"Polymarket", "kalshi":"Kalshi", "forecast_crowd":"Manifold and Metaculus", "web":"Web search and public pages"
+  },
+  "Stocks, options and filings": {
+    "yahoo":"Yahoo Finance", "options":"US options", "cftc":"CFTC positions", "cboe":"Cboe volatility", "edgar":"SEC filings", "finra":"FINRA short volume", "fear_greed":"CNN Fear and Greed"
+  },
+  "Rates, credit and housing": {
+    "treasury":"US Treasury yields", "fred":"FRED", "bis":"BIS rates and credit", "worldbank":"World Bank", "fiscal_data":"Treasury auctions and cash", "nyfed":"New York Fed", "fed_funds":"Fed funds futures", "zillow":"Zillow"
+  },
+  "Commodities and China": {
+    "real_assets":"Energy, freight and metals", "eastmoney":"Eastmoney equities", "china_macro":"China rates and currency", "china_futures":"China futures", "sge_gold":"Shanghai gold"
+  },
+  "Crypto": {
+    "coingecko":"CoinGecko", "deribit":"Deribit", "hyperliquid":"Hyperliquid", "crypto_oi":"Exchange open interest", "defillama":"DefiLlama", "defi_yields":"Stablecoin lending", "btc_mining":"Bitcoin mining"
+  },
+  "Computing costs": {
+    "gpu_spot":"Akash and Vast.ai", "gpu_cloud":"United Compute", "openrouter":"OpenRouter"
+  }
+}

@@ -104,4 +104,4 @@ The [earlier agent replay](docs/openshell-agent-2026-12-20.json), [endpoint expe
 
 ## Optional public data commands
 
-[Market data tools](docs/sources.md) run separately on the host. Only an explicit CLI or MCP request triggers a fetch. They never expand the OpenShell collector allowlist or provide an outbound tool to the private analyst. With `--save`, the dashboards read the latest topic file as escaped text. These observations do not affect the analyst's score, verification or automatic alerts.
+[Market data tools](docs/sources.md) run separately on the host. The binary runs bundled Python code with the standard library in isolated mode. Only an explicit CLI or MCP request triggers a fetch. The dashboard saves validated public provider IDs after checking the local origin, session token and settings revision. They never expand the OpenShell collector allowlist or provide an outbound tool to the private analyst. With `--save`, the dashboards read the latest topic file as escaped text. These observations do not affect the analyst's score, verification or automatic alerts.
