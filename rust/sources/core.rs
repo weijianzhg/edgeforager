@@ -239,7 +239,7 @@ impl RealHttp {
             if matches!(code, 301 | 302 | 303 | 307 | 308) {
                 let loc = hdr("location").context("Redirect missing Location")?;
                 current = check_same_host_redirect(&current, loc)?;
-                if matches!(code, 301 | 302 | 303) {
+                if matches!(code, 301..=303) {
                     method = "GET";
                     payload = None;
                 }
@@ -259,7 +259,11 @@ impl RealHttp {
                 .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
             if chunked {
                 let mut dec = chunked_transfer::Decoder::new(input).take(read_cap);
-                let _ = dec.read_to_end(&mut out);
+                if prefix {
+                    let _ = dec.read_to_end(&mut out);
+                } else {
+                    dec.read_to_end(&mut out)?;
+                }
             } else if let Some(cl) = hdr("content-length").and_then(|s| s.parse::<usize>().ok()) {
                 if !prefix && cl > limit {
                     bail!("Provider response too large");
@@ -269,7 +273,11 @@ impl RealHttp {
                 taker.read_to_end(&mut out)?;
             } else {
                 let mut taker = input.take(read_cap);
-                let _ = taker.read_to_end(&mut out);
+                if prefix {
+                    let _ = taker.read_to_end(&mut out);
+                } else {
+                    taker.read_to_end(&mut out)?;
+                }
             }
             if !prefix && out.len() > limit {
                 bail!("Provider response too large");
@@ -431,7 +439,7 @@ pub fn format_sig6(v: f64) -> String {
         return "0".to_owned();
     }
     let abs = v.abs();
-    let raw = if !(1e-4..1e6).contains(&abs) {
+    if !(1e-4..1e6).contains(&abs) {
         let s = format!("{v:.5e}");
         let (mant, exp) = s.split_once('e').unwrap_or((&s, "0"));
         let mant = mant.trim_end_matches('0').trim_end_matches('.');
@@ -447,8 +455,7 @@ pub fn format_sig6(v: f64) -> String {
             &s
         };
         add_commas(trimmed)
-    };
-    raw
+    }
 }
 
 fn add_commas(s: &str) -> String {
@@ -474,6 +481,7 @@ fn add_commas(s: &str) -> String {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn card(
     key: &str,
     title: &str,
@@ -489,8 +497,8 @@ pub fn card(
         Some(s) => s.to_owned(),
         None => now_iso(),
     };
-    let day = NaiveDate::parse_from_str(&when[..10.min(when.len())], "%Y-%m-%d")
-        .context("Invalid observation date")?;
+    let day_str = when.get(..10).unwrap_or(&when);
+    let day = NaiveDate::parse_from_str(day_str, "%Y-%m-%d").context("Invalid observation date")?;
     let stale = (today() - day).num_days() > ttl;
     let suffix = if as_of.is_some() { "" } else { " (retrieved)" };
     let mut obj = Map::new();

@@ -81,10 +81,14 @@ pub fn dispatch(http: Arc<dyn Http>, folder: &Path, message: &V) -> Option<V> {
             .get("params")
             .and_then(|p| p.get("protocolVersion"))
             .and_then(V::as_str);
-        let ver = match req_ver {
-            Some(v @ ("2024-11-05" | "2025-03-26" | "2025-06-18" | "2025-11-25")) => v,
-            _ => "2025-06-18",
-        };
+        let ver = req_ver
+            .filter(|v| {
+                matches!(
+                    *v,
+                    "2024-11-05" | "2025-03-26" | "2025-06-18" | "2025-11-25"
+                )
+            })
+            .unwrap_or("2025-06-18");
         return Some(reply(json!({
             "protocolVersion": ver,
             "capabilities": {"tools": {}},

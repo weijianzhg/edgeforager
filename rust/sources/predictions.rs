@@ -335,6 +335,7 @@ fn fc_signal(http: &dyn Http, p: &Map<String, V>) -> Result<V> {
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compact(
     ident: &str,
     title: &str,
