@@ -10,6 +10,10 @@
 
 The [Linux analyst guide](getting-started.md#from-live-quotes-to-a-research-card) fetches live quotes without a GPU or AWS account. If you don’t have access to a gateway or KVM, you can still [replay bundled quotes](getting-started.md#first-replay). For analysis, choose a [local model or endpoint](getting-started.md#local-inference) or [Amazon Bedrock](getting-started.md#amazon-bedrock).
 
+## Do I need API keys or Python for the 34 financial data sources?
+
+No. EdgeForager connects directly to 34 public financial data providers using native Rust connectors compiled into the binary — no API keys, accounts, Python, or extra packages are needed. Run `edgeforager sources setup` to verify your profile and open **Data providers** on either dashboard to choose which feeds are enabled. See [Public market data in EdgeForager](sources.md).
+
 ## Can EdgeForager trade for me?
 
 No. It has no wallet or signing keys and places no orders. A `REVIEW` card flags a question worth investigating. A simulated quote cannot establish whether an order would have filled.
