@@ -6,6 +6,13 @@ function activityTime(value) {
   return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
+function newsCoverageText(coverage) {
+  if (!coverage) return "";
+  const { items, topics, missing } = coverage;
+  if (![items, topics, missing].every(Number.isSafeInteger)) return "";
+  return items + " headlines · " + (topics - missing) + " of " + topics + " news topics available";
+}
+
 function alertOutcome(check) {
   if (!check) return "";
   if (check.sent || check.reason === "sent") return "Alert sent.";
@@ -34,7 +41,8 @@ function alertOutcome(check) {
 // attribute an older alert to a new check, or a past decision to a failed run.
 function activityResult(run, check) {
   if (!run && !check) return { label: "No checks yet", detail: "Waiting for the first recorded check." };
-  if (run && run.status !== "Completed") {
+  const moves = run?.event_moves;
+  if (run && run.status !== "Completed" && !Number.isFinite(moves?.compared)) {
     const waiting = run.status === "Waiting for market";
     const notes = [];
     if (run.missing?.length) notes.push("Missing quotes for " + run.missing.join(", ") + ".");
@@ -52,12 +60,27 @@ function activityResult(run, check) {
       previous: true,
     };
   }
-  const moves = run?.event_moves;
   if (Number.isFinite(moves?.compared)) {
     const counts = [moves.compared.toLocaleString() + (moves.compared === 1 ? " price compared" : " prices compared"), moves.triggered + " qualified"];
+    const news = newsCoverageText(moves.news_coverage);
+    if (news) counts.push(news);
     if (moves.thin) counts.push(moves.thin + " lacked sufficient liquidity");
-    if (moves.unverified_trades) counts.push(moves.unverified_trades + " skipped for stale or unverified Kalshi trades");
+    if (moves.unverified_trades) {
+      const gaps = moves.trade_gaps;
+      if (gaps) {
+        if (gaps.missing_history) counts.push(gaps.missing_history + " missing Kalshi trade history");
+        if (gaps.stale) counts.push(gaps.stale + " stale Kalshi prices");
+        if (gaps.price_mismatch) counts.push(gaps.price_mismatch + " unmatched Kalshi prices");
+      } else {
+        counts.push(moves.unverified_trades + " skipped for stale or unverified Kalshi trades");
+      }
+    }
     if (moves.depth_unavailable) counts.push(moves.depth_unavailable + (moves.depth_unavailable === 1 ? " missing order book" : " missing order books"));
+    if (run.status !== "Completed") {
+      if (moves.partial_prices && run.status !== "Missing prices") counts.push("Missing prices");
+      counts.push((moves.sent || 0) + (moves.sent === 1 ? " alert sent" : " alerts sent"));
+      return { label: run.status, detail: counts.join(" · "), tone: "neutral" };
+    }
     return {
       label: moves.sent ? moves.sent + (moves.sent === 1 ? " alert sent" : " alerts sent") : "No alerts sent",
       tone: moves.sent ? "good" : "",

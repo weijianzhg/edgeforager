@@ -208,27 +208,54 @@ fn offer(label: &str, side: &Value) -> String {
     )
 }
 
+#[derive(Debug, PartialEq)]
+enum TradeGap {
+    History,
+    Stale,
+    PriceMismatch,
+}
+
 // An observation time is not a trade time. Require the last execution at
 // each snapshot to match its price. Missing or truncated history fails closed.
-fn trade_times(item: &Value, trades: &Value, interval: i64) -> Option<(i64, i64)> {
-    let latest = |cutoff: i64| {
-        let row = trades
-            .as_array()?
+fn trade_times(item: &Value, trades: &Value, interval: i64) -> Result<(i64, i64), TradeGap> {
+    let prev = item["previous_ts"].as_i64().ok_or(TradeGap::History)?;
+    let now = item["observed_ts"].as_i64().ok_or(TradeGap::History)?;
+    let latest = |cutoff: i64, earliest: i64, price: &Value| {
+        // The worker sorts ascending and emits a row per distinct price at
+        // the latest exact instant. Only consider that instant's group.
+        let mut rows = trades
+            .as_array()
+            .ok_or(TradeGap::History)?
             .iter()
             .rev()
-            .find(|row| row[0].as_i64().is_some_and(|t| t <= cutoff))?;
-        Some((row[0].as_i64()?, row[1].as_i64()?))
+            .skip_while(|row| row[0].as_i64().is_some_and(|ts| ts > cutoff))
+            .peekable();
+        let at = rows
+            .peek()
+            .and_then(|row| row[0].as_i64())
+            .ok_or(TradeGap::History)?;
+        if at < earliest {
+            return Err(TradeGap::Stale);
+        }
+        let price = price.as_i64().ok_or(TradeGap::PriceMismatch)?;
+        rows.take_while(|row| row[0].as_i64() == Some(at))
+            .any(|row| row[1].as_i64() == Some(price))
+            .then_some(at)
+            .ok_or(TradeGap::PriceMismatch)
     };
-    let prev = item["previous_ts"].as_i64()?;
-    let now = item["observed_ts"].as_i64()?;
-    let (a, before) = latest(prev)?;
-    let (b, after) = latest(now)?;
-    (a >= prev - interval
-        && b > prev
-        && b >= now - interval
-        && before == item["before"].as_i64()?
-        && after == item["after"].as_i64()?)
-    .then_some((a, b))
+    let a = latest(prev, prev - interval, &item["before"])?;
+    let b = latest(now, (now - interval).max(prev + 1), &item["after"])?;
+    Ok((a, b))
+}
+
+pub(crate) fn news_summary(coverage: &Value) -> Option<String> {
+    let topics = coverage["topics"].as_u64()?;
+    let missing = coverage["missing"].as_u64()?;
+    let items = coverage["items"].as_u64()?;
+    Some(format!(
+        "{items} headlines · {} of {topics} news topics available",
+        topics.saturating_sub(missing)
+    ))
 }
 
 pub(crate) fn screen_depth(
@@ -255,7 +282,9 @@ pub(crate) fn screen_depth(
             Value::Null
         })
     };
-    let mut unverified = 0;
+    let mut history = 0;
+    let mut stale = 0;
+    let mut mismatch = 0;
     let mut thin = 0;
     let mut unknown = 0;
     let clock = now();
@@ -270,9 +299,16 @@ pub(crate) fn screen_depth(
                 let (venue, ticker) = id.split_once(':').unwrap();
                 let link = market_link(venue, ticker, &prices[id]);
                 let (source, start, end) = if venue == "K" {
-                    let Some((a, b)) = trade_times(item, &book["trades"], interval) else {
-                        unverified += 1;
-                        continue;
+                    let (a, b) = match trade_times(item, &book["trades"], interval) {
+                        Ok(times) => times,
+                        Err(gap) => {
+                            match gap {
+                                TradeGap::History => history += 1,
+                                TradeGap::Stale => stale += 1,
+                                TradeGap::PriceMismatch => mismatch += 1,
+                            }
+                            continue;
+                        }
                     };
                     item["previous_trade_ts"] = json!(a);
                     item["trade_ts"] = json!(b);
@@ -301,7 +337,9 @@ pub(crate) fn screen_depth(
     }
     stats["price_moves"] = stats["triggered"].take();
     stats["thin"] = json!(thin);
-    stats["unverified_trades"] = json!(unverified);
+    stats["unverified_trades"] = json!(history + stale + mismatch);
+    stats["trade_gaps"] =
+        json!({"missing_history":history,"stale":stale,"price_mismatch":mismatch});
     stats["depth_unavailable"] = json!(unknown);
     stats["triggered"] = json!(passed.len());
     if !depth.is_null() {
@@ -342,7 +380,7 @@ fn links_never_fall_back_to_a_different_month_or_allow_path_injection() {
 fn kalshi_requires_fresh_executions_on_both_sides_of_the_scan_boundary() {
     let item =
         json!({"previous_ts":1798133489,"observed_ts":1798134091,"before":470000,"after":560000});
-    let check = |trades| trade_times(&item, &trades, 600);
+    let check = |trades| trade_times(&item, &trades, 600).ok();
     assert_eq!(
         check(json!([[1797533337, 470000], [1798134019, 560000]])),
         None
@@ -371,6 +409,38 @@ fn kalshi_requires_fresh_executions_on_both_sides_of_the_scan_boundary() {
     ] {
         assert_eq!(check(bad), None);
     }
+}
+
+#[test]
+fn both_snapshots_match_any_price_in_the_latest_group_only() {
+    let item = json!({"previous_ts":1000,"observed_ts":1600,"before":500000,"after":190000});
+    for trades in [
+        json!([
+            [999, 490000],
+            [999, 500000],
+            [1599, 190000],
+            [1599, 210000],
+            [1601, 200000]
+        ]),
+        json!([[999, 500000], [999, 490000], [1599, 210000], [1599, 190000]]),
+    ] {
+        assert_eq!(trade_times(&item, &trades, 600), Ok((999, 1599)));
+    }
+    let old = json!([
+        [999, 500000],
+        [1598, 190000],
+        [1599, 210000],
+        [1599, 220000]
+    ]);
+    assert_eq!(trade_times(&item, &old, 600), Err(TradeGap::PriceMismatch));
+    assert_eq!(
+        trade_times(&item, &json!([[1599, 190000]]), 600),
+        Err(TradeGap::History)
+    );
+    assert_eq!(
+        trade_times(&item, &json!([[399, 500000], [1599, 190000]]), 600),
+        Err(TradeGap::Stale)
+    );
 }
 
 #[test]

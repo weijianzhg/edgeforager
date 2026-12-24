@@ -353,6 +353,11 @@ fn summary(limit: usize, act: V) -> Result<V> {
             let run = &runs[&m.id];
             let count = |key: &str| stats.get(key).and_then(V::as_u64).unwrap_or(0);
             let mut details = String::new();
+            if let Some(summary) =
+                crate::movements::news_summary(&run["event_moves"]["news_coverage"])
+            {
+                details.push_str(&format!("<p>{summary}</p>"));
+            }
             if count("triggered") > 0
                 && let Some(id) = run["snapshot_id"].as_str().filter(|id| {
                     id.starts_with("events-rust-")

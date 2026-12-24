@@ -78,6 +78,7 @@ fn health_step(
             "Stale prices" => "prices remain stale",
             "Missing prices" => "missing prices",
             "Collection failed" => "collection failures",
+            "Alert delivery incomplete" => "incomplete alert delivery",
             "Analysis failed" if run["category"] == "Memory pressure" => {
                 "insufficient model memory"
             }
@@ -111,6 +112,29 @@ fn health_step(
             next["opened"] = previous["opened"].clone();
         }
         None
+    };
+    // Price checks can succeed throughout a news outage. Keep both
+    // incidents independent, including their recovery transitions.
+    let was_open = previous["news_open"] == true;
+    let news_open = if current && run["epoch"] == epoch {
+        match run["news_failures"].as_u64() {
+            Some(0) => false,
+            Some(n) if n >= 3 => true,
+            _ => was_open,
+        }
+    } else {
+        was_open
+    };
+    next["news_open"] = json!(news_open);
+    let event = if news_open != was_open {
+        let note = if news_open {
+            "Related news coverage incomplete for at least three checks."
+        } else {
+            "Related news coverage recovered."
+        };
+        Some(event.map_or_else(|| note.to_owned(), |msg| format!("{msg} {note}")))
+    } else {
+        event
     };
     (next, event)
 }
@@ -174,6 +198,7 @@ struct Totals {
     deferred: usize,
     sent: usize,
     incomplete: usize,
+    news_gaps: usize,
     price_checks: usize,
     moves: usize,
     base_checks: usize,
@@ -185,6 +210,13 @@ impl Totals {
         self.runs += 1;
         if let Some(m) = r["event_moves"].as_object() {
             self.price_checks += 1;
+            if r["event_moves"]["news_coverage"]["missing"]
+                .as_u64()
+                .unwrap_or(0)
+                > 0
+            {
+                self.news_gaps += 1;
+            }
             self.moves += m.get("triggered").and_then(Value::as_u64).unwrap_or(0) as usize;
             self.sent += m.get("sent").and_then(Value::as_u64).unwrap_or(0) as usize;
             if r["status"] != "Completed" {
@@ -282,6 +314,7 @@ impl Totals {
             (self.failed, "failed"),
             (self.deferred, "deferred"),
             (self.incomplete, "checks with evidence gaps"),
+            (self.news_gaps, "checks with incomplete related news"),
         ] {
             if n > 0 {
                 s.push_str(&format!(" · {n} {what}"));
@@ -466,6 +499,32 @@ mod tests {
             settings,
         }
     }
+    #[test]
+    fn independent_news_incident_does_not_repeat_or_recover_on_missing_measurements() {
+        let mut run = json!({"status":"Completed","epoch":0,"time":date(1000),"news_failures":2});
+        let check = |prior: &Value, run: &Value| health_step(prior, run, 300, 1000, 0);
+        let (a, msg) = check(&Value::Null, &run);
+        assert!(msg.is_none());
+        assert!(check(&a, &run).1.is_none());
+        run["news_failures"] = json!(3);
+        let (b, msg) = check(&a, &run);
+        assert!(msg.unwrap().contains("news coverage incomplete"));
+        assert_eq!(b["open"], false);
+        assert!(check(&b, &run).1.is_none());
+        run["news_failures"] = Value::Null;
+        let (c, msg) = check(&b, &run);
+        assert!(msg.is_none());
+        run["news_failures"] = json!(0);
+        run["status"] = json!("Alert delivery incomplete");
+        run["failures"] = json!(3);
+        let (d, msg) = check(&c, &run);
+        let text = msg.unwrap();
+        assert!(
+            text.contains("incomplete alert delivery") && text.contains("news coverage recovered")
+        );
+        assert!(check(&d, &run).1.is_none());
+    }
+
     #[test]
     fn repeated_failures_and_resume_are_deduplicated() {
         let epoch = 1_000_000_000_000i64;

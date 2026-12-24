@@ -61,6 +61,9 @@ pub(crate) fn check(m: &Mandate, b: &Value) -> Result<Value> {
         crate::collection::event_depth,
     );
     let clock = now();
+    if b["news_coverage"].is_object() {
+        stats["news_coverage"] = b["news_coverage"].clone();
+    }
     let partial = !rows(&b["feed_errors"]).is_empty()
         || stats["kalshi"] == 0
         || stats["polymarket"] == 0
@@ -139,6 +142,7 @@ pub(crate) fn check(m: &Mandate, b: &Value) -> Result<Value> {
     }
     save_json(path, &serde_json::to_value(base)?)?;
     stats.as_object_mut().unwrap().remove("moves");
+    stats["partial_prices"] = json!(partial);
     stats["sent"] = json!(sent);
     stats["delivery"] = json!(receipts);
     let mut row = json!({"event_moves":stats,"verdict":"PRICE_CHECK"});
@@ -146,7 +150,7 @@ pub(crate) fn check(m: &Mandate, b: &Value) -> Result<Value> {
         row["status"] = json!("Missing prices");
     }
     if failed {
-        row["error"] = json!("Price alert delivery failed");
+        row["status"] = json!("Alert delivery incomplete");
     }
     Ok(row)
 }

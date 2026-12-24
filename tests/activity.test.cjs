@@ -63,3 +63,19 @@ test("skipped Kalshi trades are distinct from unavailable books", () => {
   const row = result({ status: "Completed", event_moves }, check);
   assert.match(row.detail, /2 skipped for stale or unverified Kalshi trades · 1 missing order book/);
 });
+
+test("news gaps remain visible alongside price and delivery results", () => {
+  const moves = { compared: 10, triggered: 1, sent: 1 };
+  const run = { status: "Completed", event_moves: moves };
+  assert.doesNotMatch(result(run).detail, /news/);
+  moves.news_coverage = { items: 69, topics: 5, missing: 4 };
+  assert.equal(result(run).label, "1 alert sent");
+  assert.match(result(run).detail, /69 headlines · 1 of 5 news topics available/);
+  run.status = "Alert delivery incomplete";
+  moves.partial_prices = true;
+  moves.unverified_trades = 2;
+  moves.trade_gaps = { missing_history: 1, stale: 0, price_mismatch: 1 };
+  assert.equal(result(run).label, run.status);
+  assert.match(result(run).detail, /1 missing Kalshi trade history · 1 unmatched Kalshi prices · Missing prices/);
+  assert.match(result(run).detail, /1 of 5 news topics available/);
+});

@@ -84,7 +84,9 @@ fn quote(side: &str, book: &V, received: i64) -> Result<V> {
 }
 
 // Keep the public request independent of the scan schedule and price history.
-// Snapshots have second precision. Keep the newest execution in each second.
+// Snapshots use seconds, but one matching event can fill at several prices.
+// Retain all prices at the newest exact instant per second, independent of
+// API row order. Never mix in earlier fills from that same second.
 fn executions(page: &V, ticker: &str) -> Result<V> {
     let trades = page["trades"].as_array().context("Missing Kalshi trades")?;
     ensure!(trades.len() <= 1000, "Oversized trade history");
@@ -98,15 +100,21 @@ fn executions(page: &V, ticker: &str) -> Result<V> {
         )?;
         let price = micros(&trade["yes_price_dollars"])?;
         ensure!(price <= 1_000_000, "Invalid trade price");
-        let entry = prices.entry(at.timestamp()).or_insert((at, price));
-        if at > entry.0 {
-            *entry = (at, price);
+        let (latest, fills) = prices
+            .entry(at.timestamp())
+            .or_insert_with(|| (at, std::collections::BTreeSet::new()));
+        if at > *latest {
+            *latest = at;
+            fills.clear();
+        }
+        if at == *latest {
+            fills.insert(price);
         }
     }
     Ok(json!(
         prices
             .into_iter()
-            .map(|(ts, (_, price))| (ts, price))
+            .flat_map(|(ts, (_, fills))| fills.into_iter().map(move |price| (ts, price)))
             .collect::<Vec<_>>()
     ))
 }
@@ -210,6 +218,26 @@ fn kalshi_trades_use_execution_time_and_exact_ticker() -> Result<()> {
     assert!(executions(&page, "KXCPI-26DEC-T0.0").is_err());
     page["trades"][0]["created_time"] = V::Null;
     assert!(executions(&page, ticker).is_err());
+    Ok(())
+}
+
+#[test]
+fn latest_execution_keeps_tied_fills_only_once_in_any_order() -> Result<()> {
+    let fill = |at, price| json!({"ticker":"KX","created_time":at,"yes_price_dollars":price});
+    let t = "2026-12-24T19:02:41.795680Z";
+    let mut trades = vec![
+        fill(t, "0.21"),
+        fill("2026-12-24T19:02:41.795679Z", "0.40"),
+        fill(t, "0.19"),
+        fill(t, "0.21"),
+        fill(t, "0.20"),
+    ];
+    let ts = chrono::DateTime::parse_from_rfc3339(t)?.timestamp();
+    for _ in 0..trades.len() {
+        let result = executions(&json!({"trades":trades}), "KX")?;
+        assert_eq!(result, json!([[ts, 190000], [ts, 200000], [ts, 210000]]));
+        trades.rotate_left(1);
+    }
     Ok(())
 }
 
