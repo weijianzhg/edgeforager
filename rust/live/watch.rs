@@ -150,7 +150,7 @@ fn report(
     depth: impl FnOnce(&[String]) -> Result<Value>,
 ) -> Result<String> {
     let mut stats = compare(base, &bundle["prices"], now(), interval as i64)?;
-    let mut moves = screen_depth(&mut stats, &bundle["prices"], depth);
+    let mut moves = screen_depth(&mut stats, &bundle["prices"], interval as i64, depth);
     context::append(&mut moves, bundle);
     let partial = !rows(&bundle["errors"]).is_empty()
         || stats["kalshi"] == 0
@@ -172,6 +172,12 @@ fn report(
             "Moves over 15% · Cause unverified"
         }
     );
+    if stats["unverified_trades"] != 0 {
+        summary.push_str(&format!(
+            "\nKalshi moves skipped (stale or unverified trades) · {}",
+            stats["unverified_trades"]
+        ));
+    }
     for item in rows(&moves) {
         summary.push_str("\n\n");
         summary.push_str(strval(&item["line"]));
@@ -311,7 +317,9 @@ mod tests {
         let book = json!({"yes":side,"no":side});
         let next = report(&mut base, &data(t, 470000), 600, |keys| {
             assert_eq!(keys, ["K:ABC", "P:123:456"]);
-            Ok(json!({"books":{"K:ABC":book,"P:123:456":book}}))
+            let mut kalshi = book.clone();
+            kalshi["trades"] = json!([[t - 601, 400000], [t - 1, 470000]]);
+            Ok(json!({"books":{"K:ABC":kalshi,"P:123:456":book}}))
         })?;
         assert_eq!(next.matches("Related news · AP").count(), 2);
         assert_eq!(next.matches("40¢ → 47¢").count(), 2);

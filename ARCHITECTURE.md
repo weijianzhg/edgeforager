@@ -29,7 +29,7 @@ The [private planner](rust/evidence.rs) proposes public settings and checks actu
 
 EdgeForager sends the collector a [list of what to request](rust/plan.rs). Providers can see the selected symbols, search terms, timing and network address. Your private question, holdings and spending limits stay out of those requests. For the two exchanges on Base, the collector asks about both standard amounts so the request does not reveal which one you chose.
 
-For prediction market movement alerts, a deterministic price comparison identifies which public contracts need a fresh check of both best asks. Only validated ticker or token identifiers go to a separate public sandbox. The host evaluates each side’s available value and filters out missing or stale quotes before delivery. This check places no orders.
+For prediction market movement alerts, a deterministic price comparison identifies which public contracts need a fresh check of both best asks. Only validated ticker or token identifiers go to a separate public sandbox. For Kalshi, the collector also returns recent executions for the same ticker so the host can check both prices and their trade times. The host evaluates each side’s available value and filters out missing or stale quotes before delivery. This check places no orders.
 
 The optional `event-news` feed uses fixed Google News topic searches during catalogue collection. The host matches headlines locally after the price and liquidity checks. It can show a venue rule excerpt or end time without a news request. The staged receipt stores a count and hash of the articles. Only the displayed context is kept with qualifying moves.
 

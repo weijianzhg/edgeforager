@@ -57,3 +57,9 @@ test("a price check uses singular wording for one price or one missing order boo
   const none = result({ status: "Completed", event_moves: { compared: 0, triggered: 0, sent: 0, depth_unavailable: 0 } }, check);
   assert.equal(none.detail, "0 prices compared · 0 qualified");
 });
+
+test("skipped Kalshi trades are distinct from unavailable books", () => {
+  const event_moves = { compared: 42, triggered: 0, unverified_trades: 2, depth_unavailable: 1 };
+  const row = result({ status: "Completed", event_moves }, check);
+  assert.match(row.detail, /2 skipped for stale or unverified Kalshi trades · 1 missing order book/);
+});

@@ -49,17 +49,25 @@ fi
 "#,
     )?;
     let dir = dir.to_owned();
+    let history = std::cell::RefCell::new(Vec::new());
     let run = move |age: i64, p: i64, k: i64| -> Result<Value> {
         let ts = chrono::Utc::now().timestamp() - age;
-        let prices = json!({"P:12":[p,ts,"Oregon Senate election","elections","123:456",ts+1000,"The certified statewide result determines settlement."],"K:ABC":[k,ts,"Test AI","ABC",null,ts+1000,"The final public model ranking determines settlement."]});
+        let prices = json!({"P:12":[p,ts,"Oregon Senate election","elections","123:456",ts+1000,"The certified statewide result determines settlement."],"K:KXCPI-27MAY-T0.0":[k,ts,"CPI in May · Above 0.0%","KXCPI","KXCPI-27MAY",ts+1000,"The official CPI release determines settlement."]});
         let received = chrono::Utc::now().timestamp();
         let mut books = json!({});
         let size = if age == 70 { 249999999 } else { 250000000 };
         if [100, 90, 70, 40].contains(&age) {
             books["P:123:456"] = json!({"yes":{"ask":[400000,size],"ts":received,"min_size":5000000},"no":{"ask":[610000,200000000],"ts":received,"min_size":5000000}});
         }
-        if [100, 70, 20].contains(&age) {
-            books["K:ABC"] = json!({"no":{"ask":[400000,size],"ts":received,"min_size":0},"yes":{"ask":[610000,200000000],"ts":received,"min_size":0}});
+        if k > 0 {
+            history.borrow_mut().push([ts - 1, k]);
+        }
+        if [100, 95, 70, 20].contains(&age) {
+            let trades = match fs::read(dir.join("trades.json")) {
+                Ok(raw) => serde_json::from_slice(&raw)?,
+                Err(_) => json!(*history.borrow()),
+            };
+            books["K:KXCPI-27MAY-T0.0"] = json!({"trades":trades,"no":{"ask":[400000,size],"ts":received,"min_size":0},"yes":{"ask":[610000,200000000],"ts":received,"min_size":0}});
         }
         let o = Command::new(env!("CARGO_BIN_EXE_edgeforager"))
             .env_clear()
@@ -78,6 +86,59 @@ fi
         Ok(serde_json::from_str(log.lines().last().unwrap())?)
     };
     Ok((tmp, run))
+}
+
+#[test]
+fn fresh_kalshi_cpi_move_shows_trade_times_and_correct_event() -> Result<()> {
+    let (tmp, run) = watcher("instant")?;
+    let t = chrono::Utc::now().timestamp();
+    run(200, 400000, 470000)?;
+    fs::write(
+        tmp.path().join("trades.json"),
+        json!([[t - 300, 470000], [t - 150, 560000]]).to_string(),
+    )?;
+    assert_eq!(run(95, 400000, 560000)?["event_moves"]["sent"], 1);
+    let outbox = fs::read_to_string(tmp.path().join("outbox"))?;
+    let stamp = |ts| {
+        chrono::DateTime::from_timestamp(ts, 0)
+            .unwrap()
+            .format("%d %b %H:%M")
+    };
+    assert!(outbox.contains("KXCPI-27MAY-T0.0 · +19.15%"));
+    assert!(outbox.contains(&format!(
+        "YES 47¢ → 56¢ · Trades {} → {} UTC\nhttps://kalshi.com/markets/kxcpi/cpi/kxcpi-27may",
+        stamp(t - 300),
+        stamp(t - 150)
+    )));
+    assert_eq!(outbox.matches("message send").count(), 1);
+    Ok(())
+}
+
+#[test]
+fn kalshi_cpi_suppresses_week_old_price_and_recovers_on_fresh_trades() -> Result<()> {
+    let (tmp, run) = watcher("instant")?;
+    let outbox = tmp.path().join("outbox");
+    let trades = tmp.path().join("trades.json");
+    let t = chrono::Utc::now().timestamp();
+    run(200, 400000, 470000)?;
+    fs::write(
+        &trades,
+        json!([[t - 7 * 86400, 470000], [t - 150, 560000]]).to_string(),
+    )?;
+    let skipped = run(95, 400000, 560000)?;
+    assert_eq!(skipped["event_moves"]["unverified_trades"], 1);
+    assert_eq!(skipped["event_moves"]["sent"], 0);
+    assert!(!outbox.exists());
+    // The skipped move must still update the baseline for a fresh reversal.
+    fs::remove_file(trades)?;
+    assert_eq!(run(70, 400000, 560000)?["event_moves"]["triggered"], 0);
+    assert_eq!(run(20, 400000, 470000)?["event_moves"]["sent"], 1);
+    let text = fs::read_to_string(outbox)?;
+    assert!(text.contains("KXCPI-27MAY-T0.0 · -16.07%"));
+    assert!(text.contains("YES 56¢ → 47¢ · Trades"));
+    assert!(text.contains("https://kalshi.com/markets/kxcpi/cpi/kxcpi-27may\n"));
+    assert!(!text.contains("https://kalshi.com/markets/kxcpi\n"));
+    Ok(())
 }
 
 #[test]
@@ -100,7 +161,7 @@ fn movement_watch_uses_private_route_and_distinct_transitions() -> Result<()> {
     assert!(text.contains("Oregon Senate election results delayed"));
     assert!(text.contains("https://news.google.com/rss/articles/TestStory?oc=5"));
     assert_eq!(
-        text.matches("Venue rules · The final public model ranking")
+        text.matches("Venue rules · The official CPI release")
             .count(),
         1
     );
@@ -130,7 +191,7 @@ fn daily_digest_counts_each_qualifying_contract_once() -> Result<()> {
     run(20, 390000, 470000)?;
     let text = fs::read_to_string(outbox)?;
     assert!(text.contains("2 markets qualified"), "{text}");
-    assert!(!text.contains("Oregon Senate") && !text.contains("Test AI"));
+    assert!(!text.contains("Oregon Senate") && !text.contains("CPI in May"));
     Ok(())
 }
 
@@ -160,7 +221,13 @@ fn reminders_omit_news_and_market_details() -> Result<()> {
     run(100, 480000, 480000)?;
     let text = fs::read_to_string(tmp.path().join("outbox"))?;
     assert!(text.contains("Private reminder"));
-    for detail in ["news.google.com", "Oregon", "Test AI", "Venue rules", "¢"] {
+    for detail in [
+        "news.google.com",
+        "Oregon",
+        "CPI in May",
+        "Venue rules",
+        "¢",
+    ] {
         assert!(!text.contains(detail));
     }
     Ok(())

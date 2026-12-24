@@ -45,6 +45,39 @@ fn time(ts: i64) -> String {
         .format("%d %b %H:%M")
         .to_string()
 }
+fn market_link(venue: &str, id: &str, quote: &Value) -> String {
+    let slug = strval(&quote[3]);
+    if !identifier(slug) || matches!(slug, "." | "..") {
+        return String::new();
+    }
+    if venue == "P" {
+        return format!(
+            "\nhttps://polymarket.com/event/{}",
+            slug.to_ascii_lowercase()
+        );
+    }
+    // Kalshi routes by series and event. A series alone can open another month.
+    let event = strval(&quote[4]);
+    let belongs = |child: &str, parent: &str| {
+        child == parent
+            || child
+                .strip_prefix(parent)
+                .is_some_and(|s| s.starts_with('-') && s.len() > 1)
+    };
+    if !identifier(event) || !belongs(event, slug) || !belongs(id, event) {
+        return String::new();
+    }
+    let series = slug.to_ascii_lowercase();
+    let display = series.strip_prefix("kx").unwrap_or(&series);
+    if !identifier(display) || matches!(display, "." | "..") {
+        return String::new();
+    }
+    format!(
+        "\nhttps://kalshi.com/markets/{series}/{display}/{}",
+        event.to_ascii_lowercase()
+    )
+}
+
 fn cents(p: i64) -> String {
     let s = format!("{:.4}", p as f64 / 10000.);
     format!("{}¢", s.trim_end_matches('0').trim_end_matches('.'))
@@ -76,15 +109,12 @@ pub(crate) fn compare(
         else {
             continue;
         };
-        let slug = strval(&v[3]);
         if !identifier(id) {
             continue;
         }
-        let (i, name, url) = match venue {
-            "P" if id.bytes().all(|c| c.is_ascii_digit()) => {
-                (0, "Polymarket", "https://polymarket.com/event/")
-            }
-            "K" => (1, "Kalshi", "https://kalshi.com/markets/"),
+        let (i, name) = match venue {
+            "P" if id.bytes().all(|c| c.is_ascii_digit()) => (0, "Polymarket"),
+            "K" => (1, "Kalshi"),
             _ => continue,
         };
         counts[i] += 1;
@@ -105,19 +135,11 @@ pub(crate) fn compare(
             continue;
         }
         let pct = delta as f64 * 100. / before as f64;
-        let link = if identifier(slug) && slug != "." && slug != ".." {
-            format!("\n{url}{}", slug.to_ascii_lowercase())
-        } else {
-            String::new()
-        };
         let line = format!(
-            "{name} · {id} · {:+.2}%\n{}\nYES {} → {} · {} → {} UTC{link}",
-            pct,
+            "{name} · {id} · {pct:+.2}%\n{}\nYES {} → {}",
             label(strval(&v[2])),
             cents(before),
             cents(p),
-            time(prev),
-            time(t)
         );
         moves.push(json!({"contract":key,"before":before,"after":p,"previous_ts":prev,"observed_ts":t,"pct":pct,"line":line}));
     }
@@ -186,9 +208,33 @@ fn offer(label: &str, side: &Value) -> String {
     )
 }
 
+// An observation time is not a trade time. Require the last execution at
+// each snapshot to match its price. Missing or truncated history fails closed.
+fn trade_times(item: &Value, trades: &Value, interval: i64) -> Option<(i64, i64)> {
+    let latest = |cutoff: i64| {
+        let row = trades
+            .as_array()?
+            .iter()
+            .rev()
+            .find(|row| row[0].as_i64().is_some_and(|t| t <= cutoff))?;
+        Some((row[0].as_i64()?, row[1].as_i64()?))
+    };
+    let prev = item["previous_ts"].as_i64()?;
+    let now = item["observed_ts"].as_i64()?;
+    let (a, before) = latest(prev)?;
+    let (b, after) = latest(now)?;
+    (a >= prev - interval
+        && b > prev
+        && b >= now - interval
+        && before == item["before"].as_i64()?
+        && after == item["after"].as_i64()?)
+    .then_some((a, b))
+}
+
 pub(crate) fn screen_depth(
     stats: &mut Value,
     prices: &Value,
+    interval: i64,
     load: impl FnOnce(&[String]) -> Result<Value>,
 ) -> Value {
     let mut candidates = stats["moves"].take();
@@ -209,6 +255,7 @@ pub(crate) fn screen_depth(
             Value::Null
         })
     };
+    let mut unverified = 0;
     let mut thin = 0;
     let mut unknown = 0;
     let clock = now();
@@ -220,13 +267,32 @@ pub(crate) fn screen_depth(
             .unwrap_or(&Value::Null);
         match both_sides(book, clock) {
             Some(true) => {
+                let (venue, ticker) = id.split_once(':').unwrap();
+                let link = market_link(venue, ticker, &prices[id]);
+                let (source, start, end) = if venue == "K" {
+                    let Some((a, b)) = trade_times(item, &book["trades"], interval) else {
+                        unverified += 1;
+                        continue;
+                    };
+                    item["previous_trade_ts"] = json!(a);
+                    item["trade_ts"] = json!(b);
+                    ("Trades", a, b)
+                } else {
+                    (
+                        "Scans",
+                        item["previous_ts"].as_i64().unwrap(),
+                        item["observed_ts"].as_i64().unwrap(),
+                    )
+                };
                 item["line"] = json!(format!(
-                    "{}\nBest asks · {} · {} before fees",
+                    "{} · {source} {} → {} UTC{link}\nBest asks · {} · {} before fees",
                     strval(&item["line"]),
+                    time(start),
+                    time(end),
                     offer("YES", &book["yes"]),
                     offer("NO", &book["no"])
                 ));
-                item["depth"] = book.clone();
+                item["depth"] = json!({"yes":book["yes"],"no":book["no"]});
                 passed.push(item.take());
             }
             Some(false) => thin += 1,
@@ -235,12 +301,76 @@ pub(crate) fn screen_depth(
     }
     stats["price_moves"] = stats["triggered"].take();
     stats["thin"] = json!(thin);
+    stats["unverified_trades"] = json!(unverified);
     stats["depth_unavailable"] = json!(unknown);
     stats["triggered"] = json!(passed.len());
     if !depth.is_null() {
         stats["depth_receipt"] = depth["request_capture"].clone();
     }
     Value::Array(passed)
+}
+
+#[test]
+fn links_never_fall_back_to_a_different_month_or_allow_path_injection() {
+    let link =
+        |event: &str| market_link("K", "KXCPI-27MAY-T0.0", &json!([0, 0, "", "KXCPI", event]));
+    assert_eq!(
+        link("KXCPI-27MAY"),
+        "\nhttps://kalshi.com/markets/kxcpi/cpi/kxcpi-27may"
+    );
+    assert_eq!(
+        market_link("K", "KXBILLS-CCR", &json!([0, 0, "", "KXBILLS", "KXBILLS"])),
+        "\nhttps://kalshi.com/markets/kxbills/bills/kxbills"
+    );
+    for bad in [
+        "",
+        "KXCPI-26DEC",
+        "../bad",
+        "KXCPI-27MAY?x",
+        "KXCPI-27MAY\n",
+    ] {
+        assert!(link(bad).is_empty());
+    }
+    assert_eq!(
+        market_link("P", "42", &json!([0, 0, "", "a-slug"])),
+        "\nhttps://polymarket.com/event/a-slug"
+    );
+    assert!(market_link("P", "42", &json!([0, 0, "", ".."])).is_empty());
+}
+
+#[test]
+fn kalshi_requires_fresh_executions_on_both_sides_of_the_scan_boundary() {
+    let item =
+        json!({"previous_ts":1798133489,"observed_ts":1798134091,"before":470000,"after":560000});
+    let check = |trades| trade_times(&item, &trades, 600);
+    assert_eq!(
+        check(json!([[1797533337, 470000], [1798134019, 560000]])),
+        None
+    );
+    assert_eq!(
+        check(json!([
+            [1798132889, 470000],
+            [1798133491, 560000],
+            [1798134092, 530000]
+        ])),
+        Some((1798132889, 1798133491))
+    );
+    for bad in [
+        Value::Null,
+        json!([]),
+        json!([[1798134019, 560000]]),
+        json!([[1798132888, 470000], [1798134019, 560000]]),
+        json!([[1798133488, 470000], [1798133490, 560000]]),
+        json!([[1798133488, 470000], [1798134092, 560000]]),
+        json!([
+            [1798133488, 470000],
+            [1798134019, 560000],
+            [1798134020, 550000]
+        ]),
+        json!([[1798133488, 480000], [1798134019, 560000]]),
+    ] {
+        assert_eq!(check(bad), None);
+    }
 }
 
 #[test]

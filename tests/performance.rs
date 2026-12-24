@@ -331,6 +331,8 @@ fn movement_watch_handles_large_contract_and_news_batch_within_budget() -> Resul
                 "no": {"ask": [500_000, 300_000_000], "ts": now, "min_size": 0}
             });
             books.insert(format!("P:{tok}"), book.clone());
+            let mut book = book;
+            book["trades"] = json!([[now - 101, 500000], [now - 1, 620000]]);
             books.insert(k_key, book);
         }
     }
