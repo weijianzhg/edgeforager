@@ -67,11 +67,19 @@ esac"#,
 #[test]
 fn phone_test_needs_verified_scan_and_never_retries() -> Result<()> {
     let trial = Trial::new()?;
+    let messages = trial.root().join("messages");
+    let phone = || trial.invoke(&["phone-test"]);
+    let missing = phone()?;
+    assert!(!missing.status.success());
+    assert!(
+        String::from_utf8_lossy(&missing.stderr)
+            .contains("Complete a verified live Ergo scan first."),
+        "{missing:?}"
+    );
+    assert!(!messages.exists());
     let dir = trial.root().join(".edgeforager/state/cards");
     fs::create_dir_all(&dir)?;
     let card = dir.join("test.json");
-    let messages = trial.root().join("messages");
-    let phone = || trial.invoke(&["phone-test"]);
     let mut data = json!({"source_mode":"live-openshell-a","sandbox_checks_matched":true,
         "runtime":{"model_id":"bedrock-ergo","fallback_used":false}});
     for (key, bad) in [

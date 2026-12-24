@@ -84,6 +84,13 @@ fn panel(symbol: &str, events: &Series, bars: &Series, args: &Args, expires: i64
     }
     json!({"instrument":symbol,"signal_kind":"change","direction":args.direction,"baseline_offset":offset,"rows":rows})
 }
+fn create_output_dir(output: &std::path::Path) -> Result<()> {
+    if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::create_dir(output)?;
+    Ok(())
+}
 fn main() -> Result<()> {
     let args = Args::parse();
     let w = &args.window;
@@ -154,10 +161,7 @@ fn main() -> Result<()> {
             ),
         ));
     }
-    if let Some(parent) = w.output.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::create_dir(&w.output)?;
+    create_output_dir(&w.output)?;
     let buckets: Series = events
         .into_iter()
         .filter(|(t, _)| (w.start - DAY..w.end).contains(t))
@@ -224,4 +228,20 @@ fn exact_prior_buckets_and_expiry() {
     assert!(first["later"].is_null() && result["rows"][1]["signal"].is_null());
     events.remove(&BUCKET);
     assert!(panel("XYZ", &events, &bars, &args, 2 * DAY)["rows"][0]["signal"].is_null());
+}
+#[test]
+fn output_dir_accepts_relative_and_nested_new_paths() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let prev = std::env::current_dir()?;
+    std::env::set_current_dir(dir.path())?;
+    let res = (|| -> Result<()> {
+        create_output_dir(std::path::Path::new("bare-output"))?;
+        assert!(dir.path().join("bare-output").is_dir());
+        assert!(create_output_dir(std::path::Path::new("bare-output")).is_err());
+        create_output_dir(std::path::Path::new("nested/output"))?;
+        assert!(dir.path().join("nested/output").is_dir());
+        Ok(())
+    })();
+    std::env::set_current_dir(prev)?;
+    res
 }

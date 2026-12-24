@@ -207,22 +207,28 @@ fn main() -> Result<()> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     // Return only an exit status to the laptop. Card contents stay on the trial host.
     if args == ["trial-verified"] {
-        for entry in std::fs::read_dir(state().join("cards"))? {
-            let entry = entry?;
-            if !entry.file_type()?.is_file()
-                || entry.path().extension().is_none_or(|ext| ext != "json")
-            {
-                continue;
+        match std::fs::read_dir(state().join("cards")) {
+            Ok(entries) => {
+                for entry in entries {
+                    let entry = entry?;
+                    if !entry.file_type()?.is_file()
+                        || entry.path().extension().is_none_or(|ext| ext != "json")
+                    {
+                        continue;
+                    }
+                    let card = read_json(entry.path())
+                        .map_err(|_| anyhow::anyhow!("Unreadable trial card"))?;
+                    if card["source_mode"] == "live-openshell-a"
+                        && card["sandbox_checks_matched"] == true
+                        && card["runtime"]["model_id"] == "bedrock-ergo"
+                        && card["runtime"]["fallback_used"] == false
+                    {
+                        return Ok(());
+                    }
+                }
             }
-            let card =
-                read_json(entry.path()).map_err(|_| anyhow::anyhow!("Unreadable trial card"))?;
-            if card["source_mode"] == "live-openshell-a"
-                && card["sandbox_checks_matched"] == true
-                && card["runtime"]["model_id"] == "bedrock-ergo"
-                && card["runtime"]["fallback_used"] == false
-            {
-                return Ok(());
-            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err.into()),
         }
         anyhow::bail!("Complete a verified live Ergo scan first.");
     }
