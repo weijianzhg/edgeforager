@@ -227,6 +227,42 @@ fn dashboard_survives_cli_exit_and_serves_only_its_private_link() -> anyhow::Res
     )?;
     let page = fetch("GET", url.path(), &host)?;
     assert!(page.contains("Gold &amp; silver &lt;sample&gt;"));
+    let providers = format!("{}providers", url.path());
+    let choices = fetch("GET", &providers, &host)?;
+    assert_eq!(choices.matches(r#"type="checkbox""#).count(), 34);
+    let field = |key: &str| {
+        choices
+            .split(&format!(r#"name="{key}" value=""#))
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let post = |origin: &str, token: &str, choice: &str| -> anyhow::Result<String> {
+        let input = format!("token={token}&revision={}&{choice}", field("revision"));
+        let mut socket = TcpStream::connect(&host)?;
+        socket.set_read_timeout(Some(Duration::from_secs(3)))?;
+        write!(
+            socket,
+            "POST {providers} HTTP/1.0\r\nHost: {host}\r\nOrigin: {origin}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{input}",
+            input.len()
+        )?;
+        let mut result = String::new();
+        socket.read_to_string(&mut result)?;
+        Ok(result)
+    };
+    let origin = format!("http://{host}");
+    assert!(post("https://example.org", &field("token"), "preset=none")?.contains("404"));
+    assert!(post(&origin, "wrong", "preset=none")?.contains("400"));
+    assert!(!dir.path().join("sources/providers.json").exists());
+    assert!(
+        post(&origin, &field("token"), "provider=fred&provider=bis")?
+            .contains("2 of 34 sources saved")
+    );
+    assert!(fetch("GET", &providers, &host)?.contains("2 of 34 sources saved"));
+    assert!(post(&origin, &field("token"), "preset=all")?.contains("400"));
     assert!(page.contains("NVDA") && page.contains("loop/test"));
     assert!(page.contains("&lt;script&gt;") && !page.contains("<script>"));
     assert!(fetch("GET", "/", &host)?.contains("404"));

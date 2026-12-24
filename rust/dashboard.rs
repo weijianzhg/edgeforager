@@ -655,21 +655,25 @@ async fn handler(
     }
     let path = req.uri().to_string();
     let body = if req.method() == Method::POST {
-        if !(matches!(
-            path.as_str(),
-            "/api/alerts"
-                | "/api/refresh-quotes"
-                | "/api/collection"
-                | "/api/preview"
-                | "/api/evidence"
-                | "/api/mandate"
-                | "/api/mandates"
-                | "/api/research"
-                | "/api/validation"
-                | "/api/validation/mandate"
-        ) && header("Origin") == format!("http://{host}")
-            && header("X-EdgeForager") == token.as_str()
-            && header("Content-Type") == "application/json")
+        let settings_form = path == "/providers"
+            && header("Origin") == format!("http://{host}")
+            && header("Content-Type") == "application/x-www-form-urlencoded";
+        if !settings_form
+            && !(matches!(
+                path.as_str(),
+                "/api/alerts"
+                    | "/api/refresh-quotes"
+                    | "/api/collection"
+                    | "/api/preview"
+                    | "/api/evidence"
+                    | "/api/mandate"
+                    | "/api/mandates"
+                    | "/api/research"
+                    | "/api/validation"
+                    | "/api/validation/mandate"
+            ) && header("Origin") == format!("http://{host}")
+                && header("X-EdgeForager") == token.as_str()
+                && header("Content-Type") == "application/json")
         {
             return Err(HttpError::new(400, "Invalid local request"));
         }
@@ -705,6 +709,13 @@ fn route(
     token: &str,
     limit: usize,
 ) -> std::result::Result<Reply, HttpError> {
+    if path == "/providers" {
+        let page = crate::sources::settings(&home(), token, body.as_deref())?;
+        return Ok(Reply::dynamic(
+            "text/html; charset=utf-8",
+            page.into_bytes(),
+        ));
+    }
     let json_type = "application/json; charset=utf-8";
     if let Some(body) = body {
         let data: V = serde_json::from_slice(&body)?;
