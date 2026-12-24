@@ -44,6 +44,26 @@ The first scan records prices. Every ten minutes the dashboard compares YES pric
 
 While running, the watch directly requests public data from Polymarket and Kalshi and makes up to five fixed Google News searches per scan. Each scan can make hundreds of requests. The watch matches headlines locally from the past 24 hours and uses venue details when available. No watch data goes to the ticker model. Pausing or deleting hides the results immediately on refresh. Requests already in flight may finish. The watch checks for changes before requesting each additional page, headline feed or order book.
 
+### Try the watch after upgrading
+
+Upgrading keeps your existing profile and does not enable new feeds. To try the watch, use a new, empty profile directory in a separate terminal. Press Enter at the startup prompt to preserve your current sign-in settings. Keep that terminal open to manage the trial dashboard.
+
+**macOS or Linux**
+
+```bash
+export EDGEFORAGER_HOME="$HOME/.edgeforager-watch"
+~/.local/share/edgeforager-live/edgeforager live --setup
+```
+
+**Windows PowerShell**
+
+```powershell
+$env:EDGEFORAGER_HOME = "$HOME\.edgeforager-watch"
+& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" live --setup
+```
+
+Press Enter at the watch prompt. To end the trial, run the same command with `live stop` in place of `live --setup`, then close that terminal. Use a fresh terminal for the original profile.
+
 ## Manage the dashboard
 
 You can close the terminal. The dashboard runs in your current user session and checks the public quote every five minutes. The page reloads every minute. Check the **Fetched** time because failed refreshes leave the last successful quote visible. The analysis shows its own original quote and timestamp. Background refreshes never call a model.

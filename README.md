@@ -4,7 +4,7 @@
 
 **EdgeForager is a free, open-source AI agent for market research.** Monitor Polymarket, Kalshi, stocks, ETFs, commodities and crypto on your own machine. Use OpenClaw with a local or hosted model to investigate a move.
 
-[Install the dashboard](#install-and-get-started) · [Try the prediction market watch](#try-the-watch-from-source) · [See example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Discussions](https://github.com/weijianzhg/edgeforager/discussions)
+[Install the dashboard](#install-and-get-started) · [Watch Polymarket and Kalshi](#watch-polymarket-and-kalshi) · [See example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Discussions](https://github.com/weijianzhg/edgeforager/discussions)
 
 **Research only.** EdgeForager has no wallet, holds no signing keys and places no orders.
 
@@ -12,7 +12,7 @@
 
 The starter watch checks politics, elections, AI and economic contracts every ten minutes without calling a model. The [desktop dashboard](docs/desktop.md) shows price moves, liquidity on both sides and a related headline or venue rule when available. The [Linux analyst](docs/getting-started.md#prediction-market-watch) can also send Telegram alerts.
 
-**36-second demo with simulated prices and an example alert.** To follow along, [install from `main`](#try-the-watch-from-source). The v0.2.0 desktop release predates this feature.
+**36-second demo with simulated prices and an example alert.** The watch is available in [desktop releases](https://github.com/weijianzhg/edgeforager/releases) starting with v0.3.0 for Linux, macOS and Windows.
 
 https://github.com/user-attachments/assets/6c54886a-1bb8-4ebe-921a-019a301535dc
 
@@ -86,9 +86,13 @@ Invoke-RestMethod https://github.com/weijianzhg/edgeforager/releases/latest/down
 
 The [installer](docs/desktop.md) automatically detects your operating system and processor architecture, verifies the SHA-256 checksum and installs EdgeForager under your account.
 
+The [setup wizard](docs/desktop.md#run-setup) checks your hardware and recommends a local or hosted model. You can choose either. Hosted calls may incur charges. Approve the first ticker analysis, then press Enter at the watch prompt to enable prediction market scans on a new profile. Each scan can make hundreds of public requests, including Google News searches.
+
+**Upgrading from v0.2.0?** Run `live stop`, repeat the installer command, then run `live start`. Your settings stay intact. To try the watch without changing an existing profile, [use a separate profile](docs/desktop.md#try-the-watch-after-upgrading).
+
 **Bookmark the private dashboard link** on the completion screen. It stays the same after a restart. You can close the terminal. The [live dashboard](docs/desktop.md#manage-the-dashboard) refreshes the quote every five minutes and only calls a model when you ask.
 
-### Try the watch from source
+### Build from source
 
 To try changes on `main` before the next tagged release, clone the repository and run the platform installer and setup script. Building from source requires stable Rust, Cargo and a C compiler (Xcode Command Line Tools on macOS, Visual Studio C++ Build Tools on Windows, or CMake and binutils on Linux). Setup requires [OpenClaw](https://docs.openclaw.ai/install).
 
@@ -111,12 +115,6 @@ cd edgeforager
 ```
 
 You can also download a prebuilt artifact from the latest [CI workflow run](docs/desktop.md#development-builds) instead of compiling locally.
-
-The setup wizard on `main` detects your GPU and memory:
-- **Capable GPU detected** (8+ GiB discrete VRAM on Linux/Windows, or 16+ GiB unified memory on Apple Silicon) — recommends installing or connecting a **local model** so you have full control and privacy on your own machine with no API fees.
-- **Standard machine (no capable GPU)** — recommends choosing a **hosted model provider** (such as Anthropic, OpenAI, Google Gemini or Amazon Bedrock) through OpenClaw. Hosted models and cloud infrastructure can incur charges.
-
-Press Enter at each step to follow the recommended path, approve the first analysis and choose whether to start EdgeForager automatically at sign-in.
 
 ## How a market scan works
 
