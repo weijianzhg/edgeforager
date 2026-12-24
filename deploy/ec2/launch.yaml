@@ -1,6 +1,13 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Dedicated EdgeForager developer sandbox. One trusted developer per stack in eu-west-1.
 Parameters:
+  LauncherBucket:
+    Type: String
+  LauncherKey:
+    Type: String
+  LauncherArch:
+    Type: String
+    AllowedValues: [x86_64, arm64]
   Vpc:
     Type: AWS::EC2::VPC::Id
   Subnet:
@@ -99,7 +106,8 @@ Resources:
                 cd "$work"
                 curl -fsSL --retry 3 https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.44.5.zip -o aws.zip
                 echo '3a82acac31f98f4d89e09ac9d2ced10ec21a1092608d433f5b4949bac2688aa5  aws.zip' | sha256sum -c -
-                python3 -m zipfile -e aws.zip .
+                if ! command -v unzip >/dev/null; then apt-get update && apt-get install -y --no-install-recommends unzip; fi
+                unzip -q aws.zip
                 chmod +x aws/install aws/dist/aws aws/dist/aws_completer
                 ./aws/install
                 aws --version
@@ -139,24 +147,17 @@ Resources:
     Type: AWS::Lambda::Function
     Properties:
       Role: !GetAtt LauncherRole.Arn
-      Runtime: python3.13
-      Handler: index.handler
+      Runtime: provided.al2023
+      Architectures: [!Ref LauncherArch]
+      Handler: bootstrap
       Timeout: 45
       Environment:
         Variables:
           TEMPLATE: !Ref Workstation
           VERSION: !GetAtt Workstation.LatestVersionNumber
       Code:
-        ZipFile: |
-          import boto3, os, re
-          def handler(event, context):
-              if set(event) != {'request'} or not re.fullmatch('[a-f0-9]{32}', event['request']):
-                  raise ValueError('Expected a 32-character request ID')
-              result = boto3.client('ec2').run_instances(
-                  LaunchTemplate={'LaunchTemplateId': os.environ['TEMPLATE'], 'Version': os.environ['VERSION']},
-                  ClientToken='ef-' + event['request'], MinCount=1, MaxCount=1)
-              host = result['Instances'][0]
-              return {'instance': host['InstanceId'], 'zone': host['Placement']['AvailabilityZone']}
+        S3Bucket: !Ref LauncherBucket
+        S3Key: !Ref LauncherKey
   DeveloperAccess:
     Type: AWS::IAM::ManagedPolicy
     Properties:

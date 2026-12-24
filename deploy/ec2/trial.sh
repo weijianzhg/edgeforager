@@ -121,17 +121,7 @@ case "$action" in
   pair) remote -tt "$host" 'cd ~/edgeforager && ./edgeforager alerts pair --qr' ;;
   phone-test)
     # Only a yes/no result crosses the tunnel. Use local owner validation and fixed test copy.
-    remote "$host" 'python3 -' <<'PY'
-import json, pathlib, sys
-cards = pathlib.Path.home() / '.edgeforager/state/cards'
-for path in cards.glob('*.json'):
-    card = json.loads(path.read_text())
-    model = card.get('runtime', {})
-    if (card.get('source_mode') == 'live-openshell-a' and card.get('sandbox_checks_matched') is True
-        and model.get('model_id') == 'bedrock-ergo' and model.get('fallback_used') is False):
-        sys.exit(0)
-sys.exit('Complete a verified live Ergo scan first.')
-PY
+    remote "$host" 'cd ~/edgeforager && ./edgeforager trial-verified'
     "$root/edgeforager" alerts status | jq -e '.authorized and .configured' >/dev/null || { echo 'This computer needs a paired Telegram owner.' >&2; exit 1; }
     (set -C; : > "$state/phone-attempt") 2>/dev/null || { echo 'Test already attempted. Check Telegram.' >&2; exit 1; }
     "$root/edgeforager" alerts test ;;

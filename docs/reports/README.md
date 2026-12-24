@@ -31,25 +31,7 @@ Use Muse for research and Inkling for quick checks. The silver study shows why w
 Run this from the repository root to verify the timing totals and counts. The [JSON](2026-12-21-muse-vs-inkling.json) contains aggregate host scores, input fingerprints and individual request times. It excludes private prompts, session identifiers, model transcripts and raw market data. These checks establish internal consistency. They cannot independently authenticate the source logs.
 
 ```bash
-python3 - <<'PY'
-import json, statistics
-from pathlib import Path
-data = json.loads(Path("docs/reports/2026-12-21-muse-vs-inkling.json").read_text())
-for model, spec in data["models"].items():
-    times = []
-    for study in data["studies"].values():
-        run = study["runs"][model]
-        total = sum(run["analyst_request_ms"] + run["review_request_ms"])
-        assert total == run["total_ms"]
-        times.append(total)
-        for phase in ("discovery", "holdout"):
-            s = study[phase]
-            assert s["dates"] == s["observed"] + s["missing"] + s["ties"]
-            assert s["signal_correct"] - s["momentum_correct"] == (
-                s["signal_alone_correct"] - s["momentum_alone_correct"])
-    assert statistics.median(times) == spec["median_ms"]
-    print(model, spec["median_ms"] / 1000, "seconds")
-PY
+cargo test --locked --test report_totals -- --nocapture
 ```
 </details>
 

@@ -10,8 +10,8 @@ For changes to model providers, supported platforms or background research, foll
 ./install.sh --check --replay
 cargo fmt --all -- --check
 cargo test --locked --all-targets
+cargo test --locked --manifest-path deploy/ec2/launcher/Cargo.toml
 node --test tests/*.test.cjs
-python3 -B -m unittest discover -s tests -p "test_*.py"
 ./edgeforager --help
 ```
 

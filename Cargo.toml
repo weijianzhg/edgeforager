@@ -64,3 +64,10 @@ qrcode = { version = "0.14", default-features = false }
 strip = true
 lto = "thin"
 codegen-units = 1
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "gzip", "rustls-tls-webpki-roots-no-provider"] }
+
+[[example]]
+name = "desktop_release"
+path = "deploy/release/main.rs"

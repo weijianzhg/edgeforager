@@ -103,9 +103,14 @@ aws ec2 describe-images --owners 099720109477 \
 
 ### 2. Deploy and grant access
 
+The [Rust Lambda launcher](../deploy/ec2/launcher/src/main.rs) uses a [compiled deployment package](https://docs.aws.amazon.com/lambda/latest/dg/rust-package.html). Build on Linux x86_64 or arm64 with current stable Rust, a C compiler, musl-tools, zip and unzip. Run `rustup target add "$(uname -m)-unknown-linux-musl"`. To check the package without contacting AWS, run `./deploy/ec2/package-launcher.sh`. The Lambda runs on the build architecture. The trial workstation remains x86_64.
+
+Choose an existing private S3 bucket in eu-west-1 that the platform owner can write and the deployment can read. Restrict writes to trusted publishers. The script uploads the ZIP under `edgeforager/launcher/<sha256>.zip` before deploying. Retain packages needed for rollbacks. Deleting a stack leaves the artifacts in this bucket. The developer role needs no S3 permissions.
+
 Review [launch.yaml](../deploy/ec2/launch.yaml). Replace the subnet, image and developer role name below. Use an existing, dedicated role with an organization-approved trust policy. The deployment script validates image ownership, finds the subnet's VPC and deploys with `CAPABILITY_IAM`.
 
 ```bash
+export EDGEFORAGER_LAUNCH_BUCKET=YOUR_PRIVATE_ARTIFACT_BUCKET
 stack=EdgeForager-Developer
 role=YOUR_DEDICATED_ROLE_NAME
 ./deploy/ec2/deploy-stack.sh "$stack" YOUR_SUBNET_ID YOUR_UBUNTU_AMI

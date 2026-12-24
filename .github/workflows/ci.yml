@@ -14,6 +14,21 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  launcher:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and package the Rust EC2 launcher
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools zip unzip
+          rustup update stable --no-self-update && rustup default stable
+          rustup target add x86_64-unknown-linux-musl
+          cargo fmt --manifest-path deploy/ec2/launcher/Cargo.toml -- --check
+          cargo test --locked --manifest-path deploy/ec2/launcher/Cargo.toml
+          ./deploy/ec2/package-launcher.sh
+
   desktop:
     timeout-minutes: 20
     strategy:
@@ -74,7 +89,6 @@ jobs:
           cargo fmt --all -- --check
           cargo test --locked --all-targets
           node --test tests/*.test.cjs
-          python3 -B -m unittest discover -s tests -p "test_*.py"
       - name: Exercise release installer and replay through a symlink
         run: |
           export RUSTUP_HOME="$(rustup show home)"

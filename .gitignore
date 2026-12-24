@@ -6,3 +6,4 @@
 
 /rust/sources/.venv/
 __pycache__/
+/deploy/ec2/launcher/target/
