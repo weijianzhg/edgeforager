@@ -1,7 +1,7 @@
 //! Interactive analyst setup. OpenClaw runs inside OpenShell and uses the
 //! analyst catalog. Host OpenClaw routes belong to the separate quote monitor.
 use super::{Setup, analyst, decisions, plan, split};
-use crate::wizard::{ACCENT, GOLD, GREEN, RESET, SetupCancelled, ask, hint, status, step, tip};
+use crate::wizard::{BOLD, RESET, SetupCancelled, ask, hint, marker, status, step, tip};
 use anstream::{eprintln, println};
 use anyhow::{Result, bail};
 use serde_json::Value;
@@ -132,7 +132,7 @@ pub(super) fn choose_model(preferred: Option<&str>) -> Result<Option<String>> {
             } else {
                 ""
             };
-            eprintln!("  │  {ACCENT}{}{RESET}  {id}  ·  {kind}{note}", i + 1);
+            eprintln!("  │  {BOLD}{}{RESET}  {id}  ·  {kind}{note}", i + 1);
         }
         if !show_aws {
             status("h  Show hosted models on AWS Bedrock");
@@ -241,9 +241,11 @@ pub(super) fn review(
 pub(super) fn finish(prices_only: bool, model: Option<&str>, hosted: bool) {
     println!(
         "  │
-  {GREEN}╰─ ✓ Setup complete{RESET}   {GOLD}✦ Mo{RESET}  See you in the dashboard!
+  ╰─ {} {BOLD}Setup complete{RESET}   {} {BOLD}Mo{RESET}  See you in the dashboard!
 
-  {ACCENT}Next steps{RESET}"
+  {BOLD}Next steps{RESET}",
+        marker("✓"),
+        marker("✦")
     );
     if !prices_only && model.is_none() {
         println!("  Add a model before starting research with edgeforager setup.");
@@ -252,7 +254,7 @@ pub(super) fn finish(prices_only: bool, model: Option<&str>, hosted: bool) {
     } else if !prices_only {
         println!("  Preview public requests with edgeforager collect --dry-run.");
     }
-    println!("  Run {ACCENT}edgeforager dashboard{RESET} and visit http://127.0.0.1:18895/");
+    println!("  Run {BOLD}edgeforager dashboard{RESET} and visit http://127.0.0.1:18895/");
     if prices_only {
         println!("  Choose Start research to record the first prices.");
     }

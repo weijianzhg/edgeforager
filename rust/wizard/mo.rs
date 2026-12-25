@@ -1,6 +1,6 @@
 //! Mo from src/assets/mo-solo.png, drawn with two pixels per
 //! terminal cell. No image protocol, cursor movement or external asset needed.
-use super::{ACCENT, GOLD, RESET};
+use super::{BOLD, RESET, rich_color};
 use anstream::{AutoStream, ColorChoice, eprintln};
 use std::io::{self, IsTerminal};
 
@@ -12,18 +12,17 @@ const PORTRAIT: [&[u8; 12]; 10] = [
     b" vlww.ww.wv ",
     b"vlwww.ww.wwv",
     b"vlwwwwwwwwwv",
-    b" vlwp.ww.pv ",
+    b" vlwl.ww.lv ",
     b"  vlww..wv  ",
     b"    vvvv    ",
 ];
 
 fn color(pixel: u8) -> u8 {
     match pixel {
-        b'v' => 99,  // violet outline
+        b'v' => 98,  // violet outline
         b'l' => 183, // lilac
         b'w' => 231,
-        b'p' => 218,
-        b'.' => 17,
+        b'.' => 235,
         _ => unreachable!(),
     }
 }
@@ -47,14 +46,12 @@ fn rows() -> impl Iterator<Item = String> {
 }
 
 pub(super) fn welcome() {
-    let title = format!("{ACCENT}EdgeForager{RESET}  /  Private analyst");
-    let greeting = format!("Hi, I’m {GOLD}Mo{RESET}, your scout.");
+    let title = format!("{BOLD}EdgeForager{RESET}  /  Private analyst");
+    let greeting = format!("Hi, I’m {BOLD}Mo{RESET}, your scout.");
     let stderr = io::stderr();
-    let rich_color = std::env::var("TERM").is_ok_and(|s| s.contains("256color"))
-        || std::env::var("COLORTERM").is_ok_and(|s| matches!(s.as_str(), "truecolor" | "24bit"));
     if io::stdin().is_terminal()
         && stderr.is_terminal()
-        && rich_color
+        && rich_color()
         && AutoStream::choice(&stderr) != ColorChoice::Never
     {
         eprintln!();

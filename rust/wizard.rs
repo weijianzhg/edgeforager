@@ -16,13 +16,29 @@ impl std::fmt::Display for SetupCancelled {
 
 impl std::error::Error for SetupCancelled {}
 
-pub const ACCENT: &str = "\x1b[1;36m";
-pub const GREEN: &str = "\x1b[1;32m";
-pub const GOLD: &str = "\x1b[1;33m";
+pub const BOLD: &str = "\x1b[1m";
 pub const RESET: &str = "\x1b[0m";
 
+fn rich_color() -> bool {
+    std::env::var("TERM").is_ok_and(|s| s.contains("256color"))
+        || std::env::var("COLORTERM").is_ok_and(|s| matches!(s.as_str(), "truecolor" | "24bit"))
+}
+
+// Keep all instructions in the user's foreground color. Only decorative
+// markers borrow Mo's lavender, so a light terminal stays legible too.
+pub fn marker(symbol: &str) -> String {
+    if rich_color() {
+        format!("\x1b[38;5;141m{symbol}{RESET}")
+    } else {
+        symbol.to_owned()
+    }
+}
+
 pub fn step(number: u8, name: &str) {
-    eprintln!("  │\n  {ACCENT}◆  {number} of 3{RESET}   {GOLD}{name}{RESET}\n  │");
+    eprintln!(
+        "  │\n  {}  {number} of 3   {BOLD}{name}{RESET}",
+        marker("◆")
+    );
 }
 
 pub fn status(text: &str) {
@@ -30,11 +46,11 @@ pub fn status(text: &str) {
 }
 
 pub fn hint(text: &str) {
-    eprintln!("  │  {GOLD}!{RESET} {text}");
+    eprintln!("  │  {BOLD}!{RESET}  {text}");
 }
 
 pub fn ask(label: &str) -> Result<String> {
-    anstream::eprint!("  {ACCENT}◇  {label}{RESET} ");
+    anstream::eprint!("  {}  {BOLD}{label}{RESET} ", marker("◇"));
     io::stderr().flush()?;
     let mut line = String::new();
     if io::stdin().read_line(&mut line)? == 0 {
@@ -47,14 +63,14 @@ pub fn header() {
     mo::welcome();
     let hardware = system::detect();
     eprintln!(
-        "  {ACCENT}╭─{RESET} {}  ·  {}",
+        "  ╭─ {}  ·  {}",
         hardware.platform_label(),
         hardware.hardware_summary()
     );
 }
 
 pub fn tip(text: &str) {
-    eprintln!("  │  {GOLD}✦ Mo{RESET}  {text}");
+    eprintln!("  │  {} {BOLD}Mo{RESET}  {text}", marker("✦"));
 }
 
 pub fn watch_prompt() -> Result<bool> {
