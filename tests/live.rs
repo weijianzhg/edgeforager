@@ -21,7 +21,7 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
     #[cfg(windows)]
     let (installer, setup, dest) = ("Install.cmd", "Setup.cmd", "Programs/EdgeForager");
     #[cfg(unix)]
-    let (installer, setup, dest) = ("install.sh", "setup.sh", ".local/share/edgeforager-live");
+    let (installer, setup, dest) = ("install.sh", "setup.sh", ".local/share/edgeforager");
     fs::copy(installer, path.join(installer))?;
     fs::copy(setup, path.join(setup))?;
     let binary = std::path::Path::new(env!("CARGO_BIN_EXE_edgeforager"));
@@ -421,7 +421,7 @@ fn maintenance_only_manages_the_installed_desktop_copy() -> anyhow::Result<()> {
     let root = dir.path();
     let source = std::path::Path::new(env!("CARGO_BIN_EXE_edgeforager"));
     #[cfg(unix)]
-    let exe = root.join(".local/share/edgeforager-live/edgeforager");
+    let exe = root.join(".local/share/edgeforager/edgeforager");
     #[cfg(windows)]
     let exe = root.join("Programs/EdgeForager/edgeforager.exe");
     let profile = root.join("Saved data");
@@ -446,7 +446,17 @@ fn maintenance_only_manages_the_installed_desktop_copy() -> anyhow::Result<()> {
     let saved = profile.join("live.json");
     let report = r#"{"model":"loop/test","symbol":"NVDA","analysis":"example","quote":{"symbol":"NVDA","price":42,"previous_close":41.58,"change_pct":1}}"#;
     fs::write(&saved, report)?;
+    #[cfg(windows)]
     let startup = launch(&exe).args(["live", "autostart", "on"]).output()?;
+    #[cfg(unix)]
+    let legacy = root.join(".local/share/edgeforager-live/edgeforager");
+    #[cfg(unix)]
+    let startup = {
+        // Exercise a sign-in entry that still names the previous installation.
+        fs::create_dir_all(legacy.parent().unwrap())?;
+        fs::rename(&exe, &legacy)?;
+        launch(&legacy).args(["live", "autostart", "on"]).output()?
+    };
     assert!(startup.status.success(), "{startup:?}");
     let other = exe.with_file_name("keep.txt");
     fs::write(&other, "mine")?;
@@ -463,11 +473,14 @@ fn maintenance_only_manages_the_installed_desktop_copy() -> anyhow::Result<()> {
                 .status
                 .success()
         );
-        assert!(launch(&exe).arg("--version").output()?.status.success());
+        assert!(launch(&legacy).arg("--version").output()?.status.success());
+        assert!(!legacy.is_symlink() && !exe.exists());
         fs::copy(source, &package)?;
         let out = launch(&installer).arg("--upgrade").output()?;
         assert!(out.status.success(), "{out:?}");
-        let status = launch(&exe)
+        assert!(legacy.is_symlink());
+        assert_eq!(legacy.canonicalize()?, exe.canonicalize()?);
+        let status = launch(&legacy)
             .args(["live", "autostart", "status"])
             .output()?;
         assert!(
@@ -479,6 +492,7 @@ fn maintenance_only_manages_the_installed_desktop_copy() -> anyhow::Result<()> {
             let out = launch(&installer).arg("--uninstall").output()?;
             assert!(out.status.success(), "{out:?}");
         }
+        assert!(!legacy.is_symlink() && !legacy.exists());
     }
     #[cfg(windows)]
     {
@@ -559,10 +573,7 @@ cp /usr/bin/true target/release/edgeforager"#,
     )?;
     let success = install()?;
     assert!(success.status.success(), "{success:?}");
-    assert!(
-        root.join(".local/share/edgeforager-live/edgeforager")
-            .is_file()
-    );
+    assert!(root.join(".local/share/edgeforager/edgeforager").is_file());
     assert!(!root.join("wrong-cargo").exists());
     Ok(())
 }

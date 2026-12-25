@@ -82,18 +82,20 @@ For **desktop monitoring and analysis on demand**, run the two commands for your
 
 For **scheduled scans and Telegram alerts**, go directly to the [Linux analyst guide](docs/getting-started.md#prediction-market-watch). This workflow uses OpenClaw and a connected NVIDIA OpenShell gateway.
 
+On macOS and Linux, use the setup command printed by the installer. Releases through v0.3.0 use `~/.local/share/edgeforager-live/edgeforager` for the executable.
+
 **macOS** (Apple Silicon & Intel universal binary)
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
-~/.local/share/edgeforager-live/edgeforager live --setup
+~/.local/share/edgeforager/edgeforager live --setup
 ```
 
 **Linux** (x64 & ARM64)
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
-~/.local/share/edgeforager-live/edgeforager live --setup
+~/.local/share/edgeforager/edgeforager live --setup
 ```
 
 **Windows** (PowerShell, x64 & ARM64)

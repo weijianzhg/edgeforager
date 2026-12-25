@@ -23,7 +23,7 @@ fn installed_exe() -> Result<PathBuf> {
     #[cfg(unix)]
     let exe = env::home_dir()
         .context("Missing home directory")?
-        .join(".local/share/edgeforager-live/edgeforager");
+        .join(".local/share/edgeforager/edgeforager");
     #[cfg(windows)]
     let exe = PathBuf::from(env::var_os("LOCALAPPDATA").context("Missing LOCALAPPDATA")?)
         .join("Programs/EdgeForager/edgeforager.exe");
@@ -46,7 +46,20 @@ impl Maintenance {
                 dashboard::run(dashboard::Action::Stop)?;
                 autostart::configure(autostart::Setting::Off)?;
                 #[cfg(unix)]
-                fs::remove_file(exe)?;
+                {
+                    let legacy_dir = exe
+                        .parent()
+                        .context("Missing install directory")?
+                        .with_file_name("edgeforager-live");
+                    let legacy = legacy_dir.join("edgeforager");
+                    if !legacy_dir.is_symlink()
+                        && fs::read_link(&legacy)
+                            .is_ok_and(|p| p == Path::new("../edgeforager/edgeforager"))
+                    {
+                        fs::remove_file(legacy)?;
+                    }
+                    fs::remove_file(exe)?;
+                }
                 #[cfg(windows)]
                 self_replace::self_delete()?;
                 println!("EdgeForager desktop uninstalled. Your settings and data have been kept.");

@@ -23,11 +23,13 @@ For a macOS source build, use Rust and Cargo 1.89.0 or newer. Linux needs 1.94.1
 
 ## Upgrade or uninstall
 
+On macOS and Linux, the installer now uses `~/.local/share/edgeforager/edgeforager`. When upgrading an older installation, it leaves a link at the previous `edgeforager-live` path so saved commands and sign-in entries keep working. Your profile stays in place.
+
 Run the command you need with the installed desktop executable. These commands are available in builds after v0.3.0. If you set `EDGEFORAGER_HOME`, use the same value as during setup. Stop any other profiles separately with `live stop`.
 
 | System | Upgrade to the latest stable release | Uninstall |
 |---|---|---|
-| macOS or Linux | `~/.local/share/edgeforager-live/edgeforager upgrade` | `~/.local/share/edgeforager-live/edgeforager uninstall` |
+| macOS or Linux | `~/.local/share/edgeforager/edgeforager upgrade` | `~/.local/share/edgeforager/edgeforager uninstall` |
 | Windows PowerShell | `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" upgrade` | `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" uninstall` |
 
 **Upgrade** checks the public GitHub Releases API for a newer version, downloads the matching executable from GitHub over HTTPS and verifies its SHA-256 digest and version before stopping the dashboard. It keeps your sign-in preference. Run `live start` with the installed executable to resume. For v0.3.0 and earlier, run `live stop`, repeat the release install command and run `live start`.
@@ -69,7 +71,7 @@ Upgrading keeps your existing profile and does not enable new feeds. To try the 
 
 ```bash
 export EDGEFORAGER_HOME="$HOME/.edgeforager-watch"
-~/.local/share/edgeforager-live/edgeforager live --setup
+~/.local/share/edgeforager/edgeforager live --setup
 ```
 
 **Windows PowerShell**
@@ -90,7 +92,7 @@ Use the following command for your platform, replacing `status` with another act
 | System | Find your dashboard link |
 |---|---|
 | Windows PowerShell | `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" live status` |
-| macOS or Linux | `~/.local/share/edgeforager-live/edgeforager live status` |
+| macOS or Linux | `~/.local/share/edgeforager/edgeforager live status` |
 
 | Action after `live` | Effect |
 |---|---|

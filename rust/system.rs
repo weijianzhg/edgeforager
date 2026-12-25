@@ -47,15 +47,15 @@ impl Os {
     pub fn cli_command(self) -> &'static str {
         match self {
             Self::Windows => r#"& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe""#,
-            Self::MacOs | Self::Linux => "~/.local/share/edgeforager-live/edgeforager",
+            Self::MacOs | Self::Linux => "~/.local/share/edgeforager/edgeforager",
         }
     }
 
     pub fn setup_command(self) -> &'static str {
         match self {
             Self::Windows => r#"& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" setup"#,
-            Self::MacOs => "~/.local/share/edgeforager-live/edgeforager setup",
-            Self::Linux => "~/.local/share/edgeforager-live/edgeforager live --setup",
+            Self::MacOs => "~/.local/share/edgeforager/edgeforager setup",
+            Self::Linux => "~/.local/share/edgeforager/edgeforager live --setup",
         }
     }
 

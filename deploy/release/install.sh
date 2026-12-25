@@ -22,7 +22,12 @@ case "$os_name-$arch_name" in
 esac
 echo "Detected $platform - installing $asset ($tag)..."
 
-dir="$HOME/.local/share/edgeforager-live"
+dir="$HOME/.local/share/edgeforager"
+legacy="$HOME/.local/share/edgeforager-live/edgeforager"
+if [[ -L "$dir" || -L "$dir/edgeforager" || -d "$dir/edgeforager" ]]; then
+  echo "Refusing to install over a link or directory at $dir/edgeforager." >&2
+  exit 1
+fi
 mkdir -p "$dir"
 tmp=$(mktemp "$dir/.download.XXXXXXXX")
 trap 'rm -f "$tmp"' EXIT
@@ -42,8 +47,15 @@ if [[ ${actual%% *} != "$expected" ]]; then
 fi
 chmod 700 "$tmp"
 "$tmp" live --help >/dev/null
+# Keep existing sign-in entries and scripts pointing to the same executable.
+migrate=0
+if [[ ! -e "$dir/edgeforager" && ! -L "${legacy%/*}" && ! -L "$legacy" && -f "$legacy" && -x "$legacy" &&
+      "$("$legacy" --version 2>/dev/null)" == "edgeforager "* ]]; then
+  migrate=1
+fi
 mv -f "$tmp" "$dir/edgeforager"
+if (( migrate )); then ln -sf ../edgeforager/edgeforager "$legacy"; fi
 echo "EdgeForager $tag installed for $platform."
 echo "Run the guided setup wizard (auto-detects your GPU and recommends a local or hosted model):"
-echo '  ~/.local/share/edgeforager-live/edgeforager live --setup'
+echo '  ~/.local/share/edgeforager/edgeforager live --setup'
 )

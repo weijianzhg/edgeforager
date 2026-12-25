@@ -113,7 +113,7 @@ jobs:
           export HOME="$(mktemp -d)"
           export PATH=/usr/bin:/bin
           ./install.sh
-          test -x "$HOME/.local/share/edgeforager-live/edgeforager"
+          test -x "$HOME/.local/share/edgeforager/edgeforager"
           test ! -e "$HOME/.edgeforager/live.json"
           ./edgeforager backtest --idea config/ideas/small-gap.json \
             --holdout-from 2026-12-05T00:45:00Z --as-of 2026-12-05T00:47:00Z \

@@ -46,19 +46,24 @@ fi
 if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninstall ]]; }; then
   cd "$(dirname "${BASH_SOURCE[0]}")"
   export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.local/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
-  dest="$HOME/.local/share/edgeforager-live"
+  dest="$HOME/.local/share/edgeforager"
   installed="$dest/edgeforager"
-  if [[ -L "$installed" || -d "$installed" ]]; then
+  legacy="$HOME/.local/share/edgeforager-live/edgeforager"
+  current="$installed"
+  if [[ ! -e "$installed" && ! -L "${legacy%/*}" && ! -L "$legacy" && -f "$legacy" && -x "$legacy" ]]; then
+    current="$legacy"
+  fi
+  if [[ -L "$dest" || -L "$installed" || -d "$installed" ]]; then
     echo "Expected an installed executable at $installed. Refusing to manage a link or directory." >&2
     exit 1
   fi
   if [[ "${1:-}" == --uninstall ]]; then
-    if [[ ! -e "$installed" ]]; then echo "EdgeForager desktop is not installed."; exit 0; fi
-    if "$installed" uninstall --help >/dev/null 2>&1; then exec "$installed" uninstall; fi
+    if [[ ! -e "$current" ]]; then echo "EdgeForager desktop is not installed."; exit 0; fi
+    if "$current" uninstall --help >/dev/null 2>&1; then exec "$current" uninstall; fi
     # Earlier desktop releases expose only the live management commands.
-    "$installed" live stop
-    "$installed" live autostart off
-    rm -f "$installed"
+    "$current" live stop
+    "$current" live autostart off
+    rm -f "$current"
     echo "EdgeForager desktop uninstalled. Your settings and data have been kept."
     exit 0
   fi
@@ -85,10 +90,14 @@ if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninsta
   tmp="$(mktemp "$dest/.install.XXXXXXXX")"
   trap 'rm -f "$tmp"' EXIT
   install -m 700 "$binary" "$tmp"
-  if [[ "${1:-}" == --upgrade && -x "$installed" ]]; then
-    "$installed" live stop
+  if [[ "${1:-}" == --upgrade && -x "$current" ]]; then
+    "$current" live stop
   fi
   mv -f "$tmp" "$installed"
+  # Keep existing sign-in entries and scripts pointing to the same executable.
+  if [[ "$current" == "$legacy" && "$("$legacy" --version 2>/dev/null)" == "edgeforager "* ]]; then
+    ln -sf ../edgeforager/edgeforager "$legacy"
+  fi
   if [[ "${1:-}" == --upgrade ]]; then
     echo "EdgeForager installed. To resume a configured dashboard, run $installed live start"
     exit 0

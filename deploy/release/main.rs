@@ -126,7 +126,7 @@ cat "assets/$7"
     fs::set_permissions(&gh, fs::Permissions::from_mode(0o700))?;
     let mut cmd = Command::new("bash");
     cmd.arg("assets/install.sh");
-    Ok((cmd, home.join(".local/share/edgeforager-live/edgeforager")))
+    Ok((cmd, home.join(".local/share/edgeforager/edgeforager")))
 }
 fn test_install(binary: &Path) -> Result<()> {
     let tmp = tempfile::Builder::new()
@@ -159,6 +159,15 @@ fn test_install(binary: &Path) -> Result<()> {
         .env("LOCALAPPDATA", home)
         .env("EDGEFORAGER_HOME", &profile)
         .env("PATH", path);
+    #[cfg(unix)]
+    let legacy = home.join(".local/share/edgeforager-live/edgeforager");
+    #[cfg(unix)]
+    {
+        fs::create_dir_all(legacy.parent().unwrap())?;
+        fs::copy(binary, &legacy)?;
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&legacy, fs::Permissions::from_mode(0o700))?;
+    }
     let expected = digest(binary)?;
     for _ in 0..2 {
         let out = cmd.output()?;
@@ -168,6 +177,11 @@ fn test_install(binary: &Path) -> Result<()> {
         );
         ensure!(digest(&dest)? == expected, "Installed bytes changed");
     }
+    #[cfg(unix)]
+    ensure!(
+        legacy.is_symlink() && legacy.canonicalize()? == dest.canonicalize()?,
+        "Old startup path no longer resolves to the installed app"
+    );
     fs::write(staged, "damaged")?;
     let out = cmd.output()?;
     ensure!(
@@ -190,6 +204,11 @@ fn test_install(binary: &Path) -> Result<()> {
             .output()?;
         ensure!(out.status.success(), "Desktop {args:?} failed {out:?}");
     }
+    #[cfg(unix)]
+    ensure!(
+        !legacy.is_symlink() && !legacy.try_exists()?,
+        "Uninstall left the legacy path"
+    );
     ensure!(
         !dest.try_exists()? && !profile.try_exists()?,
         "Uninstall left the executable or created a profile"
