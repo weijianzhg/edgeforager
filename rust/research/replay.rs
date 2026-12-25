@@ -614,7 +614,7 @@ pub fn backtest(args: BacktestArgs) -> Result<()> {
     let ideas = args
         .idea
         .iter()
-        .map(|path| Idea::parse(&fs::read_to_string(path)?))
+        .map(|path| crate::read_input_json::<Idea>(path)?.checked(86400))
         .collect::<Result<Vec<_>>>()?;
     let history = History::load(start, end)?;
     let mut out: Vec<_> = if args.engine == "parallel" {

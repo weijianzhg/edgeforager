@@ -11,7 +11,7 @@ Start with a Polymarket and Kalshi watch on your own computer. The full private 
 | Linux GPU or DGX Spark | [Check the GPU, model and gateway](linux-gpu.md), then run `./install.sh --gpu` with an installed catalog model | A baseline on **Alerts** after you start research |
 | Existing Ubuntu EC2 instance | [Use the prebuilt package](ec2-developer.md#first-login-on-a-fresh-host) with a connected gateway, or [build from source](#prepare-a-fresh-ubuntu-ec2-instance) | A quote on the [forwarded dashboard](ec2-developer.md#open-the-dashboard) |
 | New Amazon EC2 workspace | [Launch a temporary trial](ec2-launch.md) with your team’s launcher | A private dashboard and a live NVDA quote |
-| Linux with Rust and [build tools](rust-install.md) | [Replay the bundled quotes](#first-replay) without a GPU, model or gateway | One signal with a one-minute follow-up |
+| Linux, macOS or Windows PowerShell with a current source build | [Replay the bundled quotes](#first-replay) without a GPU, model or gateway | One signal with a one-minute follow-up |
 | Any OS with a source build | [Connect 34 public financial data sources](sources.md) without API keys, Python or a model | A saved topic snapshot in **Saved market data** on your dashboard |
 
 For the Linux sandbox workflow, choose a [local model or endpoint](#local-inference) or [Amazon Bedrock](#amazon-bedrock). EC2 resources and Bedrock calls can incur charges. Hosted inference sends prompts and tool results to AWS, including any private data they contain.
@@ -75,15 +75,36 @@ If the gateway cannot use KVM after the group change, sign out of all sessions, 
 
 To try an example without a live feed, replay a recorded WETH/USDC quote on Base. Would the price gap between two exchanges still cover costs a minute later?
 
-Use a checkout containing `Cargo.toml`, `rust/` and `config/`. On Linux, install a recent stable Rust toolchain with Cargo, a C compiler, CMake and binutils. The [installation guide](rust-install.md) covers minimum versions and existing installations.
+From a checkout of this version with the [build tools](../README.md#build-from-source), run the same command in Bash, zsh or Windows PowerShell. The first build downloads uncached Rust dependencies. Replay needs no GPU, model, profile, cloud account or live data.
 
-```bash
-./install.sh --check --replay
-./edgeforager backtest --idea config/ideas/small-gap.json \
-  --holdout-from 2026-12-05T00:45:00Z --as-of 2026-12-05T00:47:00Z
+```sh
+cargo run --locked -- backtest --idea config/ideas/small-gap.json --holdout-from 2026-12-05T00:45:00Z --as-of 2026-12-05T00:47:00Z
 ```
 
-The first launch builds the release binary and needs access to uncached dependencies. In the JSON output, `strategy` should show one signal, one observed follow-up and zero positive follow-ups. The [same route](base-calibration.md#a-real-example) no longer covered costs a minute later. This example needs no profile, GPU, model or cloud account.
+In the JSON output, `strategy` should show one signal, one observed follow-up and zero positive follow-ups. The [same route](base-calibration.md#a-real-example) no longer covered costs a minute later. Add `--engine parallel` for a batch. To use the Linux launcher and check its prerequisites, see [replay with the bundled data](rust-install.md#replay-with-the-bundled-data).
+
+## Desktop and Linux analyst commands
+
+Use a build from this checkout for the commands below. The v0.3.0 desktop releases predate the new commands. From a checkout, prefix the command with `cargo run --locked --`. For an installed build, use `~/.local/share/edgeforager/edgeforager` on macOS or Linux and `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe"` in Windows PowerShell.
+
+| Task | Native on Linux, macOS and Windows | Requires a Linux analyst host |
+|---|---|---|
+| Desktop monitoring | `live --setup`, ticker analysis, prediction watch, dashboard, sign-in and maintenance | Scheduled private scans, research cards, working hours and Telegram alerts |
+| Public data | [Sources](sources.md), snapshots, local history and MCP | Archiving through OpenShell with `collect` |
+| Planning | `evidence --question "Compare NVDA and QQQ"`, `collection`, `collect --dry-run` | Model-assisted evidence planning and automatic collection |
+| Historical analysis | `backtest`, `score-panel`, `validate --offline --idea` | Sandbox verification, model-designed tests, research and swarm jobs |
+
+The desktop wizard is `live --setup` everywhere. Plain `setup` configures the private analyst on Linux. Planning commands work locally. Changes to `collection` affect the analyst plan, separately from desktop ticker and provider settings. An offline validation saves a **host-only** record with no sandbox attestation. Use a UTF-8 JSON file for your idea, panel or mandate. Windows PowerShell users can write these with `Set-Content -Encoding UTF8`.
+
+The standalone executable includes the small replay archive and public planning defaults. Supply your own idea file or use [the example](../config/ideas/small-gap.json). Set `EDGEFORAGER_ROOT` to a checkout to use its configuration and replay files. Set `EDGEFORAGER_HOME` separately to select a profile and its saved history.
+
+To access the full analyst from any desktop with OpenSSH, replace `research-host` with your [configured Linux host](#ec2-over-ssh) and run this in a terminal or PowerShell.
+
+```sh
+ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:18895:127.0.0.1:18895 research-host
+```
+
+Inside the SSH session, open the Linux checkout and follow [the analyst setup](#from-live-quotes-to-a-research-card). Keep the connection open for the [private dashboard](http://127.0.0.1:18895/). The Linux host runs the analyst and stores its profile and research. Desktop settings are separate.
 
 ## Collection controls
 

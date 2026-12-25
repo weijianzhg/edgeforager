@@ -204,10 +204,7 @@ impl Run {
 
 pub(crate) fn cli(args: Args) -> Result<()> {
     let req = Request {
-        idea: args
-            .idea
-            .map(|p| serde_json::from_reader(fs::File::open(p)?).map_err(anyhow::Error::from))
-            .transpose()?,
+        idea: args.idea.map(crate::read_input_json).transpose()?,
         #[cfg(target_os = "linux")]
         question: args.question,
         #[cfg(not(target_os = "linux"))]
@@ -216,10 +213,7 @@ pub(crate) fn cli(args: Args) -> Result<()> {
         offline: args.offline,
         holdout_from: args.holdout_from,
         as_of: args.as_of,
-        mandate: args
-            .mandate
-            .map(|p| serde_json::from_reader(fs::File::open(p)?).map_err(anyhow::Error::from))
-            .transpose()?,
+        mandate: args.mandate.map(crate::read_input_json).transpose()?,
     };
     println!("{:#}", Run::prepare(req)?.finish()?);
     Ok(())

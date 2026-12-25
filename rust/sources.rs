@@ -90,8 +90,12 @@ enum SourcesCommand {
     Signal {
         provider: String,
         action: String,
+        /// JSON object with public parameters
         #[arg(long, default_value = "{}")]
         params: String,
+        /// Read public parameters from a UTF-8 JSON file instead of shell quoting
+        #[arg(long, conflicts_with = "params")]
+        params_file: Option<std::path::PathBuf>,
         #[arg(long = "max-items", default_value_t = 30)]
         max_items: i64,
     },
@@ -200,10 +204,14 @@ fn run_with(
                 provider,
                 action,
                 params,
+                params_file,
                 max_items,
             } => {
-                let parsed: V = serde_json::from_str(&params)
-                    .map_err(|e| anyhow::anyhow!("Invalid --params JSON: {e}"))?;
+                let parsed: V = match params_file {
+                    Some(path) => crate::read_input_json(path)?,
+                    None => serde_json::from_str(&params)
+                        .map_err(|e| anyhow::anyhow!("Invalid --params JSON: {e}"))?,
+                };
                 let map: Map<String, V> = parsed
                     .as_object()
                     .cloned()

@@ -93,6 +93,19 @@ fn now() -> i64 {
 fn digest(data: impl AsRef<[u8]>) -> String {
     hex::encode(Sha256::digest(data))
 }
+// Windows PowerShell 5.1 writes a UTF-8 BOM with Set-Content -Encoding UTF8.
+// Accept it in user-supplied files without changing internal or network JSON.
+fn read_input_json<T: serde::de::DeserializeOwned>(path: impl AsRef<Path>) -> Result<T> {
+    use std::io::BufRead;
+    let path = path.as_ref();
+    let mut reader = std::io::BufReader::new(
+        fs::File::open(path).with_context(|| format!("Opening {}", path.display()))?,
+    );
+    if reader.fill_buf()?.starts_with(b"\xef\xbb\xbf") {
+        reader.consume(3);
+    }
+    serde_json::from_reader(reader).with_context(|| format!("Reading {}", path.display()))
+}
 fn read_json(path: impl AsRef<Path>) -> Result<V> {
     let path = path.as_ref();
     serde_json::from_reader(std::io::BufReader::new(

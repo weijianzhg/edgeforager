@@ -80,6 +80,8 @@ EdgeForager connects directly to the providers using native Rust connectors buil
 
 For **desktop monitoring and analysis on demand**, install the [latest public GitHub release](https://github.com/weijianzhg/edgeforager/releases/latest), then run the setup command printed by the installer. Installation needs no GitHub account, CLI or source checkout. Setup requires [OpenClaw](https://docs.openclaw.ai/install).
 
+For **offline replay, validation and planning** on all three platforms, see [desktop and Linux analyst commands](docs/getting-started.md#desktop-and-linux-analyst-commands). These commands require a current source build.
+
 For **scheduled scans and Telegram alerts**, go directly to the [Linux analyst guide](docs/getting-started.md#prediction-market-watch). This workflow uses OpenClaw and a connected NVIDIA OpenShell gateway.
 
 **macOS** (Apple Silicon and Intel) **and Linux** (x64 and ARM64)

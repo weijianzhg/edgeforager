@@ -65,6 +65,18 @@ edgeforager sources history series --metric-id fred_bamlh0a0hym2 --days 30
 edgeforager sources history books
 ```
 
+Windows PowerShell 5.1 can strip quotes from inline JSON passed to a native executable. With a current source build, use `--params-file` for a UTF-8 JSON object. Include only public parameters. The following example requests a public interest rate spread.
+
+```powershell
+$parameters = New-TemporaryFile
+try {
+    '{"series_id":"T10Y2Y"}' | Set-Content -LiteralPath $parameters.FullName -Encoding UTF8
+    & "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" sources signal fred fred_signal --params-file $parameters.FullName
+} finally {
+    Remove-Item -LiteralPath $parameters.FullName
+}
+```
+
 Each provider lists its available actions and parameters. For a topic, choose Markdown (default), JSON with dated readings, or compact text for a prompt. Check source dates, stale flags and gaps before comparing the 7-day and 30-day changes. Conflicting readings suggest questions to investigate. They do not prove a forecast.
 
 Prediction search covers Polymarket, Kalshi and Manifold. Compare contract definitions and deadlines before interpreting a difference. For example, a search for “recession” can return different countries and years. Manifold uses play money. A saved search records the returned prices and volumes, not historical order-book depth.

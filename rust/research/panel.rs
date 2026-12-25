@@ -76,8 +76,7 @@ struct Row {
 
 impl Panel {
     pub fn load(path: &Path) -> Result<Self> {
-        let panel: Self =
-            serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path)?))?;
+        let panel: Self = crate::read_input_json(path)?;
         panel.check()?;
         Ok(panel)
     }
