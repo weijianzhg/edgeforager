@@ -4,7 +4,7 @@
 
 **EdgeForager is a free, open-source AI market research analyst you run on your own computer.** Choose the markets you follow and the questions you want to investigate. EdgeForager watches for changes, saves the evidence and checks whether the data supports an idea. It has no wallet or signing keys and never places orders.
 
-[Install the dashboard](#install-and-get-started) · [Market data sources](docs/sources.md) · [Example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Website](https://tunedtensor.com/edgeforager)
+[Install](#install-and-get-started) · [Native support](#native-support) · [Commands](#commands) · [Health and coverage](#health-and-test-coverage) · [Market data sources](docs/sources.md) · [Example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Website](https://tunedtensor.com/edgeforager)
 
 ## What can I use it for?
 
@@ -15,6 +15,40 @@
 **An example from our research.** Did prediction markets forecast the direction of silver prices better than the morning trend? In January and February 2026, the market got 18 of 28 days right and the trend got 17. We set aside 12 days in March for testing. Both got five right. [Read the silver study](docs/reports/2026-12-21-muse-vs-inkling.md#what-we-tested).
 
 **Privacy.** With a local model, private research instructions stay on your machine. Data providers can see public requests such as ticker symbols and search terms. Hosted models receive the prompts and evidence you send them. [What leaves your machine](docs/faq.md#who-sees-my-research-question)
+
+## Native support
+
+This grid covers [current builds](#build-from-source). The v0.3.0 installers include the desktop watch and predate the shared commands and offline tools. Only features that run on the listed host count here.
+
+| Operating system | Processor | Desktop and offline tools | OpenShell analyst and Telegram | Desktop installer check |
+|---|---|---|---|---|
+| Linux (Ubuntu 24.04) | Intel or AMD x64 | Yes | Yes | Passed |
+| Linux (Ubuntu 24.04) | ARM64, including DGX Spark | Yes | Yes | Passed on ARM64 |
+| macOS | Apple silicon (ARM64) | Yes | No | Passed |
+| macOS | Intel x64 | Yes | No | Built only |
+| Windows PowerShell | Intel or AMD x64 | Yes | No | Passed |
+| Windows PowerShell | ARM64 | Yes | No | Passed |
+
+- **All desktops** support [ticker analysis, prediction watches and startup at sign-in](docs/desktop.md). Setup needs OpenClaw and a local or hosted model.
+- **All six targets** support [34 public data sources](docs/sources.md), snapshots, MCP, [planning and offline replay](docs/getting-started.md#desktop-and-linux-analyst-commands) without a GPU or model.
+- **Linux analyst** builds add private research cards, scheduled scans, independent sandbox checks and [Telegram alerts](docs/telegram.md). Live research needs a connected OpenShell gateway. The [automatic gateway installer](docs/linux-gpu.md) needs KVM and systemd user services.
+
+[Setup](docs/desktop.md#run-setup) checks NVIDIA and AMD GPUs on Linux and Windows, plus Intel Arc on Windows. It suggests a local model with at least 8 GiB of dedicated GPU memory or 16 GiB of unified memory on Apple silicon or DGX Spark. Actual memory requirements vary by model.
+
+## Commands
+
+After [installing a current build](#build-from-source), use the same commands in Bash, zsh and PowerShell. Choose the column for the program on your PATH. Run setup first. Pair Telegram before sending a test.
+
+| Command | Installed desktop on all six targets | [Linux analyst](docs/getting-started.md#prediction-market-watch) |
+|---|---|---|
+| `edgeforager setup` | Choose a model, ticker and optional watch | Create or edit a private profile |
+| `edgeforager dashboard` | Start the dashboard or show its private link | Serve the research dashboard |
+| `edgeforager run` | Analyze the saved ticker once | Analyze one snapshot |
+| `edgeforager watch` | Start the dashboard with the enabled prediction watch | Repeat scans on the saved schedule |
+| `edgeforager alerts pair` | Unavailable | Pair a private Telegram chat |
+| `edgeforager alerts test` | Unavailable | Send one test to the paired chat |
+
+On Linux, the desktop and analyst are separate installations. Use the [analyst launcher](docs/getting-started.md#desktop-and-linux-analyst-commands) for all six commands. Desktop `watch` respects a paused or deleted watch.
 
 ## Watch Polymarket and Kalshi
 
@@ -90,13 +124,12 @@ For **scheduled scans and Telegram alerts**, go directly to the [Linux analyst g
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
 ```
 
-The setup command uses `~/.local/share/edgeforager/edgeforager live --setup` on new builds. Releases through v0.3.0 print `~/.local/share/edgeforager-live/edgeforager live --setup`.
+Current installers print a PATH command followed by `edgeforager setup`. Releases through v0.3.0 print `~/.local/share/edgeforager-live/edgeforager live --setup`.
 
 **Windows** (PowerShell, x64 & ARM64)
 
 ```powershell
 Invoke-RestMethod https://github.com/weijianzhg/edgeforager/releases/latest/download/install.ps1 | Invoke-Expression
-& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" live --setup
 ```
 
 The [installer](docs/desktop.md) automatically detects your operating system and processor architecture, verifies the SHA-256 checksum and installs EdgeForager under your account.
@@ -109,7 +142,7 @@ The [setup wizard](docs/desktop.md#run-setup) checks your hardware and recommend
 
 ### Build from source
 
-To try changes on `main` before the next tagged release, clone the repository and run the platform installer and setup script. Building from source requires stable Rust, Cargo and a C compiler (Xcode Command Line Tools on macOS, Visual Studio C++ Build Tools on Windows, or CMake and binutils on Linux). Setup requires [OpenClaw](https://docs.openclaw.ai/install).
+To try changes on `main` before the next tagged release, clone the repository and run the commands for your platform. Building from source requires stable Rust, Cargo and a C compiler (Xcode Command Line Tools on macOS, Visual Studio C++ Build Tools on Windows, or CMake and binutils on Linux). Setup requires [OpenClaw](https://docs.openclaw.ai/install).
 
 **macOS and Linux**
 
@@ -119,19 +152,21 @@ Use Rust and Cargo 1.89.0 or newer on macOS and 1.94.1 or newer on Linux. If Car
 git clone https://github.com/weijianzhg/edgeforager.git
 cd edgeforager
 ./install.sh
-./setup.sh
+export PATH="$HOME/.local/share/edgeforager:$PATH"
+edgeforager setup
 ```
 
-**Windows (PowerShell or Command Prompt)**
+**Windows PowerShell**
 
 ```powershell
 git clone https://github.com/weijianzhg/edgeforager.git
 cd edgeforager
 .\Install.cmd
-.\Setup.cmd
+$env:Path = "$env:LOCALAPPDATA\Programs\EdgeForager;$env:Path"
+edgeforager setup
 ```
 
-You can also download a prebuilt artifact from the latest [CI workflow run](docs/desktop.md#development-builds) instead of compiling locally.
+In a new terminal, repeat the PATH line to use the [short commands](#commands). The installers leave your shell settings unchanged. You can also download a prebuilt artifact from the latest [CI workflow run](docs/desktop.md#development-builds) instead of compiling locally.
 
 ## How a market scan works
 
@@ -140,6 +175,22 @@ For research cards, scheduled scans and Telegram alerts, see the [Linux analyst 
 [![The Rust host saves public data from the collector, gives OpenClaw a copy with private instructions, repeats the verifier’s checks and sends results to the local dashboard and optional Telegram alerts.](docs/market-scan.jpg)](docs/market-scan.jpg)
 
 [Architecture](ARCHITECTURE.md) · [Example reports](docs/reports/README.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Third-party terms](CONTRIBUTING.md#third-party-terms)
+
+## Health and test coverage
+
+[![CI on main](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml?query=branch%3Amain) · [Desktop packaging runs](https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml) · [Reproduce coverage](CONTRIBUTING.md#measure-test-coverage)
+
+The badge tracks `main`. The following snapshot was measured on Linux x64 on 25 December 2026 at [3be686a](https://github.com/weijianzhg/edgeforager/commit/3be686ad5eddd9357ee315c5e90b73be1ca1b8ff).
+
+| Test suite | Passed | Line coverage |
+|---|---:|---:|
+| Rust under `rust/` including inline tests | 275 | 62.11% (15,935 / 25,658) |
+| Dashboard JavaScript under `rust/web/` | 17 | 7.59% (187 / 2,463) |
+| EC2 launcher | 2 | Unmeasured |
+
+The standard run skipped two opt-in tests for OpenClaw memory and the OpenShell gateway. The JavaScript suite leaves `app.js`, `reports.js` and `validation.js` uncovered.
+
+At `864a6d6`, [Windows x64 CI](https://github.com/weijianzhg/edgeforager/actions/runs/51786884426) passed 129 Rust tests and a PowerShell replay. The [installer checks in the grid](https://github.com/weijianzhg/edgeforager/actions/runs/51786884395) exercised five native targets and verified the Intel slice of the universal Mac binary. These checks do not cover physical GPUs, sign-in after reboot, live inference or Telegram delivery.
 
 ## Get involved
 

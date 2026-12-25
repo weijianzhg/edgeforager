@@ -40,11 +40,11 @@ Run the command you need with the installed desktop executable. These commands a
 
 ## Run setup
 
-Run `setup` on macOS/Windows (or `live --setup` / `live setup` on any platform). The wizard automatically detects your operating system, processor architecture and GPU hardware:
+With the [installed desktop directory on PATH](../README.md#build-from-source), run `edgeforager setup` in Bash, zsh or PowerShell. You can also run `live --setup` or `live setup` with the installed executable. The wizard checks your operating system, processor architecture and GPU hardware.
 
 | Hardware detected | Recommendation |
 |---|---|
-| Apple Silicon with 16+ GiB unified memory (macOS), or discrete NVIDIA/AMD/Intel Arc GPU with 8+ GiB VRAM (Linux/Windows) | **Local model** — full control and privacy on your machine with no API fees (e.g. Ollama or llama.cpp) |
+| Apple silicon or Linux GB10 with 16+ GiB unified memory, or 8+ GiB dedicated VRAM on NVIDIA or AMD (Linux and Windows) or Intel Arc (Windows) | **Local model** — full control and privacy on your machine with no API fees (e.g. Ollama or llama.cpp) |
 | Standard machine without a capable GPU (or limited VRAM / unified memory) | **Hosted model provider** — choose Anthropic, OpenAI, Google Gemini, Amazon Bedrock, etc. through OpenClaw |
 
 1. Setup checks for OpenClaw and prints OS-specific install guidance if it is missing. If missing, [install OpenClaw](https://docs.openclaw.ai/install), reopen the terminal and run **Setup** again. Use a version with `openclaw infer model run --prompt-stdin`.
@@ -87,7 +87,9 @@ Press Enter at the watch prompt. To end the trial, run the same command with `li
 
 You can close the terminal. The dashboard runs in your current user session and checks the public quote every five minutes. The page reloads every minute. Check the **Fetched** time because failed refreshes leave the last successful quote visible. The analysis shows its own original quote and timestamp. Background refreshes never call a model.
 
-Use the following command for your platform, replacing `status` with another action below.
+With a current installed build on PATH, `edgeforager dashboard` starts the dashboard or shows its link. Use `edgeforager run` to update the analysis once or `edgeforager watch` to start the dashboard with an enabled watch. For a paused watch, use `edgeforager live starter resume` first. For a missing watch, [try a separate profile](#try-the-watch-after-upgrading).
+
+To use the full path, replace `status` with another action below.
 
 | System | Find your dashboard link |
 |---|---|

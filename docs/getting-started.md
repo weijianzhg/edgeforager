@@ -85,7 +85,9 @@ In the JSON output, `strategy` should show one signal, one observed follow-up an
 
 ## Desktop and Linux analyst commands
 
-Use a build from this checkout for the commands below. The v0.3.0 desktop releases predate the new commands. From a checkout, prefix the command with `cargo run --locked --`. For an installed build, use `~/.local/share/edgeforager/edgeforager` on macOS or Linux and `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe"` in Windows PowerShell.
+Use a build from this checkout for the commands below. The v0.3.0 desktop releases predate the new commands. For the [shared desktop commands](../README.md#commands), use the [installed desktop directory on PATH](../README.md#build-from-source). For the offline examples below you can also prefix the command with `cargo run --locked --`.
+
+On Linux, `./edgeforager` in a checkout or analyst package runs the private analyst. To use the same short commands in Bash, run `./install.sh --analyst` in a checkout and put `$HOME/.local/bin` first on PATH with `export PATH="$HOME/.local/bin:$PATH"`. Check `command -v edgeforager` before running a scan. The installer preserves an existing launcher. If it points elsewhere, use `./edgeforager` in the intended checkout.
 
 | Task | Native on Linux, macOS and Windows | Requires a Linux analyst host |
 |---|---|---|
@@ -94,7 +96,7 @@ Use a build from this checkout for the commands below. The v0.3.0 desktop releas
 | Planning | `evidence --question "Compare NVDA and QQQ"`, `collection`, `collect --dry-run` | Model-assisted evidence planning and automatic collection |
 | Historical analysis | `backtest`, `score-panel`, `validate --offline --idea` | Sandbox verification, model-designed tests, research and swarm jobs |
 
-The desktop wizard is `live --setup` everywhere. Plain `setup` configures the private analyst on Linux. Planning commands work locally. Changes to `collection` affect the analyst plan, separately from desktop ticker and provider settings. An offline validation saves a **host-only** record with no sandbox attestation. Use a UTF-8 JSON file for your idea, panel or mandate. Windows PowerShell users can write these with `Set-Content -Encoding UTF8`.
+The installed desktop wizard is `edgeforager setup` on every platform. The older `live --setup` form still works. The Linux analyst launcher uses `setup` for the private profile. Planning commands work locally. Changes to `collection` affect the analyst plan, separately from desktop ticker and provider settings. An offline validation saves a **host-only** record with no sandbox attestation. Use a UTF-8 JSON file for your idea, panel or mandate. Windows PowerShell users can write these with `Set-Content -Encoding UTF8`.
 
 The standalone executable includes the small replay archive and public planning defaults. Supply your own idea file or use [the example](../config/ideas/small-gap.json). Set `EDGEFORAGER_ROOT` to a checkout to use its configuration and replay files. Set `EDGEFORAGER_HOME` separately to select a profile and its saved history.
 

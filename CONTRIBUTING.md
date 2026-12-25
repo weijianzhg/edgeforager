@@ -19,6 +19,19 @@ For a focused change, run `cargo test --locked --test collection` for public pla
 
 The [analyst integration test](tests/analyst.rs) includes a separate opt-in test with a synthetic local model. On a prepared OpenShell host, run `cargo test --release --locked --test analyst -- --ignored`. This starts an actual sandbox and may pull its image. Distinguish unit tests from observed sandbox behavior in your report. Run live tests only with appropriate services, synthetic profiles and permission to contact the selected feeds.
 
+## Measure test coverage
+
+Reproduce the [README snapshot](README.md#health-and-test-coverage) from a clean Linux x64 checkout using stable Rust and Node 24. Run the two reports separately. The Rust report includes inline tests under `rust/` and excludes integration test source, examples and deployment tools. The JavaScript report includes every dashboard script, even files the tests never load.
+
+```bash
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --version 0.9.4 --locked
+cargo llvm-cov --locked --all-targets --ignore-filename-regex '(^|/)(tests|examples|deploy)/' --json --summary-only --output-path target/coverage-rust.json
+npx --yes c8@12.0.0 --all --include='rust/web/*.js' --reports-dir=target/coverage-web --reporter=text --reporter=json-summary node --test tests/*.test.cjs
+```
+
+Use `data[0].totals.lines` in `target/coverage-rust.json` and `total.lines` in `target/coverage-web/coverage-summary.json`. When refreshing the snapshot, record the tested commit, date, test counts and any skipped checks. Link the relevant Windows and packaging runs separately.
+
 ## Find the right code
 
 | Area | Start here |
