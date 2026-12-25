@@ -40,10 +40,25 @@
         & $tmp live --help | Out-Null
         if ($LASTEXITCODE) { throw "Cannot run $asset on this computer." }
         $dest = Join-Path $dir 'edgeforager.exe'
-        if ([IO.File]::Exists($dest)) {
-            [IO.File]::Replace($tmp, $dest, [System.Management.Automation.Language.NullString]::Value)
-        } else {
-            [IO.File]::Move($tmp, $dest)
+        $replace = [IO.File]::Exists($dest)
+        # Windows can briefly keep an executable open after the smoke test.
+        # Retry only sharing and lock violations, keeping the original in place.
+        for ($attempt = 0; ; $attempt++) {
+            try {
+                if ($replace) {
+                    [IO.File]::Replace($tmp, $dest, [System.Management.Automation.Language.NullString]::Value)
+                } else {
+                    [IO.File]::Move($tmp, $dest)
+                }
+                break
+            } catch [IO.IOException] {
+                $code = $_.Exception.GetBaseException().HResult -band 0xffff
+                if ($code -notin 32, 33) { throw }
+                if ($attempt -ge 20) {
+                    throw 'EdgeForager is still in use. Run live stop, close other EdgeForager processes and retry.'
+                }
+                Start-Sleep -Milliseconds 250
+            }
         }
     } finally {
         if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) }

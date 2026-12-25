@@ -182,6 +182,22 @@ fn test_install(binary: &Path) -> Result<()> {
         legacy.is_symlink() && legacy.canonicalize()? == dest.canonicalize()?,
         "Old startup path no longer resolves to the installed app"
     );
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Allow reads but deny replacement until the installer gives up.
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&dest)?;
+        let out = cmd.output()?;
+        drop(lock);
+        ensure!(
+            !out.status.success() && String::from_utf8_lossy(&out.stderr).contains("live stop"),
+            "Unexpected locked executable result {out:?}"
+        );
+        ensure!(digest(&dest)? == expected, "Locked installation changed");
+    }
     fs::write(staged, "damaged")?;
     let out = cmd.output()?;
     ensure!(
