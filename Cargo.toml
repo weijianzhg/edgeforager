@@ -10,6 +10,7 @@ name = "edgeforager"
 path = "rust/main.rs"
 
 [dependencies]
+anstream = "1"
 unicode-normalization = "0.1"
 html-escape = "0.2"
 anyhow = "1"

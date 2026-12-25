@@ -15,7 +15,7 @@ Check the paths in [config/models.json](../config/models.json) and set `EDGEFORA
 ```bash
 ./edgeforager models list
 ./edgeforager resources
-./edgeforager setup
+./edgeforager setup --no-starter
 ```
 
 For a study with Meta Muse Glimmer 1.5, use `./edgeforager research --model muse-glimmer-1.5-30b`. The preset expects a text-only Q4_K_M GGUF converted from [Meta’s 1.5 BF16 checkpoint](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B). Keep the original Muse Glimmer checkpoint separate. The preset uses the installed llama.cpp server with the model's native tool template and low reasoning effort. The study flag applies to both analyst and reviewer and leaves the saved profile unchanged.

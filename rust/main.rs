@@ -31,6 +31,7 @@ mod starter;
 mod system;
 #[cfg(analyst_host)]
 mod verify;
+mod wizard;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value as V, json};
 use sha2::{Digest, Sha256};
@@ -40,8 +41,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
+fn main() -> Result<std::process::ExitCode> {
+    use std::process::ExitCode;
+    match run() {
+        Ok(()) => Ok(ExitCode::SUCCESS),
+        // Keep the installer's nonzero status without presenting Quit as a crash.
+        Err(error) if error.is::<wizard::SetupCancelled>() => {
+            eprintln!("  ╰─ {error}");
+            Ok(ExitCode::FAILURE)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 #[cfg(not(analyst_host))]
-fn main() -> Result<()> {
+fn run() -> Result<()> {
     cli::run()
 }
 
@@ -201,7 +215,7 @@ fn db_open_readonly(path: impl AsRef<Path>) -> Result<rusqlite::Connection> {
     Ok(db)
 }
 #[cfg(analyst_host)]
-fn main() -> Result<()> {
+fn run() -> Result<()> {
     init_tls();
     // Each new profile directory, ledger and child inherits owner-only permissions.
     // SAFETY: umask is a process-wide POSIX syscall with no memory preconditions; called once at startup before spawning threads.

@@ -65,7 +65,7 @@ impl Watch {
 fn model(p: &V) -> Result<&str> {
     p["active_chat_model"]
         .as_str()
-        .context("Missing chat model")
+        .context("Choose a model with edgeforager setup before running research.")
 }
 fn checks(p: &V, plan: &Plan, strategy: &str) -> Result<()> {
     static STRATEGY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {

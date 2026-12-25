@@ -145,7 +145,7 @@ function alertPanel() {
     }
   };
 }
-let runHealth = {}, roster = [], lastChecks = {}, selected, currentModel, telegramState, savingMandate = false;
+let runHealth = {}, roster = [], lastChecks = {}, selected, currentModel, hasProfile, needsModel, telegramState, savingMandate = false;
 const showAlerts = alertPanel();
 document.addEventListener("click", async (event) => {
   const copy = event.target.closest(".copy-command");
@@ -165,7 +165,7 @@ function commandButton(label, command) {
   btn.className = "copy-command";
   btn.title = "Copy command";
   const code = document.createElement("code");
-  code.textContent = "./edgeforager " + command;
+  code.textContent = document.body.dataset.cli + " " + command;
   btn.append("Copy · " + label, code);
   return btn;
 }
@@ -233,7 +233,7 @@ function firstRun(data) {
     $("welcome-note").textContent = "Watching " + names.join(", ") +
       " when research is running. The first scan records prices. Open Alerts for qualifying moves or Settings → Private instructions to manage your mandates.";
     for (const id of ["quote-tools", "profile-options", "command-note", "aws-guide"]) $(id).hidden = true;
-    $("welcome-phone").hidden = !currentModel;
+    $("welcome-phone").hidden = !hasProfile;
     $("first-commands").replaceChildren(commandButton("Check once", "watch --cycles 1"));
     return;
   }
@@ -249,12 +249,13 @@ function firstRun(data) {
   $("quote-tools").hidden = !preview;
   refreshQuotes.disabled = busy;
   refreshQuotes.textContent = busy ? "Refreshing…" : preview === "failed" ? "Retry collection" : "Refresh quotes";
-  $("welcome-phone").hidden = !currentModel;
-  $("profile-options").hidden = Boolean(currentModel);
-  if (!currentModel) starterModels(data.models);
+  $("welcome-phone").hidden = !hasProfile;
+  $("profile-options").hidden = hasProfile;
+  if (!hasProfile) starterModels(data.models);
   const cmds = $("first-commands");
   cmds.replaceChildren();
   if (!preview) cmds.append(commandButton(quotes.length ? "Refresh quotes" : "Get quotes", "collect"));
+  if (needsModel) cmds.append(commandButton("Choose model", "setup"));
   if (currentModel && !hosted) cmds.append(commandButton("Run one scan", "run --live"));
   $("command-note").hidden = Boolean(preview && !currentModel);
   $("aws-guide").hidden = !hosted;
@@ -480,8 +481,8 @@ function drawMandates() {
     };
     list.append(button);
   }
-  $("mandate-new").disabled = !currentModel;
-  $("mandate-toggle").disabled = !currentModel;
+  $("mandate-new").disabled = !hasProfile;
+  $("mandate-toggle").disabled = !hasProfile;
   $("mandate-toggle").textContent = selected?.enabled ? "Pause mandate" : "Enable mandate";
   $("mandate-delete").hidden = selected?.id === "default";
   $("mandate-scope").textContent = selected?.enabled ?
@@ -497,7 +498,7 @@ function chooseMandate(m) {
   lastDraft = null;
   privateForm.elements.mandate.value = m.question;
   titleField.value = m.name;
-  privateForm.querySelector("button").disabled = !currentModel;
+  privateForm.querySelector("button").disabled = !hasProfile;
   const shared = m.id !== "default";
   form.elements.interval.readOnly = false;
   form.elements.news_interval.readOnly = false;
@@ -769,7 +770,7 @@ form.onsubmit = async (e) => {
       )
     )
       return;
-    if (currentModel) await changeMandate("feeds", {settings});
+    if (hasProfile) await changeMandate("feeds", {settings});
     else fill((await request("/api/collection", {settings, previous: original})).settings);
     message("Collection saved. The next scan uses these settings unless the command overrides them.");
     await update();
@@ -794,6 +795,8 @@ function motion(state) {
 async function update() {
   const data = await request("/api/summary");
   currentModel = data.model;
+  hasProfile = data.activity.research.configured;
+  needsModel = hasProfile && !currentModel && !movesOnly(data);
   if (!savingMandate) {
     roster = data.mandates;
     lastChecks = data.mandate_checks || {};
@@ -801,7 +804,10 @@ async function update() {
     const match = roster.find((m) => m.id === selected?.id) || roster.find((m) => m.enabled) || roster[0];
     if (!selected || (!draftChanged() && selected.revision !== match.revision)) chooseMandate(match);
     else drawMandates();
-    $("private-hint").textContent = currentModel ? "Model · " + currentModel : "Create a profile with ./edgeforager setup first.";
+    const setup = document.body.dataset.cli + " setup";
+    $("private-hint").textContent = currentModel ? "Model · " + currentModel :
+      hasProfile ? "Price watches run without a model. Use " + setup + " to add one." :
+      "Create a profile with " + setup + " first.";
   }
   revision = data.activity.revision;
   hosted = !movesOnly(data) && data.models.some((m) => m.id === data.model && m.backend === "bedrock");
@@ -914,7 +920,7 @@ function showActivity(a) {
       ? "Run a scan now and keep the current schedule."
       : "Start a continuous watcher with saved settings.";
   toggle.hidden = (!configured && !active) || (hosted && action === "start");
-  toggle.disabled = stopping;
+  toggle.disabled = stopping || (configured && !active && (needsModel || hasProfile === undefined));
   stopResearch.disabled = false;
   stopResearch.hidden = mode === "stopped" || action === "start";
   stopResearch.title = "Cancel current work and prevent new scans and studies.";
@@ -937,6 +943,8 @@ function showActivity(a) {
   } else if (!configured) {
     if (a.preview === "failed") activitySummary = "Collection failed. Retry from Findings or check your data feeds.";
     status = a.preview ? "Explore public quotes without AWS or a model." : "Create a profile to start research.";
+  } else if (needsModel && !active) {
+    status = "Choose a model with " + document.body.dataset.cli + " setup before starting research.";
   } else if (hosted && !watching) {
     status = ranked?.count && !ranked?.preview ? "Start Bedrock research in a terminal with --bedrock-region." : "Choose a region in Findings to test your model.";
   } else if (watching || scheduled) {

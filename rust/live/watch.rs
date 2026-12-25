@@ -39,7 +39,7 @@ fn load(home: &Path) -> Result<Option<Watch>> {
 #[cfg(not(analyst_host))]
 pub(super) fn require_enabled(home: &Path) -> Result<()> {
     let watch = load(home)?.context(
-        "No prediction-market watch configured. Choose the watch during setup on a fresh profile.",
+        "No prediction-market watch configured. Choose the watch during edgeforager live setup on a fresh profile.",
     )?;
     ensure!(
         watch.enabled,

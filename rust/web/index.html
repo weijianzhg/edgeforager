@@ -17,7 +17,7 @@
     <script defer src="/activity.js"></script>
     <script defer src="/app.js"></script>
   </head>
-  <body>
+  <body data-cli="{{CLI}}">
     <div class="intro">
       <div class="sky" aria-hidden="true">{{SKY}}</div>
       <header class="wrap line">
@@ -210,7 +210,7 @@
               </article>
               <article>
                 <div class="line"><b>Owner approval</b></div>
-                <p>Run <code>./edgeforager alerts code</code> on the host. The code works once and expires in five minutes.</p>
+                <p>Run <code>{{CLI}} alerts code</code> on the host. The code works once and expires in five minutes.</p>
                 <div id="a-actions">
                   <input id="a-code" type="password" autocomplete="off" aria-label="Owner code" placeholder="One-time code" required />
                   <button class="primary" id="a-save">Save alerts</button>
@@ -230,12 +230,12 @@
               <article>
                 <div class="line"><b>Private delivery</b></div>
                 <p id="a-receipt"></p>
-                <p id="a-test">Send one test with <code>./edgeforager alerts test</code>.</p>
+                <p id="a-test">Send one test with <code>{{CLI}} alerts test</code>.</p>
                 <details id="a-pair">
                   <summary>Pair a dedicated bot</summary>
                   <ol>
                     <li>In Telegram, open <a href="https://t.me/BotFather" target="_blank" rel="noreferrer">@BotFather</a> and use <code>/newbot</code>. Use <code>/setjoingroups</code> to disable groups.</li>
-                    <li>On your host, run <button class="copy-command">Copy<code>./edgeforager alerts pair --qr</code></button> Enter the token only at the hidden prompt.</li>
+                    <li>On your host, run <button class="copy-command">Copy<code>{{CLI}} alerts pair --qr</code></button> Enter the token only at the hidden prompt.</li>
                     <li>Scan the terminal QR code with your phone, tap <strong>Start</strong>, then press Enter on the host. If an OpenClaw owner is already set, open the new bot and tap Start directly.</li>
                     <li>Type the eight-digit Telegram code in the same terminal. This page will update automatically.</li>
                   </ol>
@@ -510,7 +510,7 @@
                   <legend>Public request preview</legend>
                   <div id="preview"></div>
                   <small>Local preview only. Saving applies on the next scan. Start monitoring with</small
-                  ><code>./edgeforager watch</code>
+                  ><code>{{CLI}} watch</code>
                 </fieldset>
               </div>
             </div>

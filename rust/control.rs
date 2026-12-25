@@ -252,7 +252,7 @@ pub fn change(data: &Value) -> Result<()> {
                 let p = profile()?;
                 let model = p["active_chat_model"]
                     .as_str()
-                    .context("Missing chat model")?;
+                    .context("Choose a model with edgeforager setup before running research.")?;
                 let spec = &analyst::models()?[model];
                 // Re-enable explicit CLI runs without opting into hosted inference.
                 if spec["backend"] == "bedrock" && old != Enabled {

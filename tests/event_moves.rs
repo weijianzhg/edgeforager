@@ -345,12 +345,20 @@ fn fresh_setup_runs_only_the_starter_with_news() -> Result<()> {
     for file in ["profile.json", "collection.json"] {
         fs::remove_file(home.join(file))?;
     }
-    let setup = Command::new(env!("CARGO_BIN_EXE_edgeforager"))
+    use std::{io::Write, process::Stdio};
+    let mut setup = Command::new(env!("CARGO_BIN_EXE_edgeforager"))
         .env_clear()
         .env("HOME", tmp.path())
-        .args(["setup", "--non-interactive"])
-        .output()?;
+        .arg("setup")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    setup.stdin.take().unwrap().write_all(b"\n\n")?;
+    let setup = setup.wait_with_output()?;
     assert!(setup.status.success(), "{setup:?}");
+    let profile: Value = serde_json::from_slice(&fs::read(home.join("profile.json"))?)?;
+    assert_eq!(profile["active_chat_model"], Value::Null);
     assert_eq!(run(200, 400000, 400000)?["event_moves"]["triggered"], 0);
     let second = run(100, 470000, 470000)?;
     assert_eq!(second["event_moves"]["triggered"], 2);

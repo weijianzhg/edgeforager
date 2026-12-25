@@ -102,7 +102,8 @@ fn running(profile: &Path) -> Option<String> {
 }
 
 pub(super) fn read_report(profile: &Path) -> Result<Value> {
-    let report = read_json(profile.join("live.json")).context("Run setup first.")?;
+    let report =
+        read_json(profile.join("live.json")).context("Run edgeforager live setup first.")?;
     let quote = &report["quote"];
     ensure!(
         ["analysis", "symbol", "model"]
@@ -112,7 +113,7 @@ pub(super) fn read_report(profile: &Path) -> Result<Value> {
             && ["price", "previous_close", "change_pct"]
                 .iter()
                 .all(|key| quote[key].is_number()),
-        "Invalid live report. Run setup again."
+        "Invalid live report. Run edgeforager live setup again."
     );
     Ok(report)
 }
@@ -327,8 +328,10 @@ fn serve(profile: &Path) -> Result<()> {
                 .with_header(
                     Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap(),
                 ),
-                Err(_) => Response::from_string("Dashboard data unavailable. Run setup again.")
-                    .with_status_code(503),
+                Err(_) => Response::from_string(
+                    "Dashboard data unavailable. Run edgeforager live setup again.",
+                )
+                .with_status_code(503),
             }
         } else {
             Response::from_string("Not found").with_status_code(404)

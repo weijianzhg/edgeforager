@@ -69,7 +69,7 @@ Suppose a contract on a June rate cut goes from **40¢ to 47¢** on Polymarket. 
 
 The first scan records a baseline. [Later scans](docs/operations.md#prediction-market-price-alerts) flag moves strictly over 15% with both prices from 10¢ to below 90¢. A related story gives background. It cannot establish why the price changed.
 
-**On first setup**, press Enter to keep the watch or answer **no** to skip it. You can edit, pause or delete it later. Existing profiles keep their settings.
+**On first setup**, press Enter to accept the watch and Enter again to save with local notifications. You can edit, pause or delete it later. For model-backed research, answer **no** to choose your markets and model in the [setup wizard](docs/desktop.md#run-setup).
 
 <details>
 <summary>See a stock research card and its Telegram alert</summary>

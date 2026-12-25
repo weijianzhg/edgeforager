@@ -4,20 +4,16 @@ mod autostart;
 mod dashboard;
 mod maintenance;
 pub use maintenance::Maintenance;
+mod setup;
 mod watch;
 #[cfg(windows)]
 use crate::system::powershell;
-use crate::{
-    feed, home,
-    plan::Plan,
-    read_json, save_json,
-    system::{self, HardwareProfile},
-};
+use crate::{feed, home, plan::Plan, read_json, save_json, system};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    io::{self, Read, Write},
+    io::{Read, Write},
     process::{Command, Stdio},
     time::Duration,
 };
@@ -92,9 +88,21 @@ struct Route {
     local: bool,
     available: bool,
     #[serde(default)]
+    missing: bool,
+    #[serde(default)]
     input: String,
     #[serde(default)]
     tags: Vec<String>,
+}
+
+impl Route {
+    fn kind(&self) -> &'static str {
+        if self.local { "local" } else { "hosted" }
+    }
+
+    fn is_default(&self) -> bool {
+        self.tags.iter().any(|tag| tag == "default")
+    }
 }
 
 #[derive(Deserialize)]
@@ -159,11 +167,20 @@ fn openclaw(args: &[&str], prompt: Option<&str>) -> Result<Value> {
 }
 
 fn routes(data: Value, gpu: bool) -> Result<Vec<Route>> {
-    let mut models: Vec<Route> = serde_json::from_value(data["models"].clone())
-        .context("Expected openclaw models list --json with model availability and locality")?;
+    // A missing model can have null availability or locality. Reject that
+    // entry without losing the other models or guessing where it runs.
+    let rows = data["models"]
+        .as_array()
+        .context("Expected openclaw models list --json")?;
+    let mut models: Vec<Route> = rows
+        .iter()
+        .filter_map(|row| serde_json::from_value(row.clone()).ok())
+        .collect();
     models.retain(|m| {
         m.available
-            && m.input.contains("text")
+            && !m.missing
+            && !m.tags.iter().any(|tag| tag == "missing")
+            && m.input.split('+').any(|kind| kind == "text")
             && m.key
                 .split_once('/')
                 .is_some_and(|(p, id)| !p.is_empty() && !id.is_empty())
@@ -175,14 +192,6 @@ fn routes(data: Value, gpu: bool) -> Result<Vec<Route>> {
     });
     models.sort_by_key(|m| m.local != gpu);
     Ok(models)
-}
-
-fn ask(label: &str) -> Result<String> {
-    eprint!("{label} ");
-    io::stderr().flush()?;
-    let mut line = String::new();
-    ensure!(io::stdin().read_line(&mut line)? > 0, "Setup cancelled");
-    Ok(line.trim().to_owned())
 }
 
 fn select<'a>(models: &'a [Route], choice: &str) -> Result<&'a Route> {
@@ -208,12 +217,15 @@ fn verify(reply: &Value, model: &str) -> Result<String> {
     Ok(text.into())
 }
 
-fn quote(symbol: &str) -> Result<Value> {
-    let plan = Plan {
+fn ticker_plan(symbol: &str) -> Plan {
+    Plan {
         stocks: vec![symbol.to_owned()],
         ..Plan::default()
-    };
-    let result = feed::worker(&plan, "live", false)?;
+    }
+}
+
+fn quote(symbol: &str) -> Result<Value> {
+    let result = feed::worker(&ticker_plan(symbol), "live", false)?;
     let row = &result["instruments"][0];
     ensure!(
         row["symbol"] == symbol && row["price"].is_number() && row["change_pct"].is_number(),
@@ -232,189 +244,13 @@ fn catalog(gpu: bool) -> Result<Vec<Route>> {
 fn show(models: &[Route]) -> Result<()> {
     ensure!(
         !models.is_empty(),
-        "No available text models. Run live --setup to connect one."
+        "No available text models. Run edgeforager live setup to connect one."
     );
     for (i, m) in models.iter().take(8).enumerate() {
-        let kind = if m.local { "local" } else { "hosted" };
-        eprintln!("  {}. {} ({kind})", i + 1, m.key);
+        eprintln!("  {}. {} ({})", i + 1, m.key, m.kind());
     }
     eprintln!("For the full list, run openclaw models list.");
     Ok(())
-}
-
-fn recommended_connection(models: &[Route], recommends_local: bool) -> &'static str {
-    let default = models
-        .iter()
-        .find(|m| m.tags.iter().any(|t| t == "default"));
-    let suggested = default.or_else(|| models.first());
-    if models.is_empty() {
-        if recommends_local { "1" } else { "2" }
-    } else if suggested.is_some_and(|m| m.local == recommends_local) {
-        "1"
-    } else if recommends_local {
-        "3"
-    } else {
-        "4"
-    }
-}
-
-fn configure_new_model(
-    models: &mut Vec<Route>,
-    hardware: &HardwareProfile,
-    local: bool,
-) -> Result<()> {
-    if local {
-        eprintln!("\n  Setting up a local model for full control and privacy.");
-        eprintln!("  {}", hardware.os.local_model_hint());
-        eprintln!("  Select your local provider or custom endpoint in OpenClaw.");
-    } else {
-        eprintln!("\n  Setting up a hosted model provider.");
-        eprintln!(
-            "  Choose your provider (e.g. Anthropic, OpenAI, Gemini, Bedrock) and sign in through OpenClaw."
-        );
-    }
-    eprintln!("  OpenClaw's configuration wizard may update your default model.\n");
-    let status = openclaw_command()?
-        .args(["configure", "--section", "model"])
-        .status()?;
-    ensure!(status.success(), "OpenClaw configuration did not finish.");
-    *models = catalog(hardware.recommends_local())?;
-    models.retain(|m| m.local == local);
-    if models.is_empty() {
-        if local {
-            anyhow::bail!(
-                "No local text models are visible in OpenClaw yet. Make sure your local model server (such as Ollama or llama-server) is running, then run setup again."
-            );
-        }
-        anyhow::bail!(
-            "No hosted text models are visible in OpenClaw yet. Verify your provider sign-in or API key in OpenClaw, then run setup again."
-        );
-    }
-    Ok(())
-}
-
-fn setup_model(models: &mut Vec<Route>, hardware: &HardwareProfile) -> Result<String> {
-    let recommends_local = hardware.recommends_local();
-    let default = models
-        .iter()
-        .find(|m| m.tags.iter().any(|t| t == "default"));
-    let suggested = default.or_else(|| models.first());
-    let recommended = recommended_connection(models, recommends_local);
-
-    eprintln!("  1 / 3   Connect a model\n\n  OpenClaw detected. Credentials stay in OpenClaw.");
-    if models.is_empty() {
-        let local_tag = if recommends_local {
-            "  [Recommended — full local control]"
-        } else {
-            ""
-        };
-        let hosted_tag = if !recommends_local {
-            "  [Recommended for this machine]"
-        } else {
-            ""
-        };
-        eprintln!("  1. Install or connect a local model server{local_tag}");
-        eprintln!("  2. Choose a hosted model provider{hosted_tag}");
-        loop {
-            let reply = ask(&format!("Choose an option [{recommended}] (q cancels)"))?;
-            let choice = if reply.is_empty() {
-                recommended
-            } else {
-                reply.as_str()
-            };
-            match choice {
-                "1" => {
-                    configure_new_model(models, hardware, true)?;
-                    break;
-                }
-                "2" => {
-                    configure_new_model(models, hardware, false)?;
-                    break;
-                }
-                "q" | "Q" | "quit" | "QUIT" => anyhow::bail!("Setup cancelled."),
-                _ => eprintln!(
-                    "  Enter 1 or 2, press Enter for [{recommended}], or enter q to cancel."
-                ),
-            }
-        }
-    } else {
-        if let Some(m) = suggested {
-            let label = if default.is_some() {
-                "my OpenClaw default"
-            } else {
-                "an existing OpenClaw model"
-            };
-            let kind = if m.local { "local" } else { "hosted" };
-            let tag = if recommended == "1" {
-                "  [Recommended]"
-            } else {
-                ""
-            };
-            eprintln!("  1. Reuse {label} ({} · {kind}){tag}", m.key);
-            eprintln!("  2. Browse my OpenClaw models");
-        }
-        let local_tag = if recommended == "3" {
-            "  [Recommended — full local control]"
-        } else {
-            ""
-        };
-        let hosted_tag = if recommended == "4" {
-            "  [Recommended for this machine]"
-        } else {
-            ""
-        };
-        eprintln!("  3. Connect a local model server{local_tag}");
-        eprintln!("  4. Connect a hosted provider{hosted_tag}");
-        loop {
-            let reply = ask(&format!("Choose a connection [{recommended}] (q cancels)"))?;
-            let choice = if reply.is_empty() {
-                recommended
-            } else {
-                reply.as_str()
-            };
-            match choice {
-                "1" => return Ok(suggested.context("Connect a model first.")?.key.clone()),
-                "2" => break,
-                "3" => {
-                    configure_new_model(models, hardware, true)?;
-                    break;
-                }
-                "4" => {
-                    configure_new_model(models, hardware, false)?;
-                    break;
-                }
-                "q" | "Q" | "quit" | "QUIT" => anyhow::bail!("Setup cancelled."),
-                _ => {
-                    eprintln!("  Enter 1–4, press Enter for [{recommended}], or enter q to cancel.")
-                }
-            }
-        }
-    }
-    show(models)?;
-    loop {
-        let answer = ask("Choose a number or enter provider/model [1] (q cancels)")?;
-        let answer = if answer.is_empty() {
-            "1".to_owned()
-        } else {
-            answer
-        };
-        if matches!(answer.to_ascii_lowercase().as_str(), "q" | "quit") {
-            anyhow::bail!("Setup cancelled.");
-        }
-        if let Ok(n) = answer.parse::<usize>() {
-            if (1..=models.len().min(8)).contains(&n) {
-                return Ok(models[n - 1].key.clone());
-            }
-            eprintln!("  Choose a number from 1 to {}.", models.len().min(8));
-            continue;
-        }
-        if let Ok(route) = select(models, &answer) {
-            return Ok(route.key.clone());
-        }
-        eprintln!(
-            "  Model not found in the available list. Enter a displayed number, an exact provider/model, or q to cancel."
-        );
-    }
 }
 
 fn analyze(route: &Route, data: &Value) -> Result<String> {
@@ -434,6 +270,38 @@ fn analyze(route: &Route, data: &Value) -> Result<String> {
     verify(&openclaw(&args, Some(&prompt))?, &route.key)
 }
 
+#[derive(Clone, Copy)]
+enum Stage {
+    Policy,
+    Quote,
+    Model,
+}
+
+fn check_policy() -> Result<()> {
+    let policy = openclaw(&["models", "fallbacks", "list"], None)?;
+    ensure!(
+        policy["fallbacks"].as_array().is_some_and(Vec::is_empty),
+        "OpenClaw has fallback models or its fallback policy is unknown. Use a profile without fallbacks to keep this request on your chosen model."
+    );
+    Ok(())
+}
+
+// Setup and unattended runs must enforce the same checks, in the same order.
+fn request(route: &Route, symbol: &str, progress: bool) -> Result<Value, (Stage, anyhow::Error)> {
+    check_policy().map_err(|e| (Stage::Policy, e))?;
+    if progress {
+        crate::wizard::status("Fetching the public quote…");
+    }
+    let data = quote(symbol).map_err(|e| (Stage::Quote, e))?;
+    if progress {
+        crate::wizard::status("Waiting for the model…");
+    }
+    let answer = analyze(route, &data).map_err(|e| (Stage::Model, e))?;
+    Ok(
+        json!({"model":route.key,"symbol":symbol,"source":"query1.finance.yahoo.com","quote":data,"analysis":answer}),
+    )
+}
+
 impl Live {
     pub fn run(self) -> Result<()> {
         if let Some(action) = self.action {
@@ -444,134 +312,61 @@ impl Live {
                 other => dashboard::run(other),
             };
         }
-        let one_off = self.model.is_some() || self.symbol.is_some();
-        let profile = home();
-        let path = profile.join("live.json");
-        if !self.setup && !self.check && self.model.is_none() && !path.try_exists()? {
-            anyhow::bail!(
-                "Run Setup first, or use {}.",
-                system::Os::current().setup_command()
-            );
+        if self.setup {
+            return setup::run(self.symbol, self.no_starter);
         }
-        let hardware = system::detect();
-        let gpu = (self.setup || self.check) && hardware.recommends_local();
-        if self.setup || self.check {
-            eprintln!("\n  EdgeForager   /   Setup Wizard\n");
+        if self.check {
+            let hardware = system::detect();
+            eprintln!("\n  EdgeForager   /   Model check\n");
             eprintln!("  System       {}", hardware.platform_label());
             eprintln!("  Hardware     {}", hardware.hardware_summary());
             eprintln!("  Recommended  {}\n", hardware.recommendation_summary());
+            return show(&catalog(hardware.recommends_local())?);
         }
-        let mut models = catalog(gpu)?;
-        if self.check {
-            return show(&models);
+        let one_off = self.model.is_some() || self.symbol.is_some();
+        let path = home().join("live.json");
+        if self.model.is_none() && !path.try_exists()? {
+            anyhow::bail!(
+                "Set up the quote monitor with {} live setup.",
+                system::Os::current().cli_command()
+            );
         }
-        let mut choice = if self.setup {
-            let model = setup_model(&mut models, &hardware)?;
-            eprintln!("\n  2 / 3   Check your connection\n");
-            let symbol = match self.symbol {
-                Some(s) => s,
-                None => ask("Public ticker [NVDA]")?,
-            };
-            Choice {
-                model,
-                symbol: if symbol.is_empty() {
-                    "NVDA".into()
-                } else {
-                    symbol
-                },
-            }
+        let models = catalog(false)?;
+        let mut choice: Choice = if path.try_exists()? {
+            serde_json::from_value(read_json(&path)?)?
         } else {
-            let mut saved: Choice = if path.try_exists()? {
-                serde_json::from_value(read_json(&path)?)?
-            } else {
-                Choice {
-                    model: String::new(),
-                    symbol: "NVDA".into(),
-                }
-            };
-            if let Some(model) = self.model {
-                saved.model = model;
+            Choice {
+                model: String::new(),
+                symbol: "NVDA".into(),
             }
-            if let Some(symbol) = self.symbol {
-                saved.symbol = symbol;
-            }
-            saved
         };
+        if let Some(model) = self.model {
+            choice.model = model;
+        }
+        if let Some(symbol) = self.symbol {
+            choice.symbol = symbol;
+        }
         choice.symbol.make_ascii_uppercase();
         let route = select(&models, &choice.model)?;
-        if self.setup || (!route.local && !self.allow_hosted) {
+        if !route.local && !self.allow_hosted {
             eprintln!(
                 "Yahoo Finance receives the ticker. OpenClaw sends the public quote and a fixed question to {}.",
                 route.key
             );
-            if !route.local {
-                eprintln!(
-                    "Hosted inference may incur charges. Unattended use requires --model {} --allow-hosted.",
-                    route.key
-                );
-            }
-            if self.setup {
-                eprintln!(
-                    "The local dashboard will run in the background and refresh the public quote every five minutes. Model calls are manual."
-                );
-            }
+            eprintln!(
+                "Hosted inference may incur charges. Unattended use requires --model {} --allow-hosted.",
+                route.key
+            );
             ensure!(
-                ask("Run one analysis now? [y/N]")?.eq_ignore_ascii_case("y"),
+                crate::wizard::read("Run one analysis now? [y/N]")?.eq_ignore_ascii_case("y"),
                 "Cancelled. No quote or inference requested."
             );
         }
-        let starter = self.setup
-            && !self.no_starter
-            && crate::starter::fresh(&profile)?
-            && crate::starter::consent(&ask(&format!("{} [Y/n]", crate::starter::PROMPT))?)?;
-        let policy = openclaw(&["models", "fallbacks", "list"], None)?;
-        ensure!(
-            policy["fallbacks"].as_array().is_some_and(Vec::is_empty),
-            "OpenClaw has fallback models or its fallback policy is unknown. Use a profile without fallbacks to keep this request on your chosen model."
-        );
-        let data = quote(&choice.symbol)?;
-        let answer = analyze(route, &data)?;
-        let report = json!({"model":choice.model,"symbol":choice.symbol,"source":"query1.finance.yahoo.com","quote":data,"analysis":answer});
-        if self.setup {
-            eprintln!("\n  3 / 3   Starting your dashboard…");
-            let url = dashboard::save_and_start(&profile, &report)?;
-            if starter {
-                watch::initialize(&profile)?;
-                println!(
-                    "Polymarket and Kalshi watch enabled. See the latest scan on your dashboard. Manage it with live starter --help."
-                );
-            }
-            let startup = autostart::prompt().unwrap_or_else(|error| {
-                eprintln!("Could not confirm automatic startup. {error:#}");
-                "check with live autostart status"
-            });
-            let cli = hardware.os.cli_command();
-            println!(
-                "
-  ────────────────────────────────────────────────
-  ✓  Setup complete
-
-  EdgeForager is running in the background.
-  {}  ·  {}
-  Start at sign-in · {startup}
-
-  Bookmark your private dashboard
-  {url}
-
-  Find this link again
-  {cli} live status
-
-  Stop the dashboard
-  {cli} live stop
-  ────────────────────────────────────────────────",
-                choice.symbol, choice.model
-            );
-        } else {
-            if !one_off {
-                save_json(&path, &report)?;
-            }
-            println!("{report:#}");
+        let report = request(route, &choice.symbol, false).map_err(|(_, error)| error)?;
+        if !one_off {
+            save_json(&path, &report)?;
         }
+        println!("{report:#}");
         Ok(())
     }
 }
@@ -581,50 +376,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn recommended_connection_matches_hardware_and_available_models() {
-        let hosted_default = vec![
-            Route {
-                key: "local/model:8b".into(),
-                local: true,
-                available: true,
-                input: "text".into(),
-                tags: vec![],
-            },
-            Route {
-                key: "cloud/model".into(),
-                local: false,
-                available: true,
-                input: "text".into(),
-                tags: vec!["default".into()],
-            },
-        ];
-        // On a GPU machine when default is hosted, recommend connecting a local model server (3).
-        assert_eq!(recommended_connection(&hosted_default, true), "3");
-        // On a normal machine when default is hosted, recommend reusing it (1).
-        assert_eq!(recommended_connection(&hosted_default, false), "1");
-
-        let local_default = vec![Route {
-            key: "local/model:8b".into(),
-            local: true,
-            available: true,
-            input: "text".into(),
-            tags: vec!["default".into()],
-        }];
-        // On a GPU machine when default is local, recommend reusing it (1).
-        assert_eq!(recommended_connection(&local_default, true), "1");
-        // On a normal machine when default is local, recommend connecting a hosted provider (4).
-        assert_eq!(recommended_connection(&local_default, false), "4");
-
-        // Empty catalog uses a clean 1 (local) / 2 (hosted) menu.
-        assert_eq!(recommended_connection(&[], true), "1");
-        assert_eq!(recommended_connection(&[], false), "2");
-    }
-
-    #[test]
     fn gpu_changes_guidance_without_removing_alternatives() -> Result<()> {
         let catalog = json!({"models":[
             {"key":"cloud/model","local":false,"available":true,"input":"text+image"},
             {"key":"local/model:8b","local":true,"available":true,"input":"text"},
+            {"key":"local/stale","local":true,"available":true,"input":"text","tags":["missing"]},
+            {"key":"local/removed","local":true,"available":true,"input":"text","missing":true},
+            {"key":"local/unknown","local":null,"available":null,"input":"text"},
             {"key":"cloud/locked","local":false,"available":false,"input":"text"},
             {"key":"invalid/shell&command","local":false,"available":true,"input":"text"},
             {"key":"other/image","local":false,"available":true,"input":"image"}

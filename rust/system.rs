@@ -12,7 +12,7 @@ const MIN_REPORTABLE_VRAM_GIB: f64 = 2.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Os {
-    MacOs,
+    Mac,
     Linux,
     Windows,
 }
@@ -20,7 +20,7 @@ pub enum Os {
 impl Os {
     pub fn current() -> Self {
         if cfg!(target_os = "macos") {
-            Self::MacOs
+            Self::Mac
         } else if cfg!(target_os = "windows") {
             Self::Windows
         } else {
@@ -30,7 +30,7 @@ impl Os {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::MacOs => "macOS",
+            Self::Mac => "macOS",
             Self::Linux => "Linux",
             Self::Windows => "Windows",
         }
@@ -47,42 +47,29 @@ impl Os {
     pub fn cli_command(self) -> &'static str {
         match self {
             Self::Windows => r#"& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe""#,
-            Self::MacOs | Self::Linux => "~/.local/share/edgeforager/edgeforager",
-        }
-    }
-
-    pub fn setup_command(self) -> &'static str {
-        match self {
-            Self::Windows => r#"& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" setup"#,
-            Self::MacOs | Self::Linux => "~/.local/share/edgeforager/edgeforager setup",
+            Self::Mac | Self::Linux => "~/.local/share/edgeforager/edgeforager",
         }
     }
 
     pub fn openclaw_install_hint(self) -> &'static str {
         match self {
-            Self::MacOs => {
-                "Install OpenClaw (e.g. curl -fsSL https://openclaw.ai/install.sh | bash or see https://docs.openclaw.ai/install), reopen your terminal and run setup again."
+            Self::Mac => {
+                "Install OpenClaw (e.g. curl -fsSL https://openclaw.ai/install.sh | bash or see https://docs.openclaw.ai/install), reopen your terminal and run edgeforager live setup again."
             }
             Self::Linux => {
-                "Install OpenClaw (e.g. curl -fsSL https://openclaw.ai/install.sh | bash or see https://docs.openclaw.ai/install), reopen your terminal and run setup again."
+                "Install OpenClaw (e.g. curl -fsSL https://openclaw.ai/install.sh | bash or see https://docs.openclaw.ai/install), reopen your terminal and run edgeforager live setup again."
             }
             Self::Windows => {
-                "Install OpenClaw from https://docs.openclaw.ai/install (PowerShell), reopen your terminal and run Setup again."
+                "Install OpenClaw from https://docs.openclaw.ai/install (PowerShell), reopen your terminal and run edgeforager live setup again."
             }
         }
     }
 
     pub fn local_model_hint(self) -> &'static str {
         match self {
-            Self::MacOs => {
-                "Tip: Ollama (brew install ollama) or llama.cpp (brew install llama.cpp) works well with Apple Silicon Metal acceleration."
-            }
-            Self::Linux => {
-                "Tip: Start a local server such as Ollama (https://ollama.com) or llama-server (llama.cpp with CUDA/ROCm) before selecting it in OpenClaw."
-            }
-            Self::Windows => {
-                "Tip: Start a local server such as Ollama for Windows (https://ollama.com) or llama-server (llama.cpp) before selecting it in OpenClaw."
-            }
+            Self::Mac => "Local model? Load it in Ollama or llama.cpp on your Mac first.",
+            Self::Linux => "Local model? Start Ollama or llama-server with your model first.",
+            Self::Windows => "Local model? Load it in Ollama for Windows or llama.cpp first.",
         }
     }
 }
@@ -187,7 +174,7 @@ pub fn detect() -> HardwareProfile {
 
 fn detect_gpu(os: Os) -> GpuStatus {
     match os {
-        Os::MacOs => detect_macos_gpu(),
+        Os::Mac => detect_macos_gpu(),
         Os::Linux => detect_linux_gpu(),
         Os::Windows => detect_windows_gpu(),
     }
@@ -641,7 +628,7 @@ mod tests {
     #[test]
     fn hardware_profile_recommendations_match_gpu_capability() {
         let capable = HardwareProfile {
-            os: Os::MacOs,
+            os: Os::Mac,
             arch: "arm64",
             gpu: GpuStatus::Capable {
                 name: "Apple M3 Max".into(),

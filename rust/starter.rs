@@ -5,7 +5,6 @@ use std::path::Path;
 
 pub const NAME: &str = "Polymarket & Kalshi · Politics, AI and macro";
 pub const INTERVAL: u64 = 600;
-pub const PROMPT: &str = "Watch Polymarket and Kalshi every 10 minutes? Each scan can make hundreds of public requests, including fixed Google News searches. The watch never calls a model or trades.";
 
 pub fn fresh(home: &Path) -> Result<bool> {
     for file in [

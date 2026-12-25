@@ -58,9 +58,7 @@ pub(super) fn prompt() -> Result<&'static str> {
     let current = configure(Setting::Status)?;
     let hint = if current == "on" { "Y/n" } else { "y/N" };
     loop {
-        let reply = super::ask(&format!(
-            "Start EdgeForager in the background when you sign in after a restart? [{hint}]"
-        ))?;
+        let reply = crate::wizard::ask(&format!("Start the dashboard at sign-in? [{hint}]"))?;
         match reply.to_ascii_lowercase().as_str() {
             "" => return Ok(current),
             "y" | "yes" => return configure(Setting::On),
