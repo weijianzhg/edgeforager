@@ -4,7 +4,7 @@
 
 [Check your operating system and processor](../README.md#native-support). The complete private analyst runs on Linux x64, Linux ARM64 and Apple silicon. Intel Macs and Windows are unsupported. One package includes the dashboard, research commands, policies, model catalog, replay data and Telegram integration.
 
-Use the [release installer](../README.md#install-and-get-started) after v0.3.0 or follow the [source instructions](../README.md#build-from-source). The installer verifies the release checksum before replacing the executable. Users testing a trusted build from the `analyst-release` GitHub Actions archive can extract it and run `bash install.sh` in that directory. The script verifies the adjacent binary against the same pinned checksum.
+Use the [release installer](../README.md#install-and-get-started) or follow the [source instructions](../README.md#build-from-source). The installer verifies the release checksum before replacing the executable. Users testing a trusted build from the `analyst-release` GitHub Actions archive can extract it and run `bash install.sh` in that directory. The script verifies the adjacent binary against the same pinned checksum.
 
 ## Run setup
 

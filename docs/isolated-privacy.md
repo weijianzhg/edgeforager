@@ -49,6 +49,6 @@ In a separate exit test, each role wrote synthetic data and then exited normally
 
 ## Scope of the claim
 
-This is an opt-in test using an installed local model over the private endpoint interface. It uses the stricter [research policy](../policies/research.yaml) with no network endpoints for the tools. Normal `run` and `watch`, hosted providers, arbitrary fund weights, long-running memory, external notifications and additional plugins require separate verification. The [OpenShell backend](https://docs.openclaw.ai/gateway/openshell) covers tool execution. The separate launcher supplies the host-side isolation measured here.
+This is an opt-in test using an installed local model over the private endpoint interface. It uses the stricter [agent policy](../policies/agent.yaml) with no network endpoints for the tools. Normal `run` and `watch`, hosted providers, arbitrary fund weights, long-running memory, external notifications and additional plugins require separate verification. The [OpenShell backend](https://docs.openclaw.ai/gateway/openshell) covers tool execution. The separate launcher supplies the host-side isolation measured here.
 
 A marker can miss paraphrases, partial secrets or encoded data. Commands visible in model history are not a complete system-call trace. This small repeated sample uses one market, a fixed prompt and two mandates. It provides evidence about this configuration only. It cannot establish zero leakage, isolation between hostile tenants or superiority to another entry.
