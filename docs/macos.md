@@ -2,11 +2,28 @@
 
 Run EdgeForager and Telegram alerts on the Mac itself. The analyst runs as a native ARM64 process. OpenShell runs the Linux collector, OpenClaw analyst and verifier inside local sandboxes. No separate Linux computer or SSH connection is needed. Intel Macs can use the [browser dashboard](desktop.md).
 
+## Install the private analyst
+
+Use a native terminal on an Apple silicon Mac. Run `uname -m` and check for `arm64`. A terminal running under Rosetta will select the Intel desktop.
+
+**In releases after v0.3.0**, the standard installer includes the analyst, its matching Linux worker, sandbox policies, model catalog and replay data. It needs no Rust, Zig, Python or source checkout. The v0.3.0 installer still installs the desktop only.
+
+```bash
+curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
+export PATH="$HOME/.local/share/edgeforager-analyst:$PATH"
+command -v edgeforager
+edgeforager models list
+```
+
+Repeat the PATH line in new terminals. Use `edgeforager upgrade` to update this installation or `edgeforager uninstall` to remove it. Stop running scans first. Both commands keep your research, profile and any [separate desktop installation](desktop.md).
+
+## Prepare for local scans
+
+Install [Homebrew](https://brew.sh/) and run `brew install coreutils` for `gtimeout`. Follow the [OpenShell for macOS guide](https://docs.nvidia.com/openshell/latest/about/installation) to start a local gateway. Check `openshell status -o json` for a connected HTTPS gateway on `localhost`, `127.0.0.1` or `[::1]`. Live scans reject remote endpoints. OpenShell needs permission to pull the [sandbox images](getting-started.md#prepare-for-analyst-scans). Continue to [Start research](#start-research).
+
 ## Install the analyst from source
 
-Use an ARM64 terminal (`uname -m` should print `arm64`), Xcode Command Line Tools, [Homebrew](https://brew.sh/), Python 3 and [rustup](https://rustup.rs/). Use stable Rust 1.94.1 or newer. The desktop download does not include the private analyst.
-
-Install [OpenShell for macOS](https://docs.nvidia.com/openshell/latest/about/installation) with its local gateway. Use the supported local runtime for your Mac. Check `openshell status -o json` for a connected HTTPS gateway on `localhost`, `127.0.0.1` or `[::1]`. Live scans reject remote endpoints. OpenShell needs permission to pull the [sandbox images](getting-started.md#prepare-for-analyst-scans).
+For development or before the next release, use Xcode Command Line Tools, Homebrew, Python 3 and [rustup](https://rustup.rs/). Use stable Rust 1.94.1 or newer.
 
 From the root of a trusted checkout, build the Linux worker and the Mac host together. The Python environment supplies build tools only.
 

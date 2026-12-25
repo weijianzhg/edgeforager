@@ -2,7 +2,13 @@
 
 ## Install the package
 
-Use the [installation instructions in the README](../README.md#install-and-get-started) from any directory. They install the live dashboard for x64 or ARM64 on Linux (built on Ubuntu 24.04) or macOS. For research cards and Telegram alerts, install the private analyst on [Linux](getting-started.md#from-live-quotes-to-a-research-card) or [Apple silicon](macos.md).
+On Linux and Apple silicon the standard release installer now selects the [private analyst](../README.md#install-and-get-started). To install just the desktop dashboard, use the following command from any directory. This is also the default on Intel Macs. Installers through v0.3.0 always install the desktop.
+
+```bash
+curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash -s -- --desktop
+```
+
+Follow the printed setup instructions. In releases after v0.3.0, run `export PATH="$HOME/.local/share/edgeforager:$PATH"` and then `edgeforager setup`. The browser dashboard runs separately from the private analyst.
 
 The release is public. You can install without a GitHub account or the GitHub CLI. To inspect the installer first, download `install.sh` from the [latest release](https://github.com/weijianzhg/edgeforager/releases/latest) and review it before running it. [OpenClaw](https://docs.openclaw.ai/install) is required for setup.
 
@@ -10,7 +16,7 @@ The installer verifies the matching executable against the SHA-256 embedded in t
 
 ### Development builds
 
-Use the [source build instructions](../README.md#build-from-source). Run `./install.sh` to install under your own account and `./setup.sh` to configure the dashboard separately. Install stable Rust, Cargo and a C compiler. Use Xcode Command Line Tools on macOS. Linux builds also need CMake and binutils.
+Use the [desktop source build instructions](../README.md#build-from-source). Run `./install.sh` to install under your own account and `./setup.sh` to configure the dashboard separately. Install stable Rust, Cargo and a C compiler. Use Xcode Command Line Tools on macOS. Linux builds also need CMake and binutils.
 
 For a macOS source build, use Rust and Cargo 1.89.0 or newer. Linux needs 1.94.1 or newer. If Cargo reports an unsupported 2024 edition, run `rustup update stable` or, for a Homebrew installation of Rust, `brew upgrade rust`. Retry `./install.sh`. The installer checks both tools and can use rustup's installed stable toolchain just for this build.
 

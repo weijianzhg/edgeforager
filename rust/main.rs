@@ -1,6 +1,8 @@
 #[cfg(analyst_host)]
 mod analyst;
 mod base;
+#[cfg(analyst_host)]
+mod bundle;
 mod cli;
 #[cfg(analyst_host)]
 mod collection;
@@ -51,6 +53,10 @@ const TIMEOUT: &str = if cfg!(target_os = "macos") {
 };
 
 fn root() -> PathBuf {
+    #[cfg(analyst_host)]
+    if let Some(root) = bundle::ROOT.get() {
+        return root.clone();
+    }
     env::var_os("EDGEFORAGER_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")))

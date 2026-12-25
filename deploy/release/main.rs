@@ -144,6 +144,71 @@ cat "assets/$7"
     cmd.arg("assets/install.sh");
     Ok((cmd, home.join(".local/share/edgeforager/edgeforager")))
 }
+#[cfg(unix)]
+fn test_analyst(home: &Path, desktop: &Path, path: &std::ffi::OsStr, expected: &str) -> Result<()> {
+    let analyst = home.join(".local/share/edgeforager-analyst/edgeforager");
+    let profile = home.join("private profile");
+    let isolated = |cmd: &mut Command| {
+        cmd.current_dir(home)
+            .env("HOME", home)
+            .env("PATH", path)
+            .env("EDGEFORAGER_HOME", &profile)
+            // Never read the build machine's checkout, even if it still exists.
+            .env("EDGEFORAGER_ROOT", home.join("missing checkout"));
+    };
+    let (mut install, _) = installer(home)?;
+    isolated(&mut install);
+    // No flags should select the private analyst on Linux and Apple silicon.
+    let run = |args: &[&str]| -> Result<()> {
+        let mut cmd = Command::new(&analyst);
+        isolated(&mut cmd);
+        let out = cmd.args(args).output()?;
+        ensure!(out.status.success(), "Analyst {args:?} failed {out:?}");
+        Ok(())
+    };
+    let mut setup = || -> Result<()> {
+        let out = install.output()?;
+        ensure!(
+            out.status.success()
+                && String::from_utf8_lossy(&out.stdout).contains("edgeforager-analyst:$PATH")
+                && digest(&analyst)? == expected,
+            "Analyst installation failed {out:?}"
+        );
+        Ok(())
+    };
+    setup()?;
+    ensure!(!profile.exists(), "Installer created a profile");
+    for args in [
+        &["setup", "--help"][..],
+        &["dashboard", "--help"],
+        &["run", "--help"],
+        &["watch", "--help"],
+        &["alerts", "pair", "--help"],
+        &["alerts", "test", "--help"],
+        &["models", "list"],
+        &[
+            "setup",
+            "--non-interactive",
+            "--markets",
+            "crypto",
+            "--model",
+            "inkling-2-mini",
+        ],
+        &["collect", "--dry-run"],
+    ] {
+        run(args)?;
+    }
+    let saved = profile.join("profile.json");
+    let before = digest(&saved)?;
+    setup()?;
+    run(&["uninstall"])?;
+    ensure!(
+        !analyst.try_exists()? && digest(desktop)? == expected && digest(&saved)? == before,
+        "Analyst reinstall or uninstall changed the desktop or profile"
+    );
+    Ok(())
+}
+
 fn test_install(binary: &Path) -> Result<()> {
     let tmp = tempfile::Builder::new()
         .prefix("EdgeForager test ")
@@ -167,6 +232,8 @@ fn test_install(binary: &Path) -> Result<()> {
         }
     }
     let (mut cmd, dest) = installer(home)?;
+    #[cfg(any(target_os = "linux", all(target_os = "macos", target_arch = "aarch64")))]
+    cmd.arg("--desktop");
     let path = env::var_os("PATH").context("Missing PATH")?;
     let path = env::join_paths(std::iter::once(home.to_owned()).chain(env::split_paths(&path)))?;
     let profile = home.join("profile");
@@ -174,7 +241,7 @@ fn test_install(binary: &Path) -> Result<()> {
         .env("HOME", home)
         .env("LOCALAPPDATA", home)
         .env("EDGEFORAGER_HOME", &profile)
-        .env("PATH", path);
+        .env("PATH", &path);
     #[cfg(unix)]
     let legacy = home.join(".local/share/edgeforager-live/edgeforager");
     #[cfg(unix)]
@@ -234,6 +301,8 @@ fn test_install(binary: &Path) -> Result<()> {
         );
         ensure!(digest(&dest)? == expected, "Locked installation changed");
     }
+    #[cfg(any(target_os = "linux", all(target_os = "macos", target_arch = "aarch64")))]
+    test_analyst(home, &dest, &path, &expected)?;
     fs::write(staged, "damaged")?;
     let out = cmd.output()?;
     ensure!(
@@ -310,5 +379,45 @@ fn strict_release_inputs_and_pinned_assets() -> Result<()> {
         assert_eq!(digest(&root.join(name))?, hash);
     }
     assert!(prepare(root, "org/repo", TAG).is_err());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn intel_mac_defaults_to_desktop_and_rejects_forced_analyst() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let home = tmp.path();
+    let dir = home.join("assets");
+    fs::create_dir(&dir)?;
+    for name in BINARIES {
+        fs::write(dir.join(name), "#!/bin/sh\n[ \"$1\" = live ]\n")?;
+    }
+    prepare(&dir, "example/test", TAG)?;
+    let (mut cmd, dest) = installer(home)?;
+    cmd.current_dir(home).env("HOME", home).env(
+        "PATH",
+        env::join_paths([home, Path::new("/usr/bin"), Path::new("/bin")])?,
+    );
+    use std::os::unix::fs::PermissionsExt;
+    let uname = home.join("uname");
+    fs::write(
+        &uname,
+        "#!/bin/sh\ncase $1 in -s) echo Darwin;; -m) echo x86_64;; esac\n",
+    )?;
+    fs::set_permissions(&uname, fs::Permissions::from_mode(0o700))?;
+    let out = cmd.output()?;
+    ensure!(
+        out.status.success() && dest.is_file(),
+        "Intel install failed {out:?}"
+    );
+    let out = cmd.arg("--analyst").output()?;
+    ensure!(
+        !out.status.success() && String::from_utf8_lossy(&out.stderr).contains("Apple silicon"),
+        "Intel Mac accepted the analyst"
+    );
+    ensure!(
+        !home.join(".local/share/edgeforager-analyst").exists(),
+        "Unexpected installation"
+    );
     Ok(())
 }

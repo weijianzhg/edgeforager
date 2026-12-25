@@ -28,10 +28,14 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup update stable --no-self-update
-      - run: cargo +stable build --release --locked --bin edgeforager
+      - if: runner.os != 'macOS'
+        run: cargo +stable build --release --locked --bin edgeforager
       - name: Build one macOS executable for Apple silicon and Intel
         if: runner.os == 'macOS'
         run: |
+          bash deploy/release/macos-worker.sh --release
+          EDGEFORAGER_GUEST_BIN="$PWD/target/aarch64-unknown-linux-gnu/release/edgeforager" \
+            cargo +stable build --release --locked --features macos-analyst --bin edgeforager
           rustup target add --toolchain stable x86_64-apple-darwin
           cargo +stable build --release --locked --bin edgeforager --target x86_64-apple-darwin
           lipo -create target/release/edgeforager target/x86_64-apple-darwin/release/edgeforager -output target/universal
@@ -100,5 +104,5 @@ jobs:
           sha256sum -c SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --draft --generate-notes --title "EdgeForager $GITHUB_REF_NAME" \
-            --notes "Install the live dashboard from [the setup guide]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/desktop.md)." \
+            --notes "Install the private analyst on Apple silicon or Linux with [the standard installer]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#install-and-get-started). Intel Macs get the desktop dashboard." \
             edgeforager-* install.sh install.ps1 LICENSES.txt SHA256SUMS

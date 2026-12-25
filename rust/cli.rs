@@ -216,7 +216,11 @@ pub fn run() -> Result<()> {
     // installed desktop copy uses the shared desktop commands.
     #[cfg(analyst_host)]
     if !crate::live::is_installed_desktop() {
-        return match Analyst::parse() {
+        let command = Analyst::parse();
+        let _resources = crate::live::installed_analyst()
+            .map(|_| crate::bundle::unpack())
+            .transpose()?;
+        return match command {
             Analyst::Private(command) => private::run(command),
             Analyst::Shared(command) => shared(command),
         };

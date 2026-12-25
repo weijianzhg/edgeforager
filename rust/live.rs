@@ -4,6 +4,8 @@ mod autostart;
 mod dashboard;
 mod maintenance;
 pub use maintenance::Maintenance;
+#[cfg(analyst_host)]
+pub(crate) use maintenance::installed_analyst;
 mod watch;
 #[cfg(windows)]
 use crate::system::powershell;

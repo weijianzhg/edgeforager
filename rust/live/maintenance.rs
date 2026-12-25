@@ -1,4 +1,4 @@
-//! Manage only the desktop executable installed for this account.
+//! Manage only the executable running from its designated per-user install path.
 use super::{autostart, dashboard};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
@@ -13,9 +13,9 @@ use std::{
 
 #[derive(clap::Subcommand)]
 pub enum Maintenance {
-    /// Upgrade the installed desktop app to the latest stable GitHub release
+    /// Upgrade this installation to the latest stable GitHub release
     Upgrade,
-    /// Stop the dashboard and remove the desktop app and sign-in entry, keeping data
+    /// Remove this installation, keeping settings and data
     Uninstall,
 }
 
@@ -27,6 +27,16 @@ pub(super) fn installed_exe() -> Result<PathBuf> {
     #[cfg(windows)]
     let exe = PathBuf::from(env::var_os("LOCALAPPDATA").context("Missing LOCALAPPDATA")?)
         .join("Programs/EdgeForager/edgeforager.exe");
+    verify_install(exe)
+}
+
+#[cfg(analyst_host)]
+pub(crate) fn installed_analyst() -> Option<PathBuf> {
+    let path = env::home_dir()?.join(".local/share/edgeforager-analyst/edgeforager");
+    verify_install(path).ok()
+}
+
+fn verify_install(exe: PathBuf) -> Result<PathBuf> {
     ensure!(
         exe.is_absolute()
             && exe.parent().is_some_and(|dir| !dir.is_symlink())
@@ -41,9 +51,20 @@ pub(super) fn installed_exe() -> Result<PathBuf> {
 
 impl Maintenance {
     pub fn run(self) -> Result<()> {
-        let exe = installed_exe()?;
+        #[cfg(analyst_host)]
+        let analyst = installed_analyst();
+        #[cfg(not(analyst_host))]
+        let analyst = None::<PathBuf>;
+        let desktop = analyst.is_none();
+        let exe = analyst.map_or_else(installed_exe, Ok)?;
         match self {
             Self::Uninstall => {
+                // Analyst installations never own the desktop sign-in entry.
+                if !desktop {
+                    fs::remove_file(exe)?;
+                    println!("Private analyst uninstalled. Settings and data have been kept.");
+                    return Ok(());
+                }
                 dashboard::run(dashboard::Action::Stop)?;
                 autostart::configure(autostart::Setting::Off)?;
                 #[cfg(unix)]
@@ -70,19 +91,39 @@ impl Maintenance {
                     println!("No newer stable release is available.");
                     return Ok(());
                 };
-                dashboard::run(dashboard::Action::Stop)?;
+                if desktop {
+                    dashboard::run(dashboard::Action::Stop)?;
+                } else {
+                    verify_analyst(&update)?;
+                }
                 #[cfg(unix)]
                 update.persist(&exe)?;
                 #[cfg(windows)]
                 self_replace::self_replace(&update)?;
-                println!(
-                    "EdgeForager upgraded. Run {} live start to resume your dashboard.",
-                    exe.display()
-                );
+                if desktop {
+                    println!(
+                        "EdgeForager upgraded. Run {} live start to resume your dashboard.",
+                        exe.display()
+                    );
+                } else {
+                    println!("Private analyst upgraded. Restart any running scans to use it.");
+                }
             }
         }
         Ok(())
     }
+}
+
+fn verify_analyst(path: &Path) -> Result<()> {
+    ensure!(
+        Command::new(path)
+            .args(["alerts", "pair", "--help"])
+            .output()?
+            .status
+            .success(),
+        "Release does not include the private analyst"
+    );
+    Ok(())
 }
 
 fn asset() -> Result<&'static str> {
@@ -218,6 +259,19 @@ mod tests {
         for bad in ["1.2", "1.2.3.4", "1.2.3-rc1", "1.2.3/path", "01.2.3"] {
             assert!(version(bad).is_err());
         }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn analyst_upgrade_rejects_a_desktop_only_binary() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let exe = dir.path().join("edgeforager");
+        fs::write(&exe, "installed analyst")?;
+        let bytes = &b"#!/bin/sh\n[ \"$1\" = --version ] || exit 2\necho edgeforager 1.2.3\n"[..];
+        let update = stage(&exe, bytes, &crate::digest(bytes), "1.2.3")?;
+        assert!(verify_analyst(&update).is_err());
+        assert_eq!(fs::read_to_string(exe)?, "installed analyst");
         Ok(())
     }
 

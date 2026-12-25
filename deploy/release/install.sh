@@ -20,9 +20,21 @@ case "$os_name-$arch_name" in
     echo "No prebuilt EdgeForager package for $os_name $arch_name. See docs/desktop.md to build from source." >&2
     exit 1 ;;
 esac
+case "$#:${1:-}" in
+  0:) slot=edgeforager-analyst
+      if [[ "$os_name-$arch_name" == Darwin-x86_64 ]]; then slot=edgeforager; fi ;;
+  1:--desktop) slot=edgeforager ;;
+  1:--analyst)
+    if [[ "$os_name-$arch_name" == Darwin-x86_64 ]]; then
+      echo "The Mac analyst requires Apple silicon and a native arm64 terminal." >&2
+      exit 1
+    fi
+    slot=edgeforager-analyst ;;
+  *) echo "Usage: bash install.sh [--desktop | --analyst]" >&2; exit 2 ;;
+esac
 echo "Detected $platform - installing $asset ($tag)..."
 
-dir="$HOME/.local/share/edgeforager"
+dir="$HOME/.local/share/$slot"
 legacy="$HOME/.local/share/edgeforager-live/edgeforager"
 if [[ -L "$dir" || -L "$dir/edgeforager" || -d "$dir/edgeforager" ]]; then
   echo "Refusing to install over a link or directory at $dir/edgeforager." >&2
@@ -54,17 +66,29 @@ if [[ ${actual%% *} != "$expected" ]]; then
   exit 1
 fi
 chmod 700 "$tmp"
-"$tmp" live --help >/dev/null
+if [[ "$slot" == edgeforager-analyst ]]; then
+  "$tmp" alerts pair --help >/dev/null
+else
+  "$tmp" live --help >/dev/null
+fi
 # Keep existing sign-in entries and scripts pointing to the same executable.
 migrate=0
-if [[ ! -e "$dir/edgeforager" && ! -L "${legacy%/*}" && ! -L "$legacy" && -f "$legacy" && -x "$legacy" &&
+if [[ "$slot" == edgeforager && ! -e "$dir/edgeforager" && ! -L "${legacy%/*}" && ! -L "$legacy" && -f "$legacy" && -x "$legacy" &&
       "$("$legacy" --version 2>/dev/null)" == "edgeforager "* ]]; then
   migrate=1
 fi
 mv -f "$tmp" "$dir/edgeforager"
 if (( migrate )); then ln -sf ../edgeforager/edgeforager "$legacy"; fi
 echo "EdgeForager $tag installed for $platform."
-echo "To use the desktop commands in this terminal, run:"
-echo '  export PATH="$HOME/.local/share/edgeforager:$PATH"'
+if [[ "$slot" == edgeforager-analyst ]]; then
+  echo "Private analyst installed. Live scans require OpenShell."
+  if [[ "$os_name" == Darwin ]] && ! command -v gtimeout >/dev/null; then
+    echo "Before scanning, install gtimeout with: brew install coreutils"
+  fi
+else
+  echo "Desktop dashboard installed."
+fi
+echo "To use this installation in the current terminal, run:"
+printf '  export PATH="$HOME/.local/share/%s:$PATH"\n' "$slot"
 echo '  edgeforager setup'
 )

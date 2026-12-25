@@ -2,12 +2,12 @@
 
 [README](../README.md) · [Features and dashboard](features.md) · [FAQ](faq.md) · [Troubleshooting](#troubleshooting)
 
-Start with a Polymarket and Kalshi watch on your own computer. The private analyst runs on Linux and [Apple silicon Macs](macos.md). Windows is currently unsupported. The desktop installer works from any directory. Run analyst commands from the repository root or the extracted Linux package.
+Start with a Polymarket and Kalshi watch on your own computer. The private analyst runs on Linux and [Apple silicon Macs](macos.md). Windows is currently unsupported. In releases after v0.3.0 the [standard installer](../README.md#install-and-get-started) selects the private analyst on both. Use the PATH command printed by the installer. For a checkout or extracted package, replace `edgeforager` with `./edgeforager` from its root.
 
 | Your environment | Where to start | What to look for |
 |---|---|---|
 | Linux or macOS | [Install and choose an OpenClaw model](desktop.md) | A private localhost link to a running quote dashboard and an analysis from your model |
-| Apple silicon with a local OpenShell gateway | [Build the Mac analyst and pair Telegram](macos.md) | A private scan on your Mac |
+| Apple silicon with a local OpenShell gateway | [Install the Mac analyst and pair Telegram](macos.md) | A private scan on your Mac |
 | Linux with a connected OpenShell gateway | [Start the Linux analyst](#from-live-quotes-to-a-research-card) | A timestamped quote in **Findings** |
 | Linux GPU or DGX Spark | [Check the GPU, model and gateway](linux-gpu.md), then run `./install.sh --gpu` with an installed catalog model | A baseline on **Alerts** after you start research |
 | Existing Ubuntu EC2 instance | [Use the prebuilt package](ec2-developer.md#first-login-on-a-fresh-host) with a connected gateway, or [build from source](#prepare-a-fresh-ubuntu-ec2-instance) | A quote on the [forwarded dashboard](ec2-developer.md#open-the-dashboard) |
@@ -19,18 +19,18 @@ For private research, choose a [local model or endpoint](#local-inference) or [A
 
 ## Prediction market watch
 
-Prepare [Linux](#prepare-for-analyst-scans) or [Apple silicon](macos.md) with a connected OpenShell gateway. Run the following from the project directory.
+Prepare [Linux](#prepare-for-analyst-scans) or [Apple silicon](macos.md) with a connected OpenShell gateway. Run the following in a terminal.
 
 ```bash
-./edgeforager setup
-./edgeforager dashboard
+edgeforager setup
+edgeforager dashboard
 ```
 
 Accept the default watch. Open the [dashboard](http://127.0.0.1:18895/) and choose **Start research**. Look in **Alerts** after the first scan. The watch can run without installing model weights. [Pair Telegram](telegram.md) if you want phone alerts. For an existing profile, follow the [manual setup instructions](operations.md#prediction-market-price-alerts).
 
 ## From live quotes to a research card
 
-The private analyst needs a [connected OpenShell gateway](#prepare-for-analyst-scans). With an [Apple silicon build](macos.md), a [prebuilt Ubuntu package](rust-install.md) or a [Linux checkout](rust-install.md#ubuntu-build-tools), run `./edgeforager dashboard --preview` from the project directory. Keep the terminal open and visit [Findings](http://127.0.0.1:18895/). The public preview needs no GPU, model or AWS account.
+The private analyst needs a [connected OpenShell gateway](#prepare-for-analyst-scans). With the [private analyst](../README.md#install-and-get-started) on your PATH, run `edgeforager dashboard --preview`. Keep the terminal open and visit [Findings](http://127.0.0.1:18895/). The public preview needs no GPU, model or AWS account.
 
 1. In **Findings**, look for **Latest public snapshot**. The first image download can take a few minutes. Open **Choose data feeds**, pick your markets and review the public request preview. Providers can see symbols, search terms and timing. Click **Save collection**, return to **Findings** and select **Refresh quotes**.
 2. For a new profile, expand **Add research and phone alerts**. Choose an [installed local model](linux-gpu.md) or [configure Bedrock access](#amazon-bedrock). Click **Copy · Create profile** and run the command in a second terminal in the same checkout. Keep both terminals on the same host and profile.
@@ -86,9 +86,9 @@ In the JSON output, `strategy` should show one signal, one observed follow-up an
 
 ## Desktop and private analyst commands
 
-Use a build from this checkout for the commands below. The v0.3.0 desktop releases predate the new commands. For the [shared desktop commands](../README.md#commands), use the [installed desktop directory on PATH](../README.md#build-from-source). For the offline examples below you can also prefix the command with `cargo run --locked --`.
+Use the [release installer](../README.md#install-and-get-started) after v0.3.0 or a build from this checkout. The v0.3.0 desktop releases predate the new commands. For the [shared desktop commands](../README.md#commands), use the [installed desktop directory on PATH](../README.md#build-from-source). For the offline examples below you can also prefix the command with `cargo run --locked --`.
 
-On Linux or [Apple silicon](macos.md), `./edgeforager` in a prepared checkout or analyst package runs the private analyst. To use the same short commands in Bash or zsh, run `./install.sh --analyst` in a checkout and put `$HOME/.local/bin` first on PATH with `export PATH="$HOME/.local/bin:$PATH"`. Check `command -v edgeforager` before running a scan. The installer preserves an existing launcher. If it points elsewhere, use `./edgeforager` in the intended checkout.
+With a release installation, put `$HOME/.local/share/edgeforager-analyst` first on PATH for private research. On Linux or [Apple silicon](macos.md), `./edgeforager` in a prepared checkout or analyst package runs the private analyst. To use the same short commands in Bash or zsh, run `./install.sh --analyst` in a checkout and put `$HOME/.local/bin` first on PATH with `export PATH="$HOME/.local/bin:$PATH"`. Check `command -v edgeforager` before running a scan. The installer preserves an existing launcher. If it points elsewhere, use `./edgeforager` in the intended checkout.
 
 | Task | Desktop on Linux and macOS | Private analyst on Linux and Apple silicon |
 |---|---|---|
