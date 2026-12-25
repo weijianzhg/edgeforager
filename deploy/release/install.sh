@@ -64,6 +64,7 @@ fi
 mv -f "$tmp" "$dir/edgeforager"
 if (( migrate )); then ln -sf ../edgeforager/edgeforager "$legacy"; fi
 echo "EdgeForager $tag installed for $platform."
-echo "Run the guided setup wizard (auto-detects your GPU and recommends a local or hosted model):"
-echo '  ~/.local/share/edgeforager/edgeforager live --setup'
+echo "To use the desktop commands in this terminal, run:"
+echo '  export PATH="$HOME/.local/share/edgeforager:$PATH"'
+echo '  edgeforager setup'
 )

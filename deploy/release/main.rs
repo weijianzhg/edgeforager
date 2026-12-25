@@ -188,7 +188,8 @@ fn test_install(binary: &Path) -> Result<()> {
     for _ in 0..2 {
         let out = cmd.output()?;
         ensure!(
-            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("live --setup"),
+            out.status.success()
+                && String::from_utf8_lossy(&out.stdout).contains("edgeforager setup"),
             "Installer failed {out:?}"
         );
         ensure!(digest(&dest)? == expected, "Installed bytes changed");
@@ -244,7 +245,14 @@ fn test_install(binary: &Path) -> Result<()> {
         "Unexpected change to installation or profile"
     );
     // Check the packaged commands without downloading a public release.
-    for args in [&["upgrade", "--help"][..], &["uninstall"]] {
+    for args in [
+        &["setup", "--help"][..],
+        &["dashboard", "--help"],
+        &["run", "--help"],
+        &["watch", "--help"],
+        &["upgrade", "--help"],
+        &["uninstall"],
+    ] {
         let out = Command::new(&dest)
             .args(args)
             .env("HOME", home)
@@ -254,6 +262,12 @@ fn test_install(binary: &Path) -> Result<()> {
             .env("EDGEFORAGER_HOME", &profile)
             .output()?;
         ensure!(out.status.success(), "Desktop {args:?} failed {out:?}");
+        if args[0] == "setup" {
+            ensure!(
+                String::from_utf8_lossy(&out.stdout).contains("--check"),
+                "Expected desktop setup"
+            );
+        }
     }
     #[cfg(unix)]
     ensure!(

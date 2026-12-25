@@ -36,6 +36,17 @@ fn load(home: &Path) -> Result<Option<Watch>> {
     Ok(Some(watch))
 }
 
+pub(super) fn require_enabled(home: &Path) -> Result<()> {
+    let watch = load(home)?.context(
+        "No prediction-market watch configured. Choose the watch during setup on a fresh profile.",
+    )?;
+    ensure!(
+        watch.enabled,
+        "Watch paused. Use edgeforager live starter resume to resume public requests."
+    );
+    Ok(())
+}
+
 impl Watch {
     fn validate(&self) -> Result<()> {
         ensure!(

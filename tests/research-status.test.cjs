@@ -3,7 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const context = {};
-vm.runInNewContext(fs.readFileSync(require.resolve("../rust/web/research-status.js"), "utf8"), context);
+const filename = require.resolve("../rust/web/research-status.js");
+vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename });
 const state = (research, work = {}) =>
   context.researchStatus({ research: { configured: true, mode: "enabled", ...research }, ...work });
 test("waiting between scans is distinct from running, idle and lost connection", () => {

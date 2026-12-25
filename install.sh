@@ -112,7 +112,9 @@ if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninsta
     echo "EdgeForager installed. To resume a configured dashboard, run $installed live start"
     exit 0
   fi
-  echo "EdgeForager installed for $os_label ($arch_label). Run ./setup.sh to start the guided setup wizard."
+  echo "EdgeForager installed for $os_label ($arch_label). Run ./setup.sh or use these commands in this terminal:"
+  echo '  export PATH="$HOME/.local/share/edgeforager:$PATH"'
+  echo '  edgeforager setup'
   exit 0
 fi
 

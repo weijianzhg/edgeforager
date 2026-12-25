@@ -82,6 +82,7 @@
         if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) }
     }
     Write-Host "EdgeForager $tag installed for Windows ($arch)."
-    Write-Host "Run the guided setup wizard (auto-detects your GPU and recommends a local or hosted model):"
-    Write-Host '  & "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" live --setup'
+    Write-Host "To use the desktop commands in this PowerShell session, run:"
+    Write-Host '  $env:Path = "$env:LOCALAPPDATA\Programs\EdgeForager;$env:Path"'
+    Write-Host '  edgeforager setup'
 }

@@ -12,29 +12,34 @@ use clap::{Args, Parser, Subcommand};
 use serde_json::Value as V;
 use std::io;
 
+const ABOUT: &str = if cfg!(target_os = "linux") {
+    "Private market research with OpenShell and OpenClaw"
+} else {
+    "EdgeForager — guided market research with automatic hardware detection"
+};
+
+#[cfg(target_os = "linux")]
 #[derive(Parser)]
 #[command(
     name = "edgeforager",
     version,
-    about = if cfg!(target_os = "linux") {
-        "Private market research with OpenShell and OpenClaw"
-    } else {
-        "EdgeForager — guided market research with automatic hardware detection"
-    }
+    about = ABOUT
 )]
-struct Cli {
-    #[command(subcommand)]
-    command: Cmd,
-}
-#[derive(Subcommand)]
-enum Cmd {
+enum Analyst {
     #[command(flatten)]
-    Maintenance(crate::live::Maintenance),
-    /// Guided live quote analysis through your OpenClaw models
-    Live(crate::live::Live),
-    /// Public market data, topic snapshots and MCP (optional)
-    Sources(crate::sources::Sources),
-    #[cfg(not(target_os = "linux"))]
+    Linux(linux::Cmd),
+    #[command(flatten)]
+    Shared(Cmd),
+}
+
+#[derive(Parser)]
+#[command(
+    name = "edgeforager",
+    version,
+    about = ABOUT,
+    after_help = "For OpenShell scans and Telegram alerts, use the Linux analyst package."
+)]
+enum Desktop {
     /// Run the guided setup wizard (detects your GPU and connects a model)
     #[command(alias = "init")]
     Setup {
@@ -48,6 +53,24 @@ enum Cmd {
         #[arg(long)]
         symbol: Option<String>,
     },
+    /// Start the saved dashboard or print its private link
+    Dashboard,
+    /// Analyze the saved public ticker once with the selected OpenClaw model
+    Run,
+    /// Start the background dashboard with your saved prediction-market watch
+    Watch,
+    #[command(flatten)]
+    Shared(Cmd),
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    #[command(flatten)]
+    Maintenance(crate::live::Maintenance),
+    /// Guided live quote analysis through your OpenClaw models
+    Live(crate::live::Live),
+    /// Public market data, topic snapshots and MCP (optional)
+    Sources(crate::sources::Sources),
     /// Plan public inputs privately. Reads stdin when the question is omitted.
     Evidence {
         #[arg(long)]
@@ -76,9 +99,6 @@ enum Cmd {
     ScorePanel(research::ScorePanel),
     /// Validate a Base hypothesis (--offline for host-only replay)
     Validate(research::validation::Args),
-    #[cfg(target_os = "linux")]
-    #[command(flatten)]
-    Analyst(linux::Cmd),
 }
 #[derive(Args, Default, PartialEq)]
 struct Collection {
@@ -192,21 +212,30 @@ impl Collection {
 }
 
 pub fn run() -> Result<()> {
-    match Cli::parse().command {
-        #[cfg(target_os = "linux")]
-        Cmd::Analyst(command) => linux::run(command)?,
-        #[cfg(not(target_os = "linux"))]
-        Cmd::Setup {
-            no_starter,
-            check,
-            symbol,
-        } => {
-            if check {
-                crate::live::Live::for_check().run()
-            } else {
-                crate::live::Live::for_setup(no_starter, symbol).run()
-            }
-        }?,
+    // The Linux analyst launcher runs the checkout/package binary. Its
+    // installed desktop copy uses the same commands as macOS and Windows.
+    #[cfg(target_os = "linux")]
+    if !crate::live::is_installed_desktop() {
+        return match Analyst::parse() {
+            Analyst::Linux(command) => linux::run(command),
+            Analyst::Shared(command) => shared(command),
+        };
+    }
+    use crate::live::Live;
+    match Desktop::parse() {
+        Desktop::Setup { check: true, .. } => Live::for_check().run(),
+        Desktop::Setup {
+            no_starter, symbol, ..
+        } => Live::for_setup(no_starter, symbol).run(),
+        Desktop::Dashboard => crate::live::start_dashboard(),
+        Desktop::Run => Live::default().run(),
+        Desktop::Watch => crate::live::start_watch(),
+        Desktop::Shared(command) => shared(command),
+    }
+}
+
+fn shared(command: Cmd) -> Result<()> {
+    match command {
         Cmd::Maintenance(command) => return command.run(),
         Cmd::Live(args) => args.run()?,
         Cmd::Sources(args) => args.run()?,
@@ -265,6 +294,24 @@ mod tests {
     #[test]
     fn cli_contract() {
         use clap::CommandFactory;
-        Cli::command().debug_assert()
+        Desktop::command().debug_assert();
+        #[cfg(target_os = "linux")]
+        {
+            Analyst::command().debug_assert();
+            for args in [
+                &["setup"][..],
+                &["dashboard"],
+                &["run"],
+                &["watch"],
+                &["alerts", "pair"],
+                &["alerts", "test"],
+            ] {
+                let input = std::iter::once("edgeforager").chain(args.iter().copied());
+                assert!(matches!(
+                    Analyst::try_parse_from(input).unwrap(),
+                    Analyst::Linux(_)
+                ));
+            }
+        }
     }
 }

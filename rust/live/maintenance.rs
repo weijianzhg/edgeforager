@@ -19,7 +19,7 @@ pub enum Maintenance {
     Uninstall,
 }
 
-fn installed_exe() -> Result<PathBuf> {
+pub(super) fn installed_exe() -> Result<PathBuf> {
     #[cfg(unix)]
     let exe = env::home_dir()
         .context("Missing home directory")?

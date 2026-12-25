@@ -55,12 +55,14 @@ jobs:
           Copy-Item -Path Install.cmd,Setup.cmd,target/release/edgeforager.exe -Destination $package
           & "$package/Install.cmd"
           if ($LASTEXITCODE) { throw 'Installation failed' }
-          $exe = Join-Path $env:LOCALAPPDATA 'Programs/EdgeForager/edgeforager.exe'
-          & $exe live --help
-          if ($LASTEXITCODE -or (Test-Path $env:EDGEFORAGER_HOME)) { throw 'Unexpected setup' }
+          $env:Path = "$env:LOCALAPPDATA\Programs\EdgeForager;$env:Path"
+          foreach ($action in 'setup', 'dashboard', 'run', 'watch', 'live') {
+            edgeforager $action --help
+            if ($LASTEXITCODE -or (Test-Path $env:EDGEFORAGER_HOME)) { throw "Unexpected result for $action" }
+          }
           $idea = Join-Path $env:LOCALAPPDATA 'Replay idea.json'
           Get-Content -Raw config/ideas/small-gap.json | Set-Content -Encoding UTF8 -LiteralPath $idea
-          $report = & $exe backtest --idea $idea --engine parallel --holdout-from 2026-12-05T00:45:00Z --as-of 2026-12-05T00:47:00Z | ConvertFrom-Json
+          $report = edgeforager backtest --idea $idea --engine parallel --holdout-from 2026-12-05T00:45:00Z --as-of 2026-12-05T00:47:00Z | ConvertFrom-Json
           if ($LASTEXITCODE -or $report.strategy.observed -ne 1) { throw 'Replay failed' }
       - name: Check the standalone package outside the source tree
         shell: bash

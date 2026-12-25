@@ -53,14 +53,37 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
     assert!(!path.join("live-session.json").exists());
     assert!(!path.join("live.json").exists());
     let program = path.join(dest).join(exe);
-    let live = || {
+    let desktop = || {
         let mut cli = Command::new(&program);
         cli.current_dir(path)
             .env("PATH", path)
-            .env("EDGEFORAGER_HOME", path)
-            .arg("live");
+            .env("HOME", path)
+            .env("EDGEFORAGER_HOME", path);
         cli
     };
+    let live = || {
+        let mut cli = desktop();
+        cli.arg("live");
+        cli
+    };
+    for command in ["setup", "dashboard", "run", "watch"] {
+        let output = desktop().arg(command).output()?;
+        assert!(!output.status.success(), "{command}: {output:?}");
+        let message = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            message.contains(match command {
+                "setup" => "docs.openclaw.ai/install",
+                "watch" => "No prediction-market watch",
+                "dashboard" => "Run setup first",
+                _ => "Run Setup first",
+            }),
+            "{command}: {output:?}"
+        );
+    }
+    for subcommand in ["pair", "test"] {
+        let output = desktop().args(["alerts", subcommand, "--help"]).output()?;
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+    }
     let missing = live().arg("--setup").output()?;
     assert!(!missing.status.success());
     assert!(String::from_utf8_lossy(&missing.stderr).contains("docs.openclaw.ai/install"));
@@ -133,6 +156,9 @@ esac
             fs::remove_file(path.join("configured"))?;
         }
     }
+    let check = desktop().args(["setup", "--check"]).output()?;
+    assert!(check.status.success(), "{check:?}");
+    assert!(!path.join("live.json").exists());
     // `live setup` subcommand works identically to `live --setup` and accepts `q` to cancel.
     let mut subcmd = live()
         .arg("setup")
@@ -171,6 +197,16 @@ esac
         {"key":"demo/example","input":"text","local":false,"available":true,"tags":["default"]}
     ]}"#,
     )?;
+    fs::write(
+        path.join("live.json"),
+        r#"{"model":"loop/test","symbol":"NVDA"}"#,
+    )?;
+    let run = desktop().arg("run").output()?;
+    assert!(
+        !run.status.success() && String::from_utf8_lossy(&run.stderr).contains("fallback models"),
+        "{run:?}"
+    );
+    fs::remove_file(path.join("live.json"))?;
     let blocked = live()
         .args(["--model", "demo/example", "--allow-hosted"])
         .output()?;
@@ -183,6 +219,28 @@ esac
     assert!(!path.join("live-session.json").exists());
     assert!(!path.join("profile.json").exists());
     assert!(!live().arg("--allow-hosted").output()?.status.success());
+    // Opening the desktop should preserve a paused watch and return the same private link.
+    fs::write(
+        path.join("live.json"),
+        r#"{"model":"loop/test","symbol":"NVDA","analysis":"example","quote":{"symbol":"NVDA","price":42,"previous_close":41.58,"change_pct":1}}"#,
+    )?;
+    let starter = path.join("live-starter.json");
+    let paused = r#"{"name":"Demo","enabled":false,"minutes":10,"news":false,"revision":"test"}"#;
+    fs::write(&starter, paused)?;
+    let watch = desktop().arg("watch").output()?;
+    assert!(
+        !watch.status.success() && String::from_utf8_lossy(&watch.stderr).contains("Watch paused")
+    );
+    assert_eq!(fs::read_to_string(&starter)?, paused);
+    assert!(!path.join("live-session.json").exists());
+    let dashboard = desktop().arg("dashboard").output()?;
+    let status = desktop().args(["live", "status"]).output()?;
+    let stop = desktop().args(["live", "stop"]).output()?;
+    assert!(
+        dashboard.status.success() && status.status.success() && stop.status.success(),
+        "{dashboard:?} {status:?} {stop:?}"
+    );
+    assert_eq!(dashboard.stdout, status.stdout);
     Ok(())
 }
 
