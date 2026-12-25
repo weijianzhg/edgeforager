@@ -6,7 +6,7 @@ Run EdgeForager and Telegram alerts on the Mac itself. The analyst runs as a nat
 
 Use a native terminal on an Apple silicon Mac. Run `uname -m` and check for `arm64`. If you see `x86_64` on Apple silicon, reopen Terminal without Rosetta before installing.
 
-**In releases after v0.3.0**, the standard installer includes the analyst, its matching Linux worker, sandbox policies, model catalog and replay data. It needs no Rust, Zig, Python or source checkout. The v0.3.0 installer still installs the desktop only.
+The standard installer includes the analyst, its matching Linux worker, sandbox policies, model catalog and replay data. It needs no Rust, Zig, Python or source checkout.
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
@@ -23,7 +23,7 @@ Install [Homebrew](https://brew.sh/) and run `brew install coreutils` for `gtime
 
 ## Install the analyst from source
 
-For development or before the next release, use Xcode Command Line Tools, Homebrew, Python 3 and [rustup](https://rustup.rs/). Use stable Rust 1.94.1 or newer.
+For development or source builds, use Xcode Command Line Tools, Homebrew, Python 3 and [rustup](https://rustup.rs/). Use stable Rust 1.94.1 or newer.
 
 From the root of a trusted checkout, build the Linux worker and the Mac host together. The Python environment supplies build tools only.
 

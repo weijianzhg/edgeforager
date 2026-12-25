@@ -22,7 +22,7 @@
 
 ## Native support
 
-**One installation includes the private analyst, browser dashboard, OpenShell worker, offline tools and Telegram alerts.** The table describes the complete package. The published v0.3.0 installer predates this package.
+**One installation includes the private analyst, browser dashboard, OpenShell worker, offline tools and Telegram alerts.** The table describes the complete package.
 
 | Operating system | Processor | Full package | Host requirements |
 |---|---|---|---|
@@ -104,7 +104,7 @@ Four minutes later, the analyst sent the [Telegram alert](docs/telegram.md) belo
 
 Open **Data providers** on your local dashboard to choose from [34 public data sources](docs/sources.md). Check interest rates, company filings or energy prices alongside prediction markets. Save a snapshot to compare readings over time.
 
-EdgeForager connects directly to the providers using native Rust connectors built into the binary — no Python, API keys, or extra packages required. Available in [source builds](#build-from-source) (the v0.3.0 installers include the prediction market watch and predate these tools).
+EdgeForager connects directly to the providers using native Rust connectors built into the binary — no Python, API keys, or extra packages required. Included in the [standard installer](#install-and-get-started) and [source builds](#build-from-source).
 
 ## Install and get started
 
@@ -112,9 +112,7 @@ EdgeForager connects directly to the providers using native Rust connectors buil
 
 **Private market research with OpenShell and OpenClaw**
 
-The full installer ships with the first release after v0.3.0. If [the latest release](https://github.com/weijianzhg/edgeforager/releases/latest) is still v0.3.0, use a [current build](#build-from-source). The older installer only provides the original quote dashboard.
-
-For the new release, run this on a supported host. The installer checks the download and installs it in your account. It needs no Rust toolchain or source checkout.
+Run this on a supported host. The installer checks the download and installs it in your account. It needs no Rust toolchain or source checkout.
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash

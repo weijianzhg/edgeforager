@@ -4,7 +4,7 @@ EdgeForager connects directly to 34 public financial data services using native 
 
 ## Quick setup (2 minutes)
 
-1. **Get a current build.** Use a [source build](../README.md#build-from-source) (the v0.3.0 installers predate these commands). No Python, GPU, or model is needed. From a repository checkout, you can use `cargo run --locked -- sources` in place of `edgeforager sources`.
+1. **Install EdgeForager.** Use the [standard installer](../README.md#install-and-get-started) or a [source build](../README.md#build-from-source). No Python, GPU, or model is needed. From a repository checkout, you can use `cargo run --locked -- sources` in place of `edgeforager sources`.
 2. **Verify your local profile.**
 
 ```sh
