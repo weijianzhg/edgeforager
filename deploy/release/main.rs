@@ -99,7 +99,14 @@ fn installer(home: &Path) -> Result<(Command, PathBuf)> {
     fs::write(
         home.join("gh.cmd"),
         r#"@echo off
-if "%1"=="auth" exit /b 0
+if "%1"=="auth" (
+    if defined EF_SIGNED_OUT (
+        echo Not logged in 1>&2
+        exit /b 1
+    )
+    exit /b 0
+)
+if defined EF_SIGNED_OUT exit /b 1
 copy /b "assets\%7" "%~9" >nul
 "#,
     )?;
@@ -108,7 +115,16 @@ copy /b "assets\%7" "%~9" >nul
         "-NoProfile",
         "-NonInteractive",
         "-Command",
-        "Get-Content -Raw assets/install.ps1 | Invoke-Expression",
+        r#"
+        function Invoke-WebRequest {
+            param([switch]$UseBasicParsing, [string]$Uri, [string]$OutFile)
+            if (!$env:EF_SIGNED_OUT -or $Uri -notlike 'https://github.com/example/test/releases/download/*') {
+                throw 'Unexpected web request'
+            }
+            Copy-Item -LiteralPath (Join-Path assets (Split-Path $Uri -Leaf)) -Destination $OutFile
+        }
+        Get-Content -Raw assets/install.ps1 | Invoke-Expression
+        "#,
     ]);
     Ok((cmd, home.join("Programs/EdgeForager/edgeforager.exe")))
 }
@@ -185,6 +201,25 @@ fn test_install(binary: &Path) -> Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
+        let out = cmd.env("EF_SIGNED_OUT", "1").output()?;
+        cmd.env_remove("EF_SIGNED_OUT");
+        ensure!(
+            out.status.success() && digest(&dest)? == expected,
+            "Public install with signed-out gh failed {out:?}"
+        );
+        // Refuse to replace a different, valid executable in the install slot.
+        let original = dest.with_extension("saved");
+        fs::rename(&dest, &original)?;
+        let other = PathBuf::from(env::var_os("SystemRoot").context("Missing SystemRoot")?)
+            .join("System32/whoami.exe");
+        fs::copy(&other, &dest)?;
+        let out = cmd.output()?;
+        ensure!(
+            !out.status.success() && digest(&dest)? == digest(&other)?,
+            "Installer replaced an unrelated executable"
+        );
+        fs::remove_file(&dest)?;
+        fs::rename(original, &dest)?;
         // Allow reads but deny replacement until the installer gives up.
         let lock = fs::OpenOptions::new()
             .read(true)

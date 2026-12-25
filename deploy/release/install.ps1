@@ -3,7 +3,7 @@
     $ErrorActionPreference = 'Stop'
     $repo = '@REPO@'
     $tag = '@TAG@'
-    if ($IsLinux -or $IsMacOS) {
+    if ($PSVersionTable.PSEdition -eq 'Core' -and ($IsLinux -or $IsMacOS)) {
         $detected = if ($IsMacOS) { 'macOS' } else { 'Linux' }
         throw "$detected detected. Run the $detected installer instead: curl -fsSL https://github.com/$repo/releases/latest/download/install.sh | bash"
     }
@@ -19,14 +19,33 @@
         'edgeforager-windows-arm64.exe' = '@edgeforager-windows-arm64.exe@'
     }
     $dir = Join-Path $env:LOCALAPPDATA 'Programs\EdgeForager'
+    $dest = Join-Path $dir 'edgeforager.exe'
+    foreach ($path in @($dir, $dest)) {
+        if ((Test-Path -LiteralPath $path) -and
+            ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing to install over a link at $path."
+        }
+    }
+    if (Test-Path -LiteralPath $dest) {
+        if (-not [IO.File]::Exists($dest)) { throw "Expected an executable at $dest." }
+        $version = & $dest --version
+        if ($LASTEXITCODE -or "$version" -cnotmatch '^edgeforager [0-9]+[.][0-9]+[.][0-9]+$') {
+            throw "Cannot identify $dest as EdgeForager. Leaving it in place."
+        }
+    }
     [void][IO.Directory]::CreateDirectory($dir)
     $tmp = Join-Path $dir "$([guid]::NewGuid()).exe"
     try {
+        $signedIn = $false
         if (Get-Command gh -ErrorAction SilentlyContinue) {
-            gh auth status --hostname github.com *> $null
-            $signedIn = $LASTEXITCODE -eq 0
-        } else {
-            $signedIn = $false
+            # Windows PowerShell 5.1 can turn redirected native stderr into
+            # a terminating error. An unauthenticated gh is optional here.
+            try {
+                gh auth status --hostname github.com *> $null
+                $signedIn = $LASTEXITCODE -eq 0
+            } catch {
+                $signedIn = $false
+            }
         }
         if ($signedIn) {
             gh release download $tag -R "github.com/$repo" -p $asset -O $tmp
@@ -39,7 +58,6 @@
         }
         & $tmp live --help | Out-Null
         if ($LASTEXITCODE) { throw "Cannot run $asset on this computer." }
-        $dest = Join-Path $dir 'edgeforager.exe'
         $replace = [IO.File]::Exists($dest)
         # Windows can briefly keep an executable open after the smoke test.
         # Retry only sharing and lock violations, keeping the original in place.
