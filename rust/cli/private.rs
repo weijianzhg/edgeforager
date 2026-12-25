@@ -1,11 +1,13 @@
 use super::*;
+use crate::wizard::{self, step};
 use crate::{
     analyst, collection, dashboard, decisions, plan::MARKETS, profile, save_json, scan, state,
     verify,
 };
 use anyhow::Context;
 use serde_json::json;
-use std::{fs, io::Write, process::Command};
+use std::{fs, process::Command};
+mod onboarding;
 
 #[derive(Subcommand)]
 pub(super) enum Cmd {
@@ -132,17 +134,6 @@ pub(super) struct Setup {
     #[command(flatten)]
     collection: Collection,
 }
-fn ask(label: &str, default: &str) -> Result<String> {
-    print!("{label} [{default}] ");
-    io::stdout().flush()?;
-    let mut s = String::new();
-    ensure!(io::stdin().read_line(&mut s)? > 0, "Setup cancelled");
-    Ok(if s.trim().is_empty() {
-        default.to_owned()
-    } else {
-        s.trim().to_owned()
-    })
-}
 fn model_list() -> Result<()> {
     for (id, m) in analyst::models()?.as_object().context("Missing models")? {
         let status = match m["backend"].as_str() {
@@ -158,7 +149,7 @@ fn model_list() -> Result<()> {
     }
     Ok(())
 }
-fn require_model(id: &str) -> Result<()> {
+fn require_model(id: &str) -> Result<bool> {
     let m = &analyst::models()?[id];
     ensure!(m["role"] == "chat", "Choose a chat model from models list");
     if m["backend"] == "bedrock" {
@@ -171,7 +162,7 @@ fn require_model(id: &str) -> Result<()> {
             );
         }
     }
-    Ok(())
+    Ok(m["backend"] == "bedrock")
 }
 fn setup(mut a: Setup) -> Result<()> {
     let path = home().join("profile.json");
@@ -186,7 +177,8 @@ fn setup(mut a: Setup) -> Result<()> {
         !a.collection.dry_run,
         "Use collection --dry-run to preview changes"
     );
-    if let Some(channel) = a.channel {
+    let edit_alerts = a.channel.is_none();
+    if let Some(ref channel) = a.channel {
         p["notifications"] = decisions::notifications(
             &json!({"mode":if channel=="local"{"local"}else{"openclaw-channel"},"channel":channel,"account":a.account,"target":a.target,"openclaw_profile":a.openclaw_profile,"scheduled_only":!a.send_opportunities}),
         )?;
@@ -196,7 +188,7 @@ fn setup(mut a: Setup) -> Result<()> {
                 "Telegram needs the single allowlisted OpenClaw owner. Use edgeforager alerts pair for a dedicated bot."
             );
         }
-    } else if !a.non_interactive {
+    } else if a.alerts_only && !a.non_interactive {
         p["notifications"] = decisions::configure_alerts(&p["notifications"])?;
     }
     p["notifications"] = decisions::notifications(&p["notifications"])?;
@@ -205,63 +197,42 @@ fn setup(mut a: Setup) -> Result<()> {
     }
     // A scripted feed or question selection is already a choice. Never
     // broaden the set of public requests made by a custom setup.
-    let custom = a.mandate.is_some()
+    let custom = (!a.non_interactive && a.model.is_some())
+        || a.mandate.is_some()
         || a.collection != Collection::default()
         || a.size_weth.is_some()
         || a.usdc_balance.is_some()
         || a.weth_balance.is_some();
+    if !a.non_interactive {
+        wizard::header();
+        step(1, "Choose what to watch");
+    }
     let starter = !a.no_starter
         && !custom
         && crate::starter::fresh(&home())?
-        && (a.non_interactive || crate::starter::consent(&ask(crate::starter::PROMPT, "yes")?)?);
+        && (a.non_interactive || wizard::watch_prompt()?);
     let mut s = a.collection.base()?;
     a.collection.apply(&mut s)?;
-    if !a.non_interactive && !starter {
-        println!(
-            "Public markets: stocks, commodities, prediction-markets, crypto. Providers see requested symbols and topics."
-        );
-        s.markets = plan::select(&split(&ask("Markets", &s.markets.join(","))?), &[])?;
-        if s.has("stocks") {
-            s.stocks = split(&ask("Stock and ETF tickers", &s.stocks.join(","))?.to_uppercase())
-        }
-        if s.has("commodities") {
-            s.commodities = split(&ask("Futures tickers", &s.commodities.join(","))?.to_uppercase())
-        }
-        s.interval = ask("Seconds between scans", &s.interval.to_string())?.parse()?;
-    }
+    let prices_only = starter || s.extras.iter().any(|e| e == "event-moves");
     if !a.non_interactive {
-        let hardware = crate::system::detect();
-        println!(
-            "\nSystem: {} · Hardware: {}\nRecommended: {}\n",
-            hardware.platform_label(),
-            hardware.hardware_summary(),
-            hardware.recommendation_summary()
-        );
-        model_list()?;
-        a.model = Some(ask(
-            "Chat model",
-            p["active_chat_model"].as_str().unwrap_or(""),
-        )?);
-    }
-    if !a.non_interactive && !starter {
-        a.mandate = Some(ask(
-            "Private research instructions",
-            p["research_mandate"].as_str().unwrap_or(""),
-        )?);
-        if s.has("crypto") {
-            a.size_weth = Some(
-                ask(
-                    "Target WETH size, 0.07 or 0.70",
-                    &p["portfolio"]["order_size_weth"]
-                        .as_f64()
-                        .unwrap_or(0.07)
-                        .to_string(),
-                )?
-                .parse()?,
-            );
-            let amount = ask("Private paper USDC balance, blank keeps existing", "")?;
-            if !amount.is_empty() {
-                a.usdc_balance = Some(amount.parse()?)
+        if !starter {
+            onboarding::markets(&mut a, &mut s, &p)?;
+        }
+        step(2, "Research model");
+        if !existing {
+            // Keep an explicitly deferred selection empty, including on reload.
+            p["active_chat_model"] = V::Null;
+        }
+        if prices_only {
+            wizard::tip("This watch runs without a model. No API key needed.");
+        } else {
+            let preferred = a
+                .model
+                .as_deref()
+                .or_else(|| p["active_chat_model"].as_str());
+            a.model = onboarding::choose_model(preferred)?;
+            if a.model.is_none() {
+                p["active_chat_model"] = V::Null;
             }
         }
     }
@@ -277,11 +248,12 @@ fn setup(mut a: Setup) -> Result<()> {
             p[key] = json!(v)
         }
     }
-    require_model(
-        p["active_chat_model"]
-            .as_str()
-            .context("Missing model ID")?,
-    )?;
+    let model = p["active_chat_model"].as_str().map(str::to_owned);
+    let hosted = model
+        .as_deref()
+        .map(require_model)
+        .transpose()?
+        .unwrap_or(false);
     if a.no_decision_model || a.decision_model.is_some() {
         p["use_decision_model"] = json!(!a.no_decision_model)
     }
@@ -319,20 +291,28 @@ fn setup(mut a: Setup) -> Result<()> {
                 .collect::<Vec<_>>()
         )
     };
+    if !a.non_interactive {
+        onboarding::review(&mut p, &s, starter, edit_alerts)?;
+    }
     if starter {
         crate::mandates::initialize_starter(p, &s)?;
+    } else {
+        s.save()?;
+        save_json(path, &p)?;
+    }
+    if !a.non_interactive {
+        onboarding::finish(prices_only, model.as_deref(), hosted);
+    } else if starter {
         println!(
             "Enabled {} with Google News every 10 minutes. Select Start research on the dashboard. Edit, pause or delete it under Mandates. Main research starts paused.",
             crate::starter::NAME
         );
-        return Ok(());
+    } else {
+        println!(
+            "Saved settings for {}. Preview public requests with ./edgeforager collect --dry-run.",
+            s.markets.join(", ")
+        );
     }
-    s.save()?;
-    save_json(path, &p)?;
-    println!(
-        "Saved settings for {}. Preview public requests with ./edgeforager collect --dry-run.",
-        s.markets.join(", ")
-    );
     Ok(())
 }
 pub(super) fn run(command: Cmd) -> Result<()> {

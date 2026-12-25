@@ -25,7 +25,7 @@ edgeforager setup
 edgeforager dashboard
 ```
 
-Accept the default watch. Open the [dashboard](http://127.0.0.1:18895/) and choose **Start research**. Look in **Alerts** after the first scan. The watch can run without installing model weights. [Pair Telegram](telegram.md) if you want phone alerts. For an existing profile, follow the [manual setup instructions](operations.md#prediction-market-price-alerts).
+Press Enter to accept the default watch and again to save. Open the [dashboard](http://127.0.0.1:18895/) and choose **Start research**. Look in **Alerts** after the first scan. The watch can run without installing model weights. [Pair Telegram](telegram.md) if you want phone alerts. For an existing profile, follow the [manual setup instructions](operations.md#prediction-market-price-alerts).
 
 ## From live quotes to a research card
 
@@ -185,10 +185,10 @@ Use `./edgeforager models list` to see the available models. For managed models,
 
 For an existing local server, use the [operator endpoint configuration](private-model.md#set-up-an-operator-endpoint). The server must advertise its alias at `/v1/models` and support streaming tool calls at `/v1/chat/completions`. An **ENDPOINT** label indicates a configured server. The operator controls its logs and data handling.
 
-Create a profile. Choose local-only alerts and an installed chat model or configured local endpoint. A new profile can leave the paper USDC balance blank. On Linux, if you use `./install.sh --analyst` instead, it creates missing command links, starts setup only for new profiles and preserves existing profiles.
+Create a [custom profile](desktop.md#run-setup). Select an installed chat model or configured local endpoint and keep local notifications. A new profile can leave the paper USDC balance blank. On Linux, if you use `./install.sh --analyst` instead, it creates missing command links, starts setup only for new profiles and preserves existing profiles.
 
 ```bash
-./edgeforager setup
+./edgeforager setup --no-starter
 ./edgeforager resources
 ./edgeforager collect --dry-run
 ./edgeforager run --live

@@ -54,22 +54,6 @@ pub(super) fn configure(setting: Setting) -> Result<&'static str> {
     Ok(if path.try_exists()? { "on" } else { "off" })
 }
 
-pub(super) fn prompt() -> Result<&'static str> {
-    let current = configure(Setting::Status)?;
-    let hint = if current == "on" { "Y/n" } else { "y/N" };
-    loop {
-        let reply = super::ask(&format!(
-            "Start EdgeForager in the background when you sign in after a restart? [{hint}]"
-        ))?;
-        match reply.to_ascii_lowercase().as_str() {
-            "" => return Ok(current),
-            "y" | "yes" => return configure(Setting::On),
-            "n" | "no" => return configure(Setting::Off),
-            _ => eprintln!("Enter y or n, or press Return to keep the current setting."),
-        }
-    }
-}
-
 #[cfg(unix)]
 fn register(path: &Path, exe: &Path, profile: &Path) -> Result<()> {
     use std::io::Write;

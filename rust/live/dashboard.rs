@@ -19,16 +19,7 @@ use tiny_http::{Header, Method, Response, Server};
 
 #[derive(clap::Subcommand)]
 pub(super) enum Action {
-    /// Run the guided setup wizard (same as live --setup)
-    Setup {
-        /// Skip the prediction-market watch on first setup
-        #[arg(long)]
-        no_starter: bool,
-        /// Public ticker to verify with, e.g. NVDA, GC=F or BTC-USD
-        #[arg(long)]
-        symbol: Option<String>,
-    },
-    /// Start the dashboard using the saved setup
+    /// Start the saved quote dashboard
     Start,
     /// Print the running dashboard's private link
     Status,
@@ -102,7 +93,8 @@ fn running(profile: &Path) -> Option<String> {
 }
 
 pub(super) fn read_report(profile: &Path) -> Result<Value> {
-    let report = read_json(profile.join("live.json")).context("Run setup first.")?;
+    let report = read_json(profile.join("live.json"))
+        .context("Could not read the saved quote report in live.json.")?;
     let quote = &report["quote"];
     ensure!(
         ["analysis", "symbol", "model"]
@@ -112,22 +104,9 @@ pub(super) fn read_report(profile: &Path) -> Result<Value> {
             && ["price", "previous_close", "change_pct"]
                 .iter()
                 .all(|key| quote[key].is_number()),
-        "Invalid live report. Run setup again."
+        "Invalid saved quote report in live.json."
     );
     Ok(report)
-}
-
-pub(super) fn save_and_start(profile: &Path, report: &Value) -> Result<String> {
-    let path = profile.join("live.json");
-    // On reconfiguration, first verify that the existing bookmark can be
-    // served. The running dashboard reads the new report on the next request.
-    if read_report(profile).is_ok() {
-        let url = start(profile).context("Could not apply setup. Previous settings kept.")?;
-        save_json(path, report)?;
-        return Ok(url);
-    }
-    save_json(path, report)?;
-    start(profile)
 }
 
 fn start(profile: &Path) -> Result<String> {
@@ -188,7 +167,6 @@ fn start(profile: &Path) -> Result<String> {
 
 pub(super) fn run(action: Action) -> Result<()> {
     match action {
-        Action::Setup { .. } => unreachable!("handled by Live::run"),
         Action::Starter(change) => return watch::change(&home(), change),
         Action::Serve => return serve(&std::env::current_dir()?),
         Action::Autostart { setting } => {
@@ -327,8 +305,9 @@ fn serve(profile: &Path) -> Result<()> {
                 .with_header(
                     Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap(),
                 ),
-                Err(_) => Response::from_string("Dashboard data unavailable. Run setup again.")
-                    .with_status_code(503),
+                Err(_) => {
+                    Response::from_string("Saved quote report unavailable.").with_status_code(503)
+                }
             }
         } else {
             Response::from_string("Not found").with_status_code(404)
@@ -389,7 +368,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn failed_reconfiguration_preserves_the_previous_report() -> Result<()> {
+    fn invalid_bookmark_preserves_the_saved_report() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let profile = dir.path();
         let original = json!({
@@ -399,9 +378,7 @@ mod tests {
         save_json(profile.join("live.json"), &original)?;
         // Reject a damaged bookmark before launching any child process.
         save_json(profile.join("live-session.json"), &json!({}))?;
-        let mut replacement = original.clone();
-        replacement["model"] = json!("local/second");
-        assert!(save_and_start(profile, &replacement).is_err());
+        assert!(start(profile).is_err());
         assert_eq!(read_report(profile)?, original);
         Ok(())
     }

@@ -221,6 +221,11 @@ fn stage(exe: &Path, body: impl Read, expected: &str, next: &str) -> Result<temp
 mod tests {
     use super::*;
 
+    // A concurrent fork can briefly inherit the other test's writable
+    // executable and cause ETXTBSY when stage launches it on Linux.
+    #[cfg(unix)]
+    static STAGING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn stable_release_versions_and_client() -> Result<()> {
         release_client()?;
@@ -234,6 +239,7 @@ mod tests {
     #[cfg(analyst_host)]
     #[test]
     fn analyst_upgrade_rejects_a_desktop_only_binary() -> Result<()> {
+        let _guard = STAGING.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir()?;
         let exe = dir.path().join("edgeforager");
         fs::write(&exe, "installed analyst")?;
@@ -247,6 +253,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn verify_before_executing_or_replacing() -> Result<()> {
+        let _guard = STAGING.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir()?;
         let exe = dir.path().join("edgeforager");
         fs::write(&exe, "original")?;

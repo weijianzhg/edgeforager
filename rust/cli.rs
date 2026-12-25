@@ -15,7 +15,7 @@ use std::io;
 const ABOUT: &str = if cfg!(analyst_host) {
     "Private market research with OpenShell and OpenClaw"
 } else {
-    "EdgeForager — guided market research with automatic hardware detection"
+    "EdgeForager — public market data and quote analysis"
 };
 
 #[cfg(analyst_host)]
@@ -41,19 +41,6 @@ enum Analyst {
     after_help = "For OpenShell scans and Telegram alerts, install the private analyst on Linux or Apple silicon."
 )]
 enum Desktop {
-    /// Run the guided setup wizard (detects your GPU and connects a model)
-    #[command(alias = "init")]
-    Setup {
-        /// Skip the prediction-market watch on first setup
-        #[arg(long)]
-        no_starter: bool,
-        /// Show hardware guidance and OpenClaw routes without starting setup
-        #[arg(long, conflicts_with_all=["symbol","no_starter"])]
-        check: bool,
-        /// Public ticker to verify with, e.g. NVDA, GC=F or BTC-USD
-        #[arg(long)]
-        symbol: Option<String>,
-    },
     /// Start the saved dashboard or print its private link
     Dashboard,
     /// Analyze the saved public ticker once with the selected OpenClaw model
@@ -68,7 +55,7 @@ enum Desktop {
 enum Cmd {
     #[command(flatten)]
     Maintenance(crate::live::Maintenance),
-    /// Guided live quote analysis through your OpenClaw models
+    /// Analyze one public quote or manage a saved quote dashboard
     Live(crate::live::Live),
     /// Public market data, topic snapshots and MCP (optional)
     Sources(crate::sources::Sources),
@@ -228,10 +215,6 @@ pub fn run() -> Result<()> {
 pub fn run() -> Result<()> {
     use crate::live::Live;
     match Desktop::parse() {
-        Desktop::Setup { check: true, .. } => Live::for_check().run(),
-        Desktop::Setup {
-            no_starter, symbol, ..
-        } => Live::for_setup(no_starter, symbol).run(),
         Desktop::Dashboard => crate::live::start_dashboard(),
         Desktop::Run => Live::default().run(),
         Desktop::Watch => crate::live::start_watch(),

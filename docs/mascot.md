@@ -11,6 +11,10 @@
 
 The dashboard checks local activity while the tab is visible. It respects reduced motion. Enable JavaScript for dashboard controls and automatic updates. The terminal view is available through `./edgeforager dashboard --terminal`.
 
+## Terminal setup
+
+Run `edgeforager setup` to meet Mo. In a 256-color or true-color terminal, Mo appears beside the keyboard shortcuts. Set `NO_COLOR=1` for a text greeting. Scripted setup with `--non-interactive` skips the greeting and tips.
+
 ## Artwork
 
 The [solo illustration](../src/assets/mo-solo.png) and [team illustration](../src/assets/mo.png) show the same room through a sealed glass lid. Its 18° tilt takes inspiration from [Paul Rand’s NeXT design](https://www.paulrand.design/work/NeXT-Computers.html).

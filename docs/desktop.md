@@ -8,16 +8,22 @@ Use the [release installer](../README.md#install-and-get-started) after v0.3.0 o
 
 ## Run setup
 
-For live research, prepare [OpenShell on Linux](getting-started.md#prepare-for-analyst-scans) or [OpenShell on Apple silicon](macos.md#prepare-for-local-scans). For a price-only trial, choose the starter watch and local notifications. Model-backed analysis requires a [local model or endpoint](private-model.md) or an [authorized hosted model](getting-started.md#amazon-bedrock).
+Linux and Apple silicon use the same three steps. After installation, run the following commands or use `./setup.sh` from the package directory.
 
 ```bash
 export PATH="$HOME/.local/share/edgeforager:$PATH"
 edgeforager setup
-edgeforager collect --dry-run
-edgeforager dashboard
 ```
 
-The dry run shows planned public requests. Providers can see requested symbols, search terms and timing. Keep the terminal open and visit [Findings](http://127.0.0.1:18895/) in a browser on this computer. Keep this port private. For remote access use a [private SSH tunnel](getting-started.md#ec2-over-ssh).
+1. **Choose what to watch.** On a fresh profile, press Enter for Polymarket and Kalshi every ten minutes. Each scan can make hundreds of public requests, including Google News searches. Answer **n** or use `edgeforager setup --no-starter` to choose your own markets and research question.
+2. **Research model.** The starter watch skips model selection. For custom research, choose an installed model or a [configured local server](private-model.md#set-up-an-operator-endpoint). Setup checks the server’s advertised model ID without sending your question. If it fails, check that the server is running with the right model loaded, then select it again or choose another. Press **a** for local setup help, **r** to refresh, **h** for [Amazon Bedrock](getting-started.md#amazon-bedrock) or **s** to save without a model. You can run setup again later.
+3. **Review and save.** New profiles use local notifications. Press **a** in a terminal to change notification settings or Enter to save. Press **q** to cancel before saving. Setup does not start scans. For a dedicated Telegram bot, [pair it separately](telegram.md).
+
+For live research, prepare [OpenShell on Linux](getting-started.md#prepare-for-analyst-scans) or [OpenShell on Apple silicon](macos.md#prepare-for-local-scans). Run `edgeforager dashboard`, keep the terminal open and visit [Findings](http://127.0.0.1:18895/) on this computer. Keep this port private. For remote access use a [private SSH tunnel](getting-started.md#ec2-over-ssh).
+
+### Quote monitor
+
+For a single public quote, run `edgeforager live --check` to list available OpenClaw models. Then run `edgeforager live --model <provider/model> --symbol NVDA` with a model from the list. Hosted inference may incur charges. This command leaves saved dashboards unchanged.
 
 ## Manage the dashboard
 

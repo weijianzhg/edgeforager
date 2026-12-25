@@ -38,9 +38,7 @@ fn load(home: &Path) -> Result<Option<Watch>> {
 
 #[cfg(not(analyst_host))]
 pub(super) fn require_enabled(home: &Path) -> Result<()> {
-    let watch = load(home)?.context(
-        "No prediction-market watch configured. Choose the watch during setup on a fresh profile.",
-    )?;
+    let watch = load(home)?.context("No saved prediction-market watch.")?;
     ensure!(
         watch.enabled,
         "Watch paused. Use edgeforager live starter resume to resume public requests."
@@ -67,18 +65,6 @@ impl Watch {
         self.revision = uuid::Uuid::new_v4().to_string();
         save_json(home.join(FILE), &json!(self))
     }
-}
-
-pub(super) fn initialize(home: &Path) -> Result<()> {
-    ensure!(!home.join(FILE).try_exists()?, "Starter already exists");
-    Watch {
-        name: starter::NAME.into(),
-        enabled: true,
-        minutes: starter::INTERVAL / 60,
-        news: true,
-        revision: String::new(),
-    }
-    .save(home)
 }
 
 #[derive(clap::Subcommand)]
@@ -265,6 +251,19 @@ pub(super) fn section(home: &Path, latest: &Latest) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn initialize(home: &Path) -> Result<()> {
+        ensure!(!home.join(FILE).try_exists()?, "Starter already exists");
+        Watch {
+            name: starter::NAME.into(),
+            enabled: true,
+            minutes: starter::INTERVAL / 60,
+            news: true,
+            revision: String::new(),
+        }
+        .save(home)
+    }
+
     #[test]
     fn desktop_controls_preserve_edits_and_hide_stale_results() -> Result<()> {
         let tmp = tempfile::tempdir()?;

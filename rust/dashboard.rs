@@ -732,6 +732,14 @@ fn route(
         "/" => Reply::dynamic(
             "text/html; charset=utf-8",
             include_str!("web/index.html")
+                .replace(
+                    "{{CLI}}",
+                    if crate::live::is_installed() {
+                        "edgeforager"
+                    } else {
+                        "./edgeforager"
+                    },
+                )
                 .replace("{{TOKEN}}", token)
                 .replace("{{SKY}}", include_str!("web/sky.html"))
                 .replace("{{MO}}", include_str!("../src/assets/mo.svg"))

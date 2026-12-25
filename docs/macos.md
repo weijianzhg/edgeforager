@@ -45,7 +45,7 @@ The installed executable embeds the matching sandbox worker, model catalog, poli
 
 ## Start research
 
-For a price-only watch, run `edgeforager setup`, accept the starter watch and choose local notifications. A new watch can run without model weights. Setup preserves existing profiles. To keep a trial separate, set `EDGEFORAGER_HOME` to the same new directory in every terminal before setup.
+For a price-only watch, run [`edgeforager setup`](desktop.md#run-setup) and press Enter twice to accept the starter watch and save with local notifications. A new watch can run without model weights. Setup preserves existing profiles. To keep a trial separate, set `EDGEFORAGER_HOME` to the same new directory in every terminal before setup.
 
 For model-backed private research, use a [loopback model endpoint](private-model.md#set-up-an-operator-endpoint) or a tool-capable GGUF with a Metal-enabled llama.cpp server. For the latter, run these commands before profile setup, substituting your model path.
 
@@ -55,7 +55,7 @@ edgeforager models gpu --verify -- "$HOME/Models/your-model.gguf"
 edgeforager resources
 ```
 
-Select `local-gguf` during setup. For an existing profile, use `edgeforager models use local-gguf` after verification. Pick the markets and question you want to research. Review the public requests before starting.
+Run `edgeforager setup --no-starter` and select `local-gguf` at the model step. For an existing profile, use `edgeforager models use local-gguf` after verification. Pick the markets and question you want to research. Review the public requests before starting.
 
 ```bash
 edgeforager collect --dry-run

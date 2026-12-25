@@ -356,6 +356,44 @@ fn llama_server() -> Result<PathBuf> {
     })
 }
 
+fn endpoint(spec: &V) -> Result<(String, String)> {
+    let origin = local_origin(spec["base_url"].as_str().context("Endpoint URL required")?)?;
+    let key = match spec["api_key_file"].as_str() {
+        Some(path) => key_file(&expand(path))?,
+        None => spec["api_key"].as_str().unwrap_or("local").to_owned(),
+    };
+    Ok((origin, key))
+}
+
+fn check_alias(client: &Client, origin: &str, key: &str, spec: &V) -> Result<()> {
+    let res = client
+        .get(format!("{}/v1/models", origin))
+        .bearer_auth(key)
+        .timeout(Duration::from_secs(2))
+        .send()?;
+    ensure!(res.status() == 200, "Model unavailable or redirected");
+    let reply: V = serde_json::from_reader(res.take(1 << 20))?;
+    ensure!(
+        reply["data"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|row| row["id"] == spec["alias"])),
+        "Local model identity mismatch"
+    );
+    Ok(())
+}
+
+// Setup only checks the selected loopback server. Never start inference or
+// contact a hosted provider just to populate the menu.
+pub fn check_endpoint(id: &str) -> Result<()> {
+    let spec = selected(id, None)?;
+    ensure!(
+        spec["backend"] == "external-openai",
+        "Expected a local server"
+    );
+    let (origin, key) = endpoint(&spec)?;
+    check_alias(&direct()?, &origin, &key, &spec)
+}
+
 pub(super) struct Model {
     pub spec: V,
     client: Client,
@@ -403,12 +441,7 @@ impl Model {
         let spec = &model.spec;
         let guard = Guard::new(model_reserve_bytes(spec)?)?;
         if spec["backend"] == "external-openai" {
-            model.origin =
-                local_origin(spec["base_url"].as_str().context("Endpoint URL required")?)?;
-            model.key = match spec["api_key_file"].as_str() {
-                Some(path) => key_file(&expand(path))?,
-                None => spec["api_key"].as_str().unwrap_or("local").to_owned(),
-            };
+            (model.origin, model.key) = endpoint(spec)?;
         } else {
             ensure!(
                 spec["backend"] == "llama-server" && spec["installed"] == true,
@@ -475,21 +508,7 @@ impl Model {
     }
     fn health(&self) -> Result<()> {
         self.check()?;
-        let res = self
-            .client
-            .get(format!("{}/v1/models", self.origin))
-            .bearer_auth(&self.key)
-            .timeout(Duration::from_secs(2))
-            .send()?;
-        ensure!(res.status() == 200, "Model unavailable or redirected");
-        let reply: V = serde_json::from_reader(res.take(1 << 20))?;
-        ensure!(
-            reply["data"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["id"] == self.spec["alias"])),
-            "Local model identity mismatch"
-        );
-        Ok(())
+        check_alias(&self.client, &self.origin, &self.key, &self.spec)
     }
     pub fn provider(&self) -> &'static str {
         if self.spec["backend"] == "bedrock" {

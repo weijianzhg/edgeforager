@@ -49,6 +49,8 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     )?;
     let dash = DashboardHarness::spawn(home, Path::new(""))?;
     assert!(dash.html.contains("Gold &amp; silver &lt;sample&gt;"));
+    assert!(dash.html.contains(r#"data-cli="edgeforager""#));
+    assert!(!dash.html.contains("./edgeforager "));
     assert!(dash.html.contains(r#"href="/providers""#));
     let settings = dash.get_raw("/providers")?.error_for_status()?.text()?;
     assert_eq!(settings.matches("type=\"checkbox\"").count(), 34);
