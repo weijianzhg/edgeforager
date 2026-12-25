@@ -18,15 +18,15 @@ edgeforager sources smoke --only fred
 edgeforager sources snapshot recession --save
 ```
 
-4. **View it on the dashboard and customize providers.** Open or refresh your desktop dashboard or the private analyst’s **Findings** page:
+4. **View it on the dashboard and customize providers.** Open or refresh the analyst’s **Findings** page:
    - Expand **Saved market data** to see the last saved snapshot, its timestamp, and any missing readings.
    - Open **Data providers** to turn individual sources on or off.
 
 ## Choose data providers
 
-On the desktop dashboard or the private analyst’s **Findings** page, open **Data providers**. Check the sources you want and press **Save providers**. **Disable all** and **Enable all** save immediately. Changes apply to the next public query, including requests from connected agents. All sources are available by default. Opening the settings page makes no data requests.
+On the analyst’s **Findings** page, open **Data providers**. Check the sources you want and press **Save providers**. **Disable all** and **Enable all** save immediately. Changes apply to the next public query, including requests from connected agents. All sources are available by default. Opening the settings page makes no data requests.
 
-Your choice lives in the current profile under `sources/providers.json`. Turning a source off keeps saved readings. A snapshot or smoke check skips disabled feeds (including feeds whose required dependency is turned off). The desktop ticker, prediction market watch and private analyst have separate settings.
+Your choice lives in the current profile under `sources/providers.json`. Turning a source off keeps saved readings. A snapshot or smoke check skips disabled feeds (including feeds whose required dependency is turned off). These settings are separate from the analyst’s collection plan.
 
 Some feeds share a publisher or depend on another provider being enabled:
 

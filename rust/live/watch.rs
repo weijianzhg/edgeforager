@@ -36,6 +36,7 @@ fn load(home: &Path) -> Result<Option<Watch>> {
     Ok(Some(watch))
 }
 
+#[cfg(not(analyst_host))]
 pub(super) fn require_enabled(home: &Path) -> Result<()> {
     let watch = load(home)?.context(
         "No prediction-market watch configured. Choose the watch during setup on a fresh profile.",

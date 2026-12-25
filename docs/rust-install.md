@@ -1,6 +1,6 @@
 # Install the Rust CLI
 
-For the desktop dashboard, follow [Install and setup](desktop.md). The [prebuilt Ubuntu package](ec2-developer.md#first-login-on-a-fresh-host) includes the compiled CLI, so you can skip the Rust toolchain.
+For the full analyst package, follow [Install and setup](desktop.md). The [prebuilt Ubuntu package](ec2-developer.md#first-login-on-a-fresh-host) includes the compiled CLI, so you can skip the Rust toolchain.
 
 For source builds use Linux with Bash, GNU coreutils, a C compiler, CMake, binutils and a current stable Rust toolchain. The locked dependencies require Rust 1.94.1 or later. The launcher checks the Cargo bin directory, including the default `~/.cargo/bin`. On a machine with rustup installed, use `rustup update stable` to update the toolchain.
 

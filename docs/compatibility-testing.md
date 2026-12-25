@@ -6,33 +6,31 @@ Can someone use their preferred model, change their mind, and leave research run
 
 ## Recruit by setup
 
-For a first pilot, invite six regular Linux users and six regular macOS users. In each group include two first-time users, two people who already run local models and two who normally use a hosted provider. Ask which model and provider they would choose before showing the available options. Record an unavailable first choice even if they finish with a substitute.
+For a first pilot, invite six regular Linux users and six regular Apple silicon Mac users. In each group include two first-time users, two people who already run local models and two who normally use a hosted provider. Ask which model and provider they would choose before showing the available options. Record an unavailable first choice even if they finish with a substitute.
 
 Give each participant the installation guide and the three tasks below. Observe the first attempt without coaching. Record where they get stuck, time to first verified card, time to switch and every step that needs help. Then offer the reproduction steps. Invite a second session the next day to check unattended work. The pilot measures usability. Report actual test counts separately.
 
 ## Task 1. Install and run a live check
 
-Use the [native installer](desktop.md) on Linux and macOS. Include both GPU and CPU-only systems, fresh accounts and existing OpenClaw users. Record OS version, architecture, detected hardware, model server and OpenClaw version. Keep VM and native results separate.
+Use the [native installer](desktop.md) on Linux and Apple silicon. Include both GPU and CPU-only systems, fresh accounts and existing OpenClaw users. Record OS version, architecture, detected hardware, model server and OpenClaw version. Keep VM and native results separate.
 
-1. Install without OpenClaw. Verify no model prompt, profile or process appears. Run Setup separately, connect OpenClaw, choose a model and explain where a public ticker will go. Cancel before the first call and verify no selection was saved.
-2. Repeat with consent. Confirm a timestamped quote and an answer from the selected model. Check the observation time separately from retrieval time. Disconnect the model and confirm a visible failure without a substitute.
-3. Try another available provider with `live --model provider/model`. Verify the saved choice on the next run. Use `live --setup` to change it permanently. Check that the original OpenClaw default and any private analyst configuration survive.
-4. Try missing OpenClaw, missing authentication, an unavailable local server and a machine with a GPU but no local models. Verify that setup explains how to proceed. Check that hosted runs require explicit consent.
+1. Install on a fresh account without a compiler. Verify no profile or process appears. Run `edgeforager models list` and confirm the catalog is available outside the checkout.
+2. Run `edgeforager setup`, choose the starter watch and inspect `edgeforager collect --dry-run`. Check that the preview excludes private instructions.
+3. Start a local OpenShell gateway. Open `edgeforager dashboard` and verify that **Start research** records a baseline. Disconnect the gateway and confirm a visible error without collecting outside the sandbox.
+4. On a dedicated test bot, pair and send one test only with the owner’s permission. Otherwise record delivery as unverified.
 
 ## Task 2. Compare model routes
-
-For the native path compare two OpenClaw routes on the same ticker. Record changes in price and observation time between requests. For a controlled comparison of the **OpenShell analyst**, use the same historical snapshot in a disposable profile with local notifications. The following steps apply only to that workflow.
 
 Prepare [OpenClaw and OpenShell](getting-started.md#prepare-for-analyst-scans). Use synthetic data, local notifications and a fresh directory. Run the following in Bash on the Linux or Apple silicon host. Use the same directory in every terminal. Replace the example with an available local chat model.
 
 ```bash
 EDGEFORAGER_HOME="$(mktemp -d)" || exit 1
 export EDGEFORAGER_HOME
-./edgeforager models list
-./edgeforager setup --non-interactive --markets crypto --size-weth 0.07 \
+edgeforager models list
+edgeforager setup --non-interactive --markets crypto --size-weth 0.07 \
   --model inkling-2-mini --no-decision-model
-./edgeforager collect --dry-run
-./edgeforager run --asset-class crypto --block 66205625
+edgeforager collect --dry-run
+edgeforager run --asset-class crypto --block 66205625
 ```
 
 Check the saved card locally. Match `runtime.model_id`, `backend` and `model_alias` to the selection and confirm `fallback_used` is false. Check the actual tool result, snapshot citation, `sandbox_checks_matched` and validator outcome. A valid `REJECT` can pass. Record a failed tool call or invalid citation separately from the analyst's opinion.
@@ -58,12 +56,12 @@ For a local pair, set `A` and `B` to the two configured IDs. Use the fresh profi
 ```bash
 A=inkling-2-mini
 B=fund-local
-./edgeforager run --asset-class crypto --block 66205625 --model "$B"
-./edgeforager config show
-./edgeforager models use "$B"
-./edgeforager run --asset-class crypto --block 66205625
-./edgeforager models use "$A"
-./edgeforager run --asset-class crypto --block 66205625
+edgeforager run --asset-class crypto --block 66205625 --model "$B"
+edgeforager config show
+edgeforager models use "$B"
+edgeforager run --asset-class crypto --block 66205625
+edgeforager models use "$A"
+edgeforager run --asset-class crypto --block 66205625
 ```
 
 Expect cards from B, B and A. The first `config show` must still say A. Reopen the CLI and check the saved choice, original history, public request plan, paper limits and alert settings. Compare the same archived inputs and host calculations. Allow different wording and objections.
@@ -73,10 +71,6 @@ For each new provider, test an unknown ID, unavailable model, missing credential
 ## Task 3. Leave it running and come back
 
 Ask the participant to arrange a check while away, explain what happens if they close the laptop, find the last successful check and turn research off. Record the steps, any administrator help and whether they can tell when research is scheduled, running, waiting, failed or stopped.
-
-For native setup, follow the private link, close the terminal and check `live status`. Verify a later **Fetched** timestamp after five minutes with no additional inference. Try `live start` twice and check that both links match. Bookmark the full URL. Use `live stop` and verify the dashboard stops responding. Restart and check that the same bookmark opens the dashboard. Keep links out of reports.
-
-On each desktop OS, check that a new install starts with automatic startup off. Enable it in Setup, restart and sign in. Use `live status` to verify one dashboard, the original bookmarked URL and no inference. Repeat setup and press Return to keep the setting. Disable it with `live autostart off`, stop the dashboard and sign in again. Verify it stays stopped and `live start` still opens the saved profile.
 
 For the private analyst dashboard use an awake test host, one enabled synthetic mandate, a working local model and approved public feeds. Check that the next two scans are due during the test. Keep external notifications off. Record a baseline timestamp in **Activity** before each trial.
 

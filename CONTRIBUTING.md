@@ -19,7 +19,7 @@ On Apple silicon, [build the analyst](docs/macos.md) and run the same offline ch
 
 ```bash
 export EDGEFORAGER_GUEST_BIN="$PWD/target/aarch64-unknown-linux-gnu/release/edgeforager"
-cargo test --locked --features macos-analyst --bin edgeforager --test analyst --test event_moves --test monitor --test collection --test replay
+cargo test --locked --features macos-analyst --bin edgeforager --test analyst --test dashboard --test event_moves --test monitor --test collection --test replay
 ```
 
 For a focused change, run `cargo test --locked --test collection` for public plan handling, `cargo test --locked --test replay` for the offline CLI or `cargo test --locked research::market` for pricing and scoring. Run the [offline benchmark](docs/rust-install.md#check-correctness-and-measure-offline-replay) when comparing replay performance with a trusted historical checkout.
@@ -81,12 +81,12 @@ Submit only material you have the right to contribute. For third-party code or d
 
 EdgeForager’s original code and documentation use the [Apache License 2.0](LICENSE). The embedded [Inter](rust/web/inter-OFL.txt), [JetBrains Mono](rust/web/jetbrainsmono-OFL.txt) and [Source Serif 4](rust/web/sourceserif4-OFL.txt) fonts include their Open Font Licenses. Third-party software, model weights and market data remain subject to their own terms. Check the relevant provider’s permissions before collecting or redistributing data.
 
-## Release the desktop dashboard
+## Release the private analyst
 
 Use [GitHub Releases](https://github.com/weijianzhg/edgeforager/releases) in this repository. Keep CI artifacts for development and EC2 trials.
 
 1. Choose a tested commit on `main`. Check the version in `Cargo.toml` and `Cargo.lock`. Push the matching new `vMAJOR.MINOR.PATCH` tag on that commit.
-2. The [desktop release workflow](.github/workflows/release.yml) builds both x64 and ARM64 on Linux, macOS and Windows. It tests fresh installs, upgrades and corrupt downloads. A tag creates a **draft** after all checks pass. Pull requests touching release tooling exercise the same packaging without release permissions.
-3. Review the notes, five executables (the Mac build is universal), both installers, `LICENSES.txt` and `SHA256SUMS`. Check the tag and commit. Publish the draft as the latest release only when ready. Fix a published build with a new version.
+2. The [release workflow](.github/workflows/release.yml) builds the analyst for Linux x64, Linux ARM64 and Apple silicon. It tests fresh installs, upgrades and corrupt downloads. A tag creates a **draft** after all checks pass. Pull requests touching release tooling exercise the same packaging without release permissions.
+3. Review the notes, three executables, `install.sh`, `LICENSES.txt` and `SHA256SUMS`. Check the tag and commit. Publish the draft as the latest release only when ready. Fix a published build with a new version.
 
-After publishing, test the [README installation commands](README.md#install-and-get-started) from a clean account without GitHub credentials. Check that each installer selects the right asset and verifies its checksum. Keep setup separate so users can install before configuring OpenClaw.
+After publishing, test the [README installation commands](README.md#install-and-get-started) from a clean account without GitHub credentials. Check that the installer selects the right asset and verifies its checksum. Keep setup separate so users can install before configuring OpenClaw.

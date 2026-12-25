@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Install the desktop package. Linux GPU setup can also start a user gateway.
+# Install the private analyst. Linux GPU setup can also start a user gateway.
 set -euo pipefail
 umask 077
-# The desktop installer is shared by macOS and Linux. No model or service setup.
-case "$(uname -s)" in
-  MINGW*|MSYS*|CYGWIN*)
-    echo "Windows detected. Run Install.cmd in this folder (or install.ps1 from PowerShell)." >&2
+# Installation and profile setup are separate.
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64|Linux-aarch64|Linux-arm64|Darwin-arm64) ;;
+  *)
+    echo "Unsupported platform. Use Linux x64, Linux ARM64 or a native Apple silicon terminal." >&2
     exit 1 ;;
 esac
 
@@ -23,7 +24,6 @@ toolchain_ok() {
 
 select_toolchain() {
   local minor=94 patch=1 stable
-  if [[ "$(uname -s)" == Darwin ]]; then minor=89; patch=0; fi
   if toolchain_ok; then return; fi
   # Use an installed stable pair for this build only, even with an old override.
   if stable="$(rustup which --toolchain stable cargo 2>/dev/null)" &&
@@ -34,15 +34,16 @@ select_toolchain() {
   echo "Building EdgeForager from source requires Rust and Cargo 1.$minor.$patch or newer (edition 2024)." >&2
   echo "Found $(cargo --version 2>/dev/null || echo 'no Cargo') and $(rustc --version 2>/dev/null || echo 'no rustc')." >&2
   echo "Run 'rustup update stable' (Homebrew Rust: 'brew upgrade rust'), then retry ./install.sh." >&2
-  echo "Install Rust from https://rustup.rs/ or use the prebuilt desktop package at https://github.com/weijianzhg/edgeforager/releases/latest." >&2
+  echo "Install Rust from https://rustup.rs/ or use the prebuilt analyst package at https://github.com/weijianzhg/edgeforager/releases/latest." >&2
   exit 1
 }
 
 if (( $# == 1 )) && [[ "$1" == --help || "$1" == -h ]]; then
-  echo 'Desktop: ./install.sh [--upgrade | --uninstall]'
-  echo '  --upgrade    Replace the desktop app from this checkout or package.'
-  echo '  --uninstall  Remove the desktop app and sign-in entry, keeping your data.'
+  echo 'Install the private analyst: ./install.sh [--upgrade | --uninstall]'
+  echo '  --upgrade    Replace the analyst from this checkout or package.'
+  echo '  --uninstall  Remove the analyst and sign-in entry, keeping your data.'
 fi
+if [[ "$(uname -s)" == Darwin && "$#" == 1 && "${1:-}" == --analyst ]]; then set --; fi
 if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninstall ]]; }; then
   cd "$(dirname "${BASH_SOURCE[0]}")"
   # Preserve a working toolchain selected by the caller (including Homebrew).
@@ -68,13 +69,13 @@ if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninsta
     fi
   fi
   if [[ "${1:-}" == --uninstall ]]; then
-    if [[ ! -e "$current" ]]; then echo "EdgeForager desktop is not installed."; exit 0; fi
+    if [[ ! -e "$current" ]]; then echo "EdgeForager is not installed."; exit 0; fi
     if "$current" uninstall --help >/dev/null 2>&1; then exec "$current" uninstall; fi
     # Earlier desktop releases expose only the live management commands.
     "$current" live stop
     "$current" live autostart off
     rm -f "$current"
-    echo "EdgeForager desktop uninstalled. Your settings and data have been kept."
+    echo "EdgeForager uninstalled. Your settings and data have been kept."
     exit 0
   fi
   os_label="$(uname -s)"
@@ -86,13 +87,19 @@ if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninsta
   esac
   binary=./edgeforager
   if [[ -f Cargo.toml ]]; then
-    binary=target/release/edgeforager
-    if [[ ! -x "$binary" || -e .git ]]; then
+    if [[ "$os_label" == macOS ]]; then
       select_toolchain
-      cargo build --release --locked --target-dir target --bin edgeforager
+      bash deploy/macos-analyst.sh --analyst
+      binary=target/macos-analyst/release/edgeforager
+    else
+      binary=target/release/edgeforager
+      if [[ ! -x "$binary" || -e .git ]]; then
+        select_toolchain
+        cargo build --release --locked --target-dir target --bin edgeforager
+      fi
     fi
   fi
-  if ! "$binary" live --help >/dev/null; then
+  if ! "$binary" alerts pair --help >/dev/null; then
     echo "Cannot run this build. Choose the EdgeForager package for $os_label ($arch_label)." >&2
     exit 1
   fi
@@ -109,18 +116,19 @@ if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninsta
     ln -sf ../edgeforager/edgeforager "$legacy"
   fi
   if [[ "${1:-}" == --upgrade ]]; then
-    echo "EdgeForager installed. To resume a configured dashboard, run $installed live start"
+    echo "EdgeForager upgraded. Restart any running scans to use it."
     exit 0
   fi
   echo "EdgeForager installed for $os_label ($arch_label). Run ./setup.sh or use these commands in this terminal:"
   echo '  export PATH="$HOME/.local/share/edgeforager:$PATH"'
   echo '  edgeforager setup'
+  echo '  edgeforager dashboard'
   exit 0
 fi
 
 if [[ "$(uname -s)" == Darwin && -f "$(dirname "${BASH_SOURCE[0]}")/deploy/macos-analyst.sh" ]]; then
   if [[ "$1" == --help || "$1" == -h ]]; then
-    echo 'Apple silicon: ./install.sh --analyst (see docs/macos.md)'
+    echo 'Apple silicon: ./install.sh --check (see docs/macos.md)'
     exit 0
   fi
   exec bash "$(dirname "${BASH_SOURCE[0]}")/deploy/macos-analyst.sh" "$@"

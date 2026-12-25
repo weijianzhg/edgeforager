@@ -1,4 +1,4 @@
-#![cfg(target_os = "linux")]
+#![cfg(analyst_host)]
 
 //! Exercise the local dashboard server with isolated, offline profiles.
 //! Each test covers one dashboard subsystem so failures pinpoint the regression.

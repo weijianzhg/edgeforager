@@ -4,8 +4,6 @@ mod autostart;
 mod dashboard;
 mod maintenance;
 pub use maintenance::Maintenance;
-#[cfg(analyst_host)]
-pub(crate) use maintenance::installed_analyst;
 mod watch;
 #[cfg(windows)]
 use crate::system::powershell;
@@ -26,14 +24,16 @@ use std::{
 use wait_timeout::ChildExt;
 
 #[cfg(analyst_host)]
-pub fn is_installed_desktop() -> bool {
+pub fn is_installed() -> bool {
     maintenance::installed_exe().is_ok()
 }
 
+#[cfg(not(analyst_host))]
 pub fn start_dashboard() -> Result<()> {
     dashboard::run(dashboard::Action::Start)
 }
 
+#[cfg(not(analyst_host))]
 pub fn start_watch() -> Result<()> {
     watch::require_enabled(&home())?;
     start_dashboard()
@@ -77,6 +77,7 @@ impl Live {
         }
     }
 
+    #[cfg(not(analyst_host))]
     pub fn for_check() -> Self {
         Self {
             check: true,

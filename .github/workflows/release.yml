@@ -1,4 +1,4 @@
-name: Desktop release
+name: EdgeForager release
 
 on:
   push:
@@ -16,11 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Preserve legacy Windows assets only for tagged releases.
-        os: >-
-          ${{ fromJSON(github.ref_type == 'tag'
-            && '["ubuntu-24.04","ubuntu-24.04-arm","macos-15","windows-2025","windows-11-arm"]'
-            || '["ubuntu-24.04","ubuntu-24.04-arm","macos-15"]') }}
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -30,27 +26,22 @@ jobs:
       - run: rustup update stable --no-self-update
       - if: runner.os != 'macOS'
         run: cargo +stable build --release --locked --bin edgeforager
-      - name: Build one macOS executable for Apple silicon and Intel
+      - name: Embed the matching Linux worker in the Apple silicon analyst
         if: runner.os == 'macOS'
         run: |
           bash deploy/release/macos-worker.sh --release
           EDGEFORAGER_GUEST_BIN="$PWD/target/aarch64-unknown-linux-gnu/release/edgeforager" \
             cargo +stable build --release --locked --features macos-analyst --bin edgeforager
-          rustup target add --toolchain stable x86_64-apple-darwin
-          cargo +stable build --release --locked --bin edgeforager --target x86_64-apple-darwin
-          lipo -create target/release/edgeforager target/x86_64-apple-darwin/release/edgeforager -output target/universal
-          lipo target/universal -verify_arch arm64 x86_64
       - name: Test installation without a checkout or credentials
         shell: bash
         run: |
           set -eu
           mkdir dist
           case "$RUNNER_OS" in
-            macOS)   cp target/universal dist/edgeforager-macos ;;
-            Windows) cp target/release/edgeforager.exe "dist/edgeforager-windows-${RUNNER_ARCH,,}.exe" ;;
+            macOS)   cp target/release/edgeforager dist/edgeforager-macos-arm64 ;;
             Linux)   cp target/release/edgeforager "dist/edgeforager-linux-${RUNNER_ARCH,,}" ;;
           esac
-          cargo +stable run --locked --release --example desktop_release -- test-install dist/edgeforager-*
+          cargo +stable run --locked --release --example analyst_release -- test-install dist/edgeforager-*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-${{ matrix.os }}
@@ -59,7 +50,6 @@ jobs:
           retention-days: 3
 
   package:
-    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-24.04
     steps:
@@ -72,15 +62,17 @@ jobs:
           merge-multiple: true
           path: dist
       - run: rustup update stable --no-self-update
-      - name: Pin both installers to this release and verify all assets
+      - name: Pin the installer and verify the complete package
         run: |
-          cargo +stable run --locked --example desktop_release -- prepare dist "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+          args=(dist "$GITHUB_REPOSITORY")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then args+=("$GITHUB_REF_NAME"); fi
+          cargo +stable run --locked --example analyst_release -- prepare "${args[@]}"
           cd dist
           bash -n install.sh
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: desktop-release
+          name: analyst-release
           path: dist/*
           if-no-files-found: error
           retention-days: 3
@@ -94,7 +86,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: desktop-release
+          name: analyst-release
           path: dist
       - name: Create a draft for maintainer review
         env:
@@ -104,5 +96,5 @@ jobs:
           sha256sum -c SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --draft --generate-notes --title "EdgeForager $GITHUB_REF_NAME" \
-            --notes "Install the private analyst on Apple silicon or Linux with [the standard installer]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#install-and-get-started). Intel Macs get the desktop dashboard." \
-            edgeforager-* install.sh install.ps1 LICENSES.txt SHA256SUMS
+            --notes "Install the private analyst on Apple silicon or Linux with [the standard installer]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#install-and-get-started)." \
+            edgeforager-* install.sh LICENSES.txt SHA256SUMS

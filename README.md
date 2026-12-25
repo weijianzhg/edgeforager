@@ -22,45 +22,37 @@
 
 ## Native support
 
-The **private analyst** is the default installation on Linux and Apple silicon. It includes a local research dashboard, OpenShell scans and Telegram alerts. Intel Macs get the **desktop version**, which runs in the background and prints a private dashboard link. Open either dashboard in a browser on the same computer.
+**One installation includes the private analyst, browser dashboard, OpenShell worker, offline tools and Telegram alerts.** The table describes the complete package. The published v0.3.0 installer predates this package.
 
-This grid covers current builds. The published v0.3.0 installer includes only the desktop watch. The new default takes effect with the next release.
-
-| Operating system | Processor | Browser dashboard and offline tools | OpenShell analyst and Telegram |
+| Operating system | Processor | Full package | Host requirements |
 |---|---|---|---|
-| Linux (Ubuntu 24.04) | Intel or AMD x64 | Yes | Yes |
-| Linux (Ubuntu 24.04) | ARM64, including DGX Spark | Yes | Yes |
-| macOS | Apple silicon (ARM64) | Yes | [Yes](docs/macos.md) |
-| macOS | Intel x64 | Yes | No |
+| Linux (Ubuntu 24.04) | Intel or AMD x64 | Supported | [Linux gateway](docs/getting-started.md#prepare-for-analyst-scans) |
+| Linux (Ubuntu 24.04) | ARM64, including DGX Spark | Supported | [Linux gateway](docs/getting-started.md#prepare-for-analyst-scans) |
+| macOS | Apple silicon (ARM64) | Supported | [Local Mac gateway and coreutils](docs/macos.md) |
+| macOS | Intel x64 | Unsupported | No installer |
+| Windows | All processors | Unsupported | No installer |
 
-**Windows is currently unsupported.** The [universal Mac download](.github/workflows/release.yml) includes both architectures.
-
-- **All desktops** support [ticker analysis, prediction watches and startup at sign-in](docs/desktop.md). Setup needs OpenClaw and a local or hosted model.
-- **Linux and macOS** support [34 public data sources](docs/sources.md), snapshots, MCP, [planning and offline replay](docs/getting-started.md#desktop-and-private-analyst-commands) without a GPU or model.
-- **Private analyst** builds on [Linux](docs/getting-started.md#prediction-market-watch) and [Apple silicon](docs/macos.md) add private research cards, scheduled scans, independent sandbox checks and [Telegram alerts](docs/telegram.md). Live research needs a connected OpenShell gateway. On Linux, the [automatic gateway installer](docs/linux-gpu.md) needs KVM and systemd user services.
-
-[Setup](docs/desktop.md#run-setup) checks NVIDIA and AMD GPUs on Linux and unified memory on Apple silicon. It suggests a local model with at least 8 GiB of dedicated GPU memory or 16 GiB of unified memory on Apple silicon or DGX Spark. Actual memory requirements vary by model.
+- **Works offline** with the bundled replay data, planning tools and saved research. [34 public data sources](docs/sources.md) need network access.
+- **Live scans** need a connected OpenShell gateway. Apple silicon runs the sandboxes locally without a separate Linux computer. Model-backed research also needs a [configured model](docs/private-model.md). The starter price watch needs no model.
+- **Telegram** requires [pairing a bot](docs/telegram.md). Sending a test contacts Telegram. Local notifications work without a bot.
+- **Background scans** run while the computer is awake and the watcher is running. The optional systemd timers and automatic spare-capacity studies require Linux.
 
 ## Commands
 
-After [installation](#install-and-get-started), use the same commands in Bash or zsh. The directory first on your PATH selects the installation. Run setup first. Pair Telegram before sending a test.
+Use the same commands in Bash or zsh on every supported host. Run setup first.
 
-| Command | [Private analyst](docs/getting-started.md#prediction-market-watch) | Desktop version |
-|---|---|---|
-| `edgeforager setup` | Create or edit a private profile | Choose a model, ticker and optional watch |
-| `edgeforager dashboard` | Serve the research dashboard | Start the local dashboard if needed and print its private link |
-| `edgeforager run` | Analyze one snapshot | Analyze the saved ticker once |
-| `edgeforager watch` | Repeat scans on the saved schedule | Start the dashboard with the enabled prediction watch |
-| `edgeforager alerts pair` | Pair a private Telegram chat | Unavailable |
-| `edgeforager alerts test` | Send one test to the paired chat | Unavailable |
-
-On Linux and Apple silicon, the desktop and analyst are separate installations. Use the [analyst launcher](docs/getting-started.md#desktop-and-private-analyst-commands) for all six commands. Desktop `watch` respects a paused or deleted watch.
+| Command | What it does |
+|---|---|
+| `edgeforager setup` | Create or edit your private profile |
+| `edgeforager dashboard` | Serve the local research dashboard at [127.0.0.1:18895](http://127.0.0.1:18895/) |
+| `edgeforager run` | Analyze one snapshot |
+| `edgeforager watch` | Repeat scans on the saved schedule |
+| `edgeforager alerts pair` | Pair a private Telegram chat |
+| `edgeforager alerts test` | Send one test to the paired chat |
 
 ## Watch Polymarket and Kalshi
 
-The starter watch checks politics, elections, AI and economic contracts every ten minutes without calling a model. The [desktop dashboard](docs/desktop.md) shows price moves, liquidity on both sides and a related headline or venue rule when available. The [Private analyst](docs/getting-started.md#prediction-market-watch) can also send Telegram alerts.
-
-The watch is available in [desktop releases](https://github.com/weijianzhg/edgeforager/releases) starting with v0.3.0 for Linux and macOS.
+The starter watch checks politics, elections, AI and economic contracts every ten minutes without calling a model. Review price moves, liquidity and related headlines in [Alerts](docs/operations.md#prediction-market-price-alerts). You can also receive [Telegram notifications](docs/telegram.md).
 
 <details>
 <summary>Watch a 36-second demo with simulated prices</summary>
@@ -82,11 +74,11 @@ The first scan records a baseline. [Later scans](docs/operations.md#prediction-m
 <details>
 <summary>See a stock research card and its Telegram alert</summary>
 
-At 16:51 UTC on 22 December 2026, EdgeForager recorded CoreWeave (CRWV) at **$52.015**, down **5.19%** from the previous close. The Linux analyst flagged the move for review. The Findings card shows an estimated edge of 52.83 basis points before costs and 42.83 after costs.
+At 16:51 UTC on 22 December 2026, EdgeForager recorded CoreWeave (CRWV) at **$52.015**, down **5.19%** from the previous close. The analyst flagged the move for review. The Findings card shows an estimated edge of 52.83 basis points before costs and 42.83 after costs.
 
 [![Findings flags CRWV for review at 16:51:03 UTC with a score of 89.3 out of 100 and a cost estimate of 10 basis points.](docs/screenshots/findings.png)](docs/screenshots/findings.png)
 
-Four minutes later, the Linux analyst sent the [Telegram alert](docs/telegram.md) below. It compares CRWV with QQQ and suggests what to check if the price drops below the **$51.70** session low. Beside it, the [live dashboard](docs/desktop.md) for Linux and macOS shows the same saved quote with an example summary.
+Four minutes later, the analyst sent the [Telegram alert](docs/telegram.md) below. It compares CRWV with QQQ and suggests what to check if the price drops below the **$51.70** session low. Beside it, the [dashboard](docs/desktop.md) shows the same saved quote with an example summary.
 
 <table>
   <tr>
@@ -118,41 +110,31 @@ EdgeForager connects directly to the providers using native Rust connectors buil
 
 [Installation by environment](docs/getting-started.md) · [Features and dashboard](docs/features.md) · [Run autonomous scans](#how-a-market-scan-works)
 
-**Private market research with OpenShell and OpenClaw** is the default on Apple silicon and Linux in releases after v0.3.0. The same installer selects the desktop dashboard on Intel Macs. You can install without a GitHub account, Rust or a source checkout.
+**Private market research with OpenShell and OpenClaw**
+
+The full installer ships with the first release after v0.3.0. If [the latest release](https://github.com/weijianzhg/edgeforager/releases/latest) is still v0.3.0, use a [current build](#build-from-source). The older installer only provides the original quote dashboard.
+
+For the new release, run this on a supported host. The installer checks the download and installs it in your account. It needs no Rust toolchain or source checkout.
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
 ```
 
-**Check the version printed by the installer.** Through v0.3.0, follow the printed desktop setup command. For the new analyst installer, follow the prerequisites for [Apple silicon](docs/macos.md) or [Linux](docs/getting-started.md#prepare-for-analyst-scans). Live scans need a local OpenShell gateway. Then run these commands in your terminal.
+Follow the [Apple silicon](docs/macos.md) or [Linux](docs/getting-started.md#prepare-for-analyst-scans) prerequisites for live research. Then run these commands.
 
 ```bash
-export PATH="$HOME/.local/share/edgeforager-analyst:$PATH"
+export PATH="$HOME/.local/share/edgeforager:$PATH"
 edgeforager setup
 edgeforager dashboard
 ```
 
-Open [Findings](http://127.0.0.1:18895/) and choose **Start research**. To get phone notifications, [pair Telegram](docs/telegram.md). Run `edgeforager upgrade` or `edgeforager uninstall` to manage the selected installation. Both keep your profile and research.
+Keep the terminal open. In a browser on the same computer, open [Findings](http://127.0.0.1:18895/) and choose **Start research**. Check **Alerts** after the first scan. [Pair Telegram](docs/telegram.md) for phone notifications.
 
-**Prefer just the desktop dashboard?** Use the [desktop installer option](docs/desktop.md#install-the-package). It installs separately and keeps existing desktop bookmarks and sign-in preferences. Setup uses [OpenClaw](https://docs.openclaw.ai/install) and prints a private browser link.
+Repeat the PATH line in new terminals. [Upgrade or uninstall](docs/desktop.md#upgrade-or-uninstall) keeps your profile and research.
 
 ### Build from source
 
-To build the private analyst before the next release, follow the [Apple silicon](docs/macos.md#install-the-analyst-from-source) or [Linux](docs/getting-started.md#desktop-and-private-analyst-commands) instructions. For the desktop dashboard, use the commands below. Building from source requires stable Rust, Cargo and a C compiler (Xcode Command Line Tools on macOS or CMake and binutils on Linux). Setup requires [OpenClaw](https://docs.openclaw.ai/install).
-
-**macOS and Linux**
-
-For the desktop, use Rust and Cargo 1.89.0 or newer on macOS and 1.94.1 or newer on Linux. If Cargo cannot parse edition 2024, run `rustup update stable` (or `brew upgrade rust` for Homebrew Rust) before installing. The installer can use an installed stable toolchain without changing your default.
-
-```bash
-git clone https://github.com/weijianzhg/edgeforager.git
-cd edgeforager
-./install.sh
-export PATH="$HOME/.local/share/edgeforager:$PATH"
-edgeforager setup
-```
-
-In a new terminal, repeat the PATH line to use the [short commands](#commands). The installers leave your shell settings unchanged.
+Clone this repository and enter the checkout. On [Apple silicon](docs/macos.md#install-the-analyst-from-source), prepare the worker build tools first. On [Linux](docs/rust-install.md#ubuntu-build-tools), install the Rust build tools. Run `./install.sh` and use the same setup and dashboard commands above.
 
 ## How a market scan works
 

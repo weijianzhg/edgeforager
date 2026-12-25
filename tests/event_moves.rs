@@ -1,6 +1,7 @@
 #![cfg(analyst_host)]
 
 // Exercise watcher restarts and receipts with local fixtures for both external commands.
+mod common;
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::{fs, os::unix::fs::PermissionsExt, process::Command};
@@ -9,6 +10,7 @@ type Watcher<F> = (tempfile::TempDir, F);
 fn watcher(delivery: &str) -> Result<Watcher<impl Fn(i64, i64, i64) -> Result<Value>>> {
     let tmp = tempfile::tempdir()?;
     let dir = tmp.path();
+    let analyst = common::installed_analyst(dir)?;
     let home = dir.join(".edgeforager");
     fs::create_dir_all(&home)?;
     fs::create_dir(dir.join(".openclaw"))?;
@@ -51,6 +53,8 @@ exec "$@"
         r#"#!/bin/sh
 if [ "$1" = status ]; then
   printf '{"status":"connected","server":"https://127.0.0.1:17670"}'
+elif [ "$1 $2" = "sandbox create" ]; then
+  [ "$8" = --policy ] && grep -q public_market_feeds "$9" || exit 4
 elif [ "$1" = policy ]; then
   printf '{"status":"effective","sandbox":"%s","policy":{"network_policies":{"public_market_feeds":{}}}}' "$6"
 elif [ "$7" = depth-worker ]; then
@@ -90,8 +94,9 @@ fi
         let news = json!(news);
         let coverage = json!({"topics":5,"missing":missing,"items":5-missing,"retries":missing,
             "request_errors":missing*2,"parse_errors":0,"empty":0,"private":"RAW_ERROR"});
-        let o = Command::new(env!("CARGO_BIN_EXE_edgeforager"))
+        let o = Command::new(&analyst)
             .env_clear()
+            .env("EDGEFORAGER_ROOT", dir.join("no checkout"))
             .env("HOME", &dir)
             .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
             .env("NOW", ts.to_string())

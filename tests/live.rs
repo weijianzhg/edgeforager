@@ -66,23 +66,28 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
         cli.arg("live");
         cli
     };
-    for command in ["setup", "dashboard", "run", "watch"] {
-        let output = desktop().arg(command).output()?;
-        assert!(!output.status.success(), "{command}: {output:?}");
-        let message = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            message.contains(match command {
-                "setup" => "docs.openclaw.ai/install",
-                "watch" => "No prediction-market watch",
-                "dashboard" => "Run setup first",
-                _ => "Run Setup first",
-            }),
-            "{command}: {output:?}"
-        );
+    #[cfg(analyst_host)]
+    for args in [
+        &["setup", "--help"][..],
+        &["dashboard", "--help"],
+        &["run", "--help"],
+        &["watch", "--help"],
+        &["alerts", "pair", "--help"],
+        &["alerts", "test", "--help"],
+    ] {
+        let out = desktop().args(args).output()?;
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        if args[0] == "setup" {
+            assert!(String::from_utf8_lossy(&out.stdout).contains("--alerts-only"));
+        }
     }
-    for subcommand in ["pair", "test"] {
-        let output = desktop().args(["alerts", subcommand, "--help"]).output()?;
-        assert_eq!(output.status.code(), Some(2), "{output:?}");
+    #[cfg(analyst_host)]
+    {
+        let out = launch(setup).arg("--help").output()?;
+        assert!(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("--alerts-only"),
+            "{out:?}"
+        );
     }
     let missing = live().arg("--setup").output()?;
     assert!(!missing.status.success());
@@ -139,7 +144,8 @@ esac
         // Invalid input re-prompts gracefully instead of aborting the wizard.
         ("9\n1\nNVDA\nn\n", "question to demo/example", false),
     ] {
-        let mut child = launch(setup)
+        let mut child = live()
+            .arg("--setup")
             .stdin(Stdio::piped())
             .stderr(Stdio::piped())
             .stdout(Stdio::piped())
@@ -156,7 +162,7 @@ esac
             fs::remove_file(path.join("configured"))?;
         }
     }
-    let check = desktop().args(["setup", "--check"]).output()?;
+    let check = live().arg("--check").output()?;
     assert!(check.status.success(), "{check:?}");
     assert!(!path.join("live.json").exists());
     // `live setup` subcommand works identically to `live --setup` and accepts `q` to cancel.
@@ -201,7 +207,7 @@ esac
         path.join("live.json"),
         r#"{"model":"loop/test","symbol":"NVDA"}"#,
     )?;
-    let run = desktop().arg("run").output()?;
+    let run = live().output()?;
     assert!(
         !run.status.success() && String::from_utf8_lossy(&run.stderr).contains("fallback models"),
         "{run:?}"
@@ -227,13 +233,8 @@ esac
     let starter = path.join("live-starter.json");
     let paused = r#"{"name":"Demo","enabled":false,"minutes":10,"news":false,"revision":"test"}"#;
     fs::write(&starter, paused)?;
-    let watch = desktop().arg("watch").output()?;
-    assert!(
-        !watch.status.success() && String::from_utf8_lossy(&watch.stderr).contains("Watch paused")
-    );
+    let dashboard = live().arg("start").output()?;
     assert_eq!(fs::read_to_string(&starter)?, paused);
-    assert!(!path.join("live-session.json").exists());
-    let dashboard = desktop().arg("dashboard").output()?;
     let status = desktop().args(["live", "status"]).output()?;
     let stop = desktop().args(["live", "stop"]).output()?;
     assert!(
@@ -473,7 +474,7 @@ fn startup_is_opt_in_and_reversible_for_this_user() -> anyhow::Result<()> {
 }
 
 #[test]
-fn maintenance_only_manages_the_installed_desktop_copy() -> anyhow::Result<()> {
+fn maintenance_only_manages_the_installed_copy() -> anyhow::Result<()> {
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir()?;
     let root = dir.path();
@@ -497,7 +498,7 @@ fn maintenance_only_manages_the_installed_desktop_copy() -> anyhow::Result<()> {
     for action in ["upgrade", "uninstall"] {
         let out = launch(source).arg(action).output()?;
         assert!(!out.status.success());
-        assert!(String::from_utf8_lossy(&out.stderr).contains("installed desktop app"));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("installed app"));
     }
     assert!(exe.exists() && !profile.exists());
     fs::create_dir(&profile)?;
@@ -590,8 +591,19 @@ fn mac_source_install_checks_cargo_before_opening_the_manifest() -> anyhow::Resu
         fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
         Ok(())
     };
-    stub(bin.join("uname"), "echo Darwin")?;
-    stub(bin.join("rustc"), "echo rustc 1.89.0")?;
+    stub(
+        bin.join("uname"),
+        "case $1 in -s) echo Darwin;; -m) echo arm64;; esac",
+    )?;
+    fs::create_dir(root.join("deploy"))?;
+    fs::copy(
+        "deploy/macos-analyst.sh",
+        root.join("deploy/macos-analyst.sh"),
+    )?;
+    for tool in ["cargo-zigbuild", "greadlink", "gtimeout", "cmake"] {
+        stub(bin.join(tool), "exit 0")?;
+    }
+    stub(bin.join("rustc"), "echo rustc 1.94.1")?;
     stub(
         bin.join("cargo"),
         r#"
@@ -616,7 +628,7 @@ exit 1"#,
     let error = String::from_utf8_lossy(&failure.stderr);
     assert!(!failure.status.success());
     for hint in [
-        "1.89.0",
+        "1.94.1",
         "cargo 1.74.0",
         "rustup update stable",
         "brew upgrade rust",
@@ -624,15 +636,21 @@ exit 1"#,
         assert!(error.contains(hint), "{error}");
     }
     assert!(!root.join("wrong-cargo").exists());
-    stub(stable.join("rustc"), "echo rustc 1.89.0")?;
+    stub(stable.join("rustc"), "echo rustc 1.94.1")?;
     stub(
         stable.join("cargo"),
         r#"
-if [ "$1" = --version ]; then echo cargo 1.89.0; exit 0; fi
-[ "$*" = 'build --release --locked --target-dir target --bin edgeforager' ] || exit 1
-mkdir -p target/release
-printf '%s\n' '#!/bin/sh' 'echo edgeforager 0.3.0' > target/release/edgeforager
-chmod +x target/release/edgeforager"#,
+if [ "$1" = --version ]; then echo cargo 1.94.1; exit 0; fi
+if [ "$1" = zigbuild ]; then
+  mkdir -p target/aarch64-unknown-linux-gnu/release
+  touch target/aarch64-unknown-linux-gnu/release/edgeforager
+  exit 0
+fi
+[ -f "$EDGEFORAGER_GUEST_BIN" ] || exit 1
+[ "$*" = 'build --locked --release --features macos-analyst --target-dir target/macos-analyst --bin edgeforager' ] || exit 1
+mkdir -p target/macos-analyst/release
+printf '%s\n' '#!/bin/sh' 'echo edgeforager 0.3.0' > target/macos-analyst/release/edgeforager
+chmod +x target/macos-analyst/release/edgeforager"#,
     )?;
     // An old ~/.cargo/bin must not hide a working Homebrew pair on PATH.
     let preferred =
@@ -675,7 +693,7 @@ fn maintenance_refuses_linked_directories_and_unrelated_programs() -> anyhow::Re
     for action in ["uninstall", "upgrade"] {
         let result = run(&standalone, action)?;
         assert!(!result.status.success());
-        assert!(String::from_utf8_lossy(&result.stderr).contains("installed desktop app"));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("installed app"));
         assert!(standalone.is_file());
     }
     fs::remove_file(link)?;

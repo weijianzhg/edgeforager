@@ -200,8 +200,9 @@ fn daily_findings_respect_mute_setting_and_are_idempotent() -> Result<()> {
 #[test]
 fn telegram_commands_require_a_terminal_and_an_authorized_owner() -> Result<()> {
     let env = MonitorEnv::new()?;
+    let analyst = common::installed_analyst(&env.dir)?;
     let alerts = |subcommand: &str| {
-        Command::new(env!("CARGO_BIN_EXE_edgeforager"))
+        Command::new(&analyst)
             .env_clear()
             .env("HOME", &env.dir)
             .env("PATH", &env.dir)

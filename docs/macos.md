@@ -1,21 +1,21 @@
 # Private research on Apple silicon
 
-Run EdgeForager and Telegram alerts on the Mac itself. The analyst runs as a native ARM64 process. OpenShell runs the Linux collector, OpenClaw analyst and verifier inside local sandboxes. No separate Linux computer or SSH connection is needed. Intel Macs can use the [browser dashboard](desktop.md).
+Run EdgeForager and Telegram alerts on the Mac itself. The analyst runs as a native ARM64 process. OpenShell runs the Linux collector, OpenClaw analyst and verifier inside local sandboxes. No separate Linux computer or SSH connection is needed. Intel Macs are unsupported.
 
 ## Install the private analyst
 
-Use a native terminal on an Apple silicon Mac. Run `uname -m` and check for `arm64`. A terminal running under Rosetta will select the Intel desktop.
+Use a native terminal on an Apple silicon Mac. Run `uname -m` and check for `arm64`. If you see `x86_64` on Apple silicon, reopen Terminal without Rosetta before installing.
 
 **In releases after v0.3.0**, the standard installer includes the analyst, its matching Linux worker, sandbox policies, model catalog and replay data. It needs no Rust, Zig, Python or source checkout. The v0.3.0 installer still installs the desktop only.
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
-export PATH="$HOME/.local/share/edgeforager-analyst:$PATH"
+export PATH="$HOME/.local/share/edgeforager:$PATH"
 command -v edgeforager
 edgeforager models list
 ```
 
-Repeat the PATH line in new terminals. Use `edgeforager upgrade` to update this installation or `edgeforager uninstall` to remove it. Stop running scans first. Both commands keep your research, profile and any [separate desktop installation](desktop.md).
+Repeat the PATH line in new terminals. Use `edgeforager upgrade` to update this installation or `edgeforager uninstall` to remove it. Stop running scans first. Both commands keep your research and profile.
 
 ## Prepare for local scans
 
@@ -35,13 +35,13 @@ python3 -m venv target/worker-tools
 source target/worker-tools/bin/activate
 python3 -m pip install cargo-zigbuild==0.25.1 ziglang==0.14.1
 export PATH="$(python3 -c 'import ziglang; print(ziglang.__path__[0])'):$PATH"
-./install.sh --analyst
-./install.sh --check --analyst
-export PATH="$HOME/.local/bin:$PATH"
+./install.sh
+./install.sh --check
+export PATH="$HOME/.local/share/edgeforager:$PATH"
 command -v edgeforager
 ```
 
-Keep the checkout in place. The installer links the analyst launcher into `~/.local/bin` if the name is free. If another installation owns the name, use `./edgeforager` in this checkout. After updating the checkout, reactivate the build environment, repeat the Zig PATH line and rerun `./install.sh --analyst`. The host embeds the worker built from that checkout.
+The installed executable embeds the matching sandbox worker, model catalog, policies and replay data. You can move the checkout after installation. To update from source, reactivate the build environment, repeat the Zig PATH line and run `./install.sh --upgrade`.
 
 ## Start research
 

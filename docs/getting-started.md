@@ -2,18 +2,17 @@
 
 [README](../README.md) · [Features and dashboard](features.md) · [FAQ](faq.md) · [Troubleshooting](#troubleshooting)
 
-Start with a Polymarket and Kalshi watch on your own computer. The private analyst runs on Linux and [Apple silicon Macs](macos.md). Windows is currently unsupported. In releases after v0.3.0 the [standard installer](../README.md#install-and-get-started) selects the private analyst on both. Use the PATH command printed by the installer. For a checkout or extracted package, replace `edgeforager` with `./edgeforager` from its root.
+Start with a Polymarket and Kalshi watch on your own computer. The private analyst runs on Linux and [Apple silicon Macs](macos.md). Intel Macs and Windows are unsupported. In releases after v0.3.0 the [standard installer](../README.md#install-and-get-started) provides the complete package on both. Use the PATH command printed by the installer. For a checkout or extracted package, replace `edgeforager` with `./edgeforager` from its root.
 
 | Your environment | Where to start | What to look for |
 |---|---|---|
-| Linux or macOS | [Install and choose an OpenClaw model](desktop.md) | A private localhost link to a running quote dashboard and an analysis from your model |
 | Apple silicon with a local OpenShell gateway | [Install the Mac analyst and pair Telegram](macos.md) | A private scan on your Mac |
 | Linux with a connected OpenShell gateway | [Start the Linux analyst](#from-live-quotes-to-a-research-card) | A timestamped quote in **Findings** |
 | Linux GPU or DGX Spark | [Check the GPU, model and gateway](linux-gpu.md), then run `./install.sh --gpu` with an installed catalog model | A baseline on **Alerts** after you start research |
 | Existing Ubuntu EC2 instance | [Use the prebuilt package](ec2-developer.md#first-login-on-a-fresh-host) with a connected gateway, or [build from source](#prepare-a-fresh-ubuntu-ec2-instance) | A quote on the [forwarded dashboard](ec2-developer.md#open-the-dashboard) |
 | New Amazon EC2 workspace | [Launch a temporary trial](ec2-launch.md) with your team’s launcher | A private dashboard and a live NVDA quote |
-| Linux or macOS with a current source build | [Replay the bundled quotes](#first-replay) without a GPU, model or gateway | One signal with a one-minute follow-up |
-| Linux or macOS with a source build | [Connect 34 public financial data sources](sources.md) without API keys, Python or a model | A saved topic snapshot in **Saved market data** on your dashboard |
+| Linux or Apple silicon with a current source build | [Replay the bundled quotes](#first-replay) without a GPU, model or gateway | One signal with a one-minute follow-up |
+| Linux or Apple silicon with a source build | [Connect 34 public financial data sources](sources.md) without API keys, Python or a model | A saved topic snapshot in **Saved market data** on your dashboard |
 
 For private research, choose a [local model or endpoint](#local-inference) or [Amazon Bedrock](#amazon-bedrock). EC2 resources and Bedrock calls can incur charges. Hosted inference sends prompts and tool results to AWS, including any private data they contain.
 
@@ -84,22 +83,18 @@ cargo run --locked -- backtest --idea config/ideas/small-gap.json --holdout-from
 
 In the JSON output, `strategy` should show one signal, one observed follow-up and zero positive follow-ups. The [same route](base-calibration.md#a-real-example) no longer covered costs a minute later. Add `--engine parallel` for a batch. To use the Linux launcher and check its prerequisites, see [replay with the bundled data](rust-install.md#replay-with-the-bundled-data).
 
-## Desktop and private analyst commands
+## Analyst commands
 
-Use the [release installer](../README.md#install-and-get-started) after v0.3.0 or a build from this checkout. The v0.3.0 desktop releases predate the new commands. For the [shared desktop commands](../README.md#commands), use the [installed desktop directory on PATH](../README.md#build-from-source). For the offline examples below you can also prefix the command with `cargo run --locked --`.
+[All six commands](../README.md#commands) are available on Linux and Apple silicon with a current package. Run `export PATH="$HOME/.local/share/edgeforager:$PATH"` in each terminal. Check `command -v edgeforager` before starting a scan. In a checkout or extracted Ubuntu package you can use `./edgeforager` from the project directory.
 
-With a release installation, put `$HOME/.local/share/edgeforager-analyst` first on PATH for private research. On Linux or [Apple silicon](macos.md), `./edgeforager` in a prepared checkout or analyst package runs the private analyst. To use the same short commands in Bash or zsh, run `./install.sh --analyst` in a checkout and put `$HOME/.local/bin` first on PATH with `export PATH="$HOME/.local/bin:$PATH"`. Check `command -v edgeforager` before running a scan. The installer preserves an existing launcher. If it points elsewhere, use `./edgeforager` in the intended checkout.
+| Task | Commands and requirements |
+|---|---|
+| Monitoring | `setup`, `dashboard`, `watch` and [Telegram alerts](telegram.md) |
+| Public data | [Sources](sources.md), snapshots, MCP and OpenShell collection |
+| Planning | `evidence --question "Compare NVDA and QQQ"`, `collection` and `collect --dry-run` |
+| Historical analysis | `backtest`, `score-panel`, `validate --offline --idea` and sandbox verification |
 
-| Task | Desktop on Linux and macOS | Private analyst on Linux and Apple silicon |
-|---|---|---|
-| Desktop monitoring | `live --setup`, ticker analysis, prediction watch, dashboard, sign-in and maintenance | Scheduled private scans, research cards, working hours and Telegram alerts |
-| Public data | [Sources](sources.md), snapshots, local history and MCP | Archiving through OpenShell with `collect` |
-| Planning | `evidence --question "Compare NVDA and QQQ"`, `collection`, `collect --dry-run` | Model-assisted evidence planning and automatic collection |
-| Historical analysis | `backtest`, `score-panel`, `validate --offline --idea` | Sandbox verification, model-designed tests, research and swarm jobs |
-
-The installed desktop wizard is `edgeforager setup` on every platform. The older `live --setup` form still works. The private analyst launcher uses `setup` for the private profile. Planning commands work locally. Changes to `collection` affect the analyst plan, separately from desktop ticker and provider settings. An offline validation saves a **host-only** record with no sandbox attestation. Use a UTF-8 JSON file for your idea, panel or mandate.
-
-The standalone executable includes the small replay archive and public planning defaults. Supply your own idea file or use [the example](../config/ideas/small-gap.json). Set `EDGEFORAGER_ROOT` to a checkout to use its configuration and replay files. Set `EDGEFORAGER_HOME` separately to select a profile and its saved history.
+An offline validation saves a **host-only** record with no sandbox attestation. The installed executable uses its own model catalog, policies, public defaults and small replay archive. Supply your own UTF-8 idea file or use [the example](../config/ideas/small-gap.json). Use the checkout launcher to work with a modified configuration. Set `EDGEFORAGER_HOME` separately to select a profile and its saved history.
 
 To access the full analyst from any desktop with OpenSSH, replace `research-host` with your [configured Linux host](#ec2-over-ssh) and run this in a terminal.
 
@@ -107,7 +102,7 @@ To access the full analyst from any desktop with OpenSSH, replace `research-host
 ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:18895:127.0.0.1:18895 research-host
 ```
 
-Inside the SSH session, open the Linux checkout and follow [the analyst setup](#from-live-quotes-to-a-research-card). Keep the connection open for the [private dashboard](http://127.0.0.1:18895/). The Linux host runs the analyst and stores its profile and research. Desktop settings are separate.
+Inside the SSH session, open the Linux checkout and follow [the analyst setup](#from-live-quotes-to-a-research-card). Keep the connection open for the [private dashboard](http://127.0.0.1:18895/). The Linux host runs the analyst and stores its profile and research.
 
 ## Collection controls
 

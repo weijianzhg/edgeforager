@@ -27,23 +27,13 @@ pub(super) fn installed_exe() -> Result<PathBuf> {
     #[cfg(windows)]
     let exe = PathBuf::from(env::var_os("LOCALAPPDATA").context("Missing LOCALAPPDATA")?)
         .join("Programs/EdgeForager/edgeforager.exe");
-    verify_install(exe)
-}
-
-#[cfg(analyst_host)]
-pub(crate) fn installed_analyst() -> Option<PathBuf> {
-    let path = env::home_dir()?.join(".local/share/edgeforager-analyst/edgeforager");
-    verify_install(path).ok()
-}
-
-fn verify_install(exe: PathBuf) -> Result<PathBuf> {
     ensure!(
         exe.is_absolute()
             && exe.parent().is_some_and(|dir| !dir.is_symlink())
             && !exe.is_symlink()
             && exe.is_file()
             && exe.canonicalize()? == env::current_exe()?.canonicalize()?,
-        "Run this command with the installed desktop app at {}",
+        "Run this command with the installed app at {}",
         exe.display()
     );
     Ok(exe)
@@ -51,20 +41,9 @@ fn verify_install(exe: PathBuf) -> Result<PathBuf> {
 
 impl Maintenance {
     pub fn run(self) -> Result<()> {
-        #[cfg(analyst_host)]
-        let analyst = installed_analyst();
-        #[cfg(not(analyst_host))]
-        let analyst = None::<PathBuf>;
-        let desktop = analyst.is_none();
-        let exe = analyst.map_or_else(installed_exe, Ok)?;
+        let exe = installed_exe()?;
         match self {
             Self::Uninstall => {
-                // Analyst installations never own the desktop sign-in entry.
-                if !desktop {
-                    fs::remove_file(exe)?;
-                    println!("Private analyst uninstalled. Settings and data have been kept.");
-                    return Ok(());
-                }
                 dashboard::run(dashboard::Action::Stop)?;
                 autostart::configure(autostart::Setting::Off)?;
                 #[cfg(unix)]
@@ -84,36 +63,28 @@ impl Maintenance {
                 }
                 #[cfg(windows)]
                 self_replace::self_delete()?;
-                println!("EdgeForager desktop uninstalled. Your settings and data have been kept.");
+                println!("EdgeForager uninstalled. Your settings and data have been kept.");
             }
             Self::Upgrade => {
                 let Some(update) = download(&exe)? else {
                     println!("No newer stable release is available.");
                     return Ok(());
                 };
-                if desktop {
-                    dashboard::run(dashboard::Action::Stop)?;
-                } else {
-                    verify_analyst(&update)?;
-                }
+                #[cfg(analyst_host)]
+                verify_analyst(&update)?;
+                dashboard::run(dashboard::Action::Stop)?;
                 #[cfg(unix)]
                 update.persist(&exe)?;
                 #[cfg(windows)]
                 self_replace::self_replace(&update)?;
-                if desktop {
-                    println!(
-                        "EdgeForager upgraded. Run {} live start to resume your dashboard.",
-                        exe.display()
-                    );
-                } else {
-                    println!("Private analyst upgraded. Restart any running scans to use it.");
-                }
+                println!("EdgeForager upgraded. Restart any running scans to use it.");
             }
         }
         Ok(())
     }
 }
 
+#[cfg(analyst_host)]
 fn verify_analyst(path: &Path) -> Result<()> {
     ensure!(
         Command::new(path)
@@ -128,12 +99,10 @@ fn verify_analyst(path: &Path) -> Result<()> {
 
 fn asset() -> Result<&'static str> {
     match (env::consts::OS, env::consts::ARCH) {
-        ("macos", "aarch64" | "x86_64") => Ok("edgeforager-macos"),
+        ("macos", "aarch64") => Ok("edgeforager-macos-arm64"),
         ("linux", "aarch64") => Ok("edgeforager-linux-arm64"),
         ("linux", "x86_64") => Ok("edgeforager-linux-x64"),
-        ("windows", "aarch64") => Ok("edgeforager-windows-arm64.exe"),
-        ("windows", "x86_64") => Ok("edgeforager-windows-x64.exe"),
-        _ => anyhow::bail!("No desktop release for this platform"),
+        _ => anyhow::bail!("No private analyst release for this platform"),
     }
 }
 
@@ -262,7 +231,7 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(unix)]
+    #[cfg(analyst_host)]
     #[test]
     fn analyst_upgrade_rejects_a_desktop_only_binary() -> Result<()> {
         let dir = tempfile::tempdir()?;

@@ -1,4 +1,4 @@
-//! Shared desktop commands. Only the private analyst can start OpenShell workers.
+//! One private analyst command set for installed and source builds.
 #[cfg(analyst_host)]
 mod private;
 
@@ -32,6 +32,7 @@ enum Analyst {
     Shared(Cmd),
 }
 
+#[cfg(not(analyst_host))]
 #[derive(Parser)]
 #[command(
     name = "edgeforager",
@@ -211,20 +212,20 @@ impl Collection {
     }
 }
 
+#[cfg(analyst_host)]
 pub fn run() -> Result<()> {
-    // The analyst launcher runs the checkout/package binary. Its
-    // installed desktop copy uses the shared desktop commands.
-    #[cfg(analyst_host)]
-    if !crate::live::is_installed_desktop() {
-        let command = Analyst::parse();
-        let _resources = crate::live::installed_analyst()
-            .map(|_| crate::bundle::unpack())
-            .transpose()?;
-        return match command {
-            Analyst::Private(command) => private::run(command),
-            Analyst::Shared(command) => shared(command),
-        };
+    let command = Analyst::parse();
+    let _resources = crate::live::is_installed()
+        .then(crate::bundle::unpack)
+        .transpose()?;
+    match command {
+        Analyst::Private(command) => private::run(command),
+        Analyst::Shared(command) => shared(command),
     }
+}
+
+#[cfg(not(analyst_host))]
+pub fn run() -> Result<()> {
     use crate::live::Live;
     match Desktop::parse() {
         Desktop::Setup { check: true, .. } => Live::for_check().run(),
@@ -300,6 +301,7 @@ mod tests {
     #[test]
     fn cli_contract() {
         use clap::CommandFactory;
+        #[cfg(not(analyst_host))]
         Desktop::command().debug_assert();
         #[cfg(analyst_host)]
         {
