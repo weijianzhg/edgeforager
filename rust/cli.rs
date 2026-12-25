@@ -16,7 +16,11 @@ use std::io;
 #[command(
     name = "edgeforager",
     version,
-    about = "Market monitoring, evidence planning and historical research"
+    about = if cfg!(target_os = "linux") {
+        "Private market research with OpenShell and OpenClaw"
+    } else {
+        "EdgeForager — guided market research with automatic hardware detection"
+    }
 )]
 struct Cli {
     #[command(subcommand)]
