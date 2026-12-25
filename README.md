@@ -8,7 +8,7 @@
 
 **EdgeForager is a free, open-source AI market research analyst you run on your own computer.** Choose the markets you follow and the questions you want to investigate. EdgeForager watches for changes, saves the evidence and checks whether the data supports an idea. It has no wallet or signing keys and never places orders.
 
-[Install](#install-and-get-started) · [Native support](#native-support) · [Commands](#commands) · [Market data sources](docs/sources.md) · [Example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Website](https://tunedtensor.com/edgeforager)
+[Install](#install-and-get-started) · [Documentation](https://tunedtensor.com/edgeforager/docs) · [Native support](#native-support) · [Commands](#commands) · [Market data sources](docs/sources.md) · [Example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Website](https://tunedtensor.com/edgeforager)
 
 ## What can I use it for?
 
@@ -39,15 +39,16 @@
 
 ## Commands
 
-Use the same commands in Bash or zsh on every supported host. Run setup first.
+Use Bash or zsh on Linux or Apple silicon. [Install and set up EdgeForager](#install-and-get-started) before your first scan.
 
 | Command | What it does |
 |---|---|
 | `edgeforager setup` | Create or edit your private profile |
 | `edgeforager dashboard` | Serve the local research dashboard at [127.0.0.1:18895](http://127.0.0.1:18895/) |
 | `edgeforager run` | Analyze one snapshot |
+| `edgeforager watch --cycles 1` | Check all enabled mandates once |
 | `edgeforager watch` | Repeat scans on the saved schedule |
-| `edgeforager alerts pair` | Pair a private Telegram chat |
+| `edgeforager alerts pair --qr` | [Pair a private Telegram chat](https://tunedtensor.com/edgeforager/docs#telegram) |
 | `edgeforager alerts test` | Send one test to the paired chat |
 
 ## Watch Polymarket and Kalshi
@@ -68,8 +69,6 @@ Suppose a contract on a June rate cut goes from **40¢ to 47¢** on Polymarket. 
 ![Illustrative alert for a simulated June rate cut contract showing the price move, liquidity and venue rules](docs/screenshots/prediction-example.jpg)
 
 The first scan records a baseline. [Later scans](docs/operations.md#prediction-market-price-alerts) flag moves strictly over 15% with both prices from 10¢ to below 90¢. A related story gives background. It cannot establish why the price changed.
-
-**On first setup**, press Enter to accept the watch and Enter again to save with local notifications. You can edit, pause or delete it later. For model-backed research, answer **no** to choose your markets and model in the [setup wizard](docs/desktop.md#run-setup).
 
 <details>
 <summary>See a stock research card and its Telegram alert</summary>
@@ -108,31 +107,46 @@ EdgeForager connects directly to the providers using native Rust connectors buil
 
 ## Install and get started
 
-[Installation by environment](docs/getting-started.md) · [Features and dashboard](docs/features.md) · [Run autonomous scans](#how-a-market-scan-works)
+Use Bash or zsh on **Linux (x64 or ARM64)** or an **Apple silicon Mac**. Run each command separately in the same terminal. If you have the v0.3.0 quote dashboard, [stop the old monitor before installing](https://tunedtensor.com/edgeforager/docs#maintenance).
 
-**Private market research with OpenShell and OpenClaw**
-
-Run this on a supported host. The installer checks the download and installs it in your account. It needs no Rust toolchain or source checkout.
+**1. Install the package.** The installer verifies the download and installs it in your account. No Rust toolchain or source checkout is needed.
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
 ```
 
-Follow the [Apple silicon](docs/macos.md) or [Linux](docs/getting-started.md#prepare-for-analyst-scans) prerequisites for live research. Then run these commands.
+**2. Add EdgeForager to this terminal.** Repeat this step in each new terminal.
 
 ```bash
 export PATH="$HOME/.local/share/edgeforager:$PATH"
+```
+
+**3. Run guided setup.**
+
+```bash
 edgeforager setup
+```
+
+- **Watch Polymarket and Kalshi.** On a new profile, press Enter twice to accept the ten-minute watch and save with local notifications. The watch runs without a model. Each scan can make hundreds of public requests, including Google News searches.
+- **Ask your own question.** Answer `n` at the watch prompt. Choose your markets, question and model using the [stock comparison example](https://tunedtensor.com/edgeforager/docs#mandate). Existing profiles go straight to market selection.
+
+**4. Start the dashboard.**
+
+```bash
 edgeforager dashboard
 ```
 
-Keep the terminal open. In a browser on the same computer, open [Findings](http://127.0.0.1:18895/) and choose **Start research**. Check **Alerts** after the first scan. [Pair Telegram](docs/telegram.md) for phone notifications.
+Keep the terminal open. Live scans need a [connected OpenShell gateway](https://tunedtensor.com/edgeforager/docs#setup). On Apple silicon, run `brew install coreutils` and use a local gateway. In a second terminal, run `openshell status -o json` and look for `connected`.
 
-Repeat the PATH line in new terminals. [Upgrade or uninstall](docs/desktop.md#upgrade-or-uninstall) keeps your profile and research.
+Open [the local dashboard](http://127.0.0.1:18895/) and choose **Findings → Start research**. [Monitor the run](https://tunedtensor.com/edgeforager/docs#monitor) in **Activity → Latest checks**. The starter watch records a baseline on its first scan. Look under **Settings → Alerts** for later price moves.
+
+### Upgrade or uninstall
+
+If research is running, select **Stop** in **Findings** and wait for cleanup. Press Ctrl+C in the dashboard terminal. On v0.4.0 or later, use `edgeforager upgrade` to install the latest stable release or `edgeforager uninstall` to remove the app. Both preserve your profile, research and models.
 
 ### Build from source
 
-Clone this repository and enter the checkout. On [Apple silicon](docs/macos.md#install-the-analyst-from-source), prepare the worker build tools first. On [Linux](docs/rust-install.md#ubuntu-build-tools), install the Rust build tools. Run `./install.sh` and use the same setup and dashboard commands above.
+Clone this repository and enter the checkout. On [Apple silicon](docs/macos.md#install-the-analyst-from-source), prepare the worker build tools first. On [Linux](docs/rust-install.md#ubuntu-build-tools), install the Rust build tools. Run `./install.sh`, then follow steps 2–4 above.
 
 ## How a market scan works
 
@@ -140,7 +154,7 @@ For research cards, scheduled scans and Telegram alerts, see the [private analys
 
 [![The Rust host saves public data from the collector, gives OpenClaw a copy with private instructions, repeats the verifier’s checks and sends results to the local dashboard and optional Telegram alerts.](docs/market-scan.jpg)](docs/market-scan.jpg)
 
-[Architecture](ARCHITECTURE.md) · [Example reports](docs/reports/README.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Third-party terms](CONTRIBUTING.md#third-party-terms)
+[Installation by environment](docs/getting-started.md) · [Features and dashboard](docs/features.md) · [Architecture](ARCHITECTURE.md) · [Example reports](docs/reports/README.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Third-party terms](CONTRIBUTING.md#third-party-terms)
 
 ## Get involved
 
