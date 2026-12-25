@@ -1,5 +1,12 @@
 # EdgeForager
 
+[![CI on main](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml?query=branch%3Amain)
+[![Desktop installer checks](https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml/badge.svg)](https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/weijianzhg/edgeforager)](https://github.com/weijianzhg/edgeforager/releases/latest)
+[![Open issues](https://img.shields.io/github/issues/weijianzhg/edgeforager)](https://github.com/weijianzhg/edgeforager/issues)
+[![Open bugs](https://img.shields.io/github/issues/weijianzhg/edgeforager/bug?label=bugs)](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue+is%3Aopen+label%3Abug)
+[![Open pull requests](https://img.shields.io/github/issues-pr/weijianzhg/edgeforager)](https://github.com/weijianzhg/edgeforager/pulls)
+
 <a href="docs/mascot.md"><img align="right" src="src/assets/mo-solo.png" width="104" alt="Mo, the EdgeForager scout"></a>
 
 **EdgeForager is a free, open-source AI market research analyst you run on your own computer.** Choose the markets you follow and the questions you want to investigate. EdgeForager watches for changes, saves the evidence and checks whether the data supports an idea. It has no wallet or signing keys and never places orders.
@@ -178,9 +185,7 @@ For research cards, scheduled scans and Telegram alerts, see the [Linux analyst 
 
 ## Health and test coverage
 
-[![CI on main](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml?query=branch%3Amain) · [Desktop packaging runs](https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml) · [Reproduce coverage](CONTRIBUTING.md#measure-test-coverage)
-
-The badge tracks `main`. The following snapshot was measured on Linux x64 on 25 December 2026 at [3be686a](https://github.com/weijianzhg/edgeforager/commit/3be686ad5eddd9357ee315c5e90b73be1ca1b8ff).
+The CI badge tracks `main`. We measured [line coverage](CONTRIBUTING.md#measure-test-coverage) on Linux x64 on 25 December 2026 at [3be686a](https://github.com/weijianzhg/edgeforager/commit/3be686ad5eddd9357ee315c5e90b73be1ca1b8ff).
 
 | Test suite | Passed | Line coverage |
 |---|---:|---:|
@@ -188,9 +193,9 @@ The badge tracks `main`. The following snapshot was measured on Linux x64 on 25 
 | Dashboard JavaScript under `rust/web/` | 17 | 7.59% (187 / 2,463) |
 | EC2 launcher | 2 | Unmeasured |
 
-The standard run skipped two opt-in tests for OpenClaw memory and the OpenShell gateway. The JavaScript suite leaves `app.js`, `reports.js` and `validation.js` uncovered.
+The standard run skipped two opt-in tests. OpenClaw memory passed separately. The live OpenShell gateway test remains unverified. The JavaScript suite leaves `app.js`, `reports.js` and `validation.js` uncovered.
 
-At `864a6d6`, [Windows x64 CI](https://github.com/weijianzhg/edgeforager/actions/runs/51786884426) passed 129 Rust tests and a PowerShell replay. The [installer checks in the grid](https://github.com/weijianzhg/edgeforager/actions/runs/51786884395) exercised five native targets and verified the Intel slice of the universal Mac binary. These checks do not cover physical GPUs, sign-in after reboot, live inference or Telegram delivery.
+At [7ad3ad7](https://github.com/weijianzhg/edgeforager/commit/7ad3ad798c13b1d414484b1c8f588372fdb6aa43), [Windows x64 CI](https://github.com/weijianzhg/edgeforager/actions/runs/51790856934) passed 129 Rust tests and checked the four desktop commands and offline replay in PowerShell. The [installer checks in the grid](https://github.com/weijianzhg/edgeforager/actions/runs/51790856908) exercised five native targets and verified the Intel slice of the universal Mac binary. These checks do not cover physical GPUs, sign-in after reboot, live inference or Telegram delivery.
 
 ## Get involved
 
