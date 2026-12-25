@@ -8,7 +8,7 @@
 
 **EdgeForager is a free, open-source AI market research analyst you run on your own computer.** Choose the markets you follow and the questions you want to investigate. EdgeForager watches for changes, saves the evidence and checks whether the data supports an idea. It has no wallet or signing keys and never places orders.
 
-[Install](#install-and-get-started) · [Native support](#native-support) · [Commands](#commands) · [Health and coverage](#health-and-test-coverage) · [Market data sources](docs/sources.md) · [Example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Website](https://tunedtensor.com/edgeforager)
+[Install](#install-and-get-started) · [Native support](#native-support) · [Commands](#commands) · [Market data sources](docs/sources.md) · [Example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Website](https://tunedtensor.com/edgeforager)
 
 ## What can I use it for?
 
@@ -26,14 +26,16 @@ The **desktop version** runs in the background on your computer. Setup prints a 
 
 This grid covers [current builds](#build-from-source). The v0.3.0 installers include the desktop watch and predate the shared commands and offline tools. Only features that run on the listed host count here.
 
-| Operating system | Processor | Browser dashboard and offline tools | OpenShell analyst and Telegram | Desktop installer check |
-|---|---|---|---|---|
-| Linux (Ubuntu 24.04) | Intel or AMD x64 | Yes | Yes | Passed |
-| Linux (Ubuntu 24.04) | ARM64, including DGX Spark | Yes | Yes | Passed on ARM64 |
-| macOS | Apple silicon (ARM64) | Yes | No | Passed |
-| macOS | Intel x64 | Yes | No | Built only |
-| Windows PowerShell | Intel or AMD x64 | Yes | No | Passed |
-| Windows PowerShell | ARM64 | Yes | No | Passed |
+| Operating system | Processor | Browser dashboard and offline tools | OpenShell analyst and Telegram |
+|---|---|---|---|
+| Linux (Ubuntu 24.04) | Intel or AMD x64 | Yes | Yes |
+| Linux (Ubuntu 24.04) | ARM64, including DGX Spark | Yes | Yes |
+| macOS | Apple silicon (ARM64) | Yes | No |
+| macOS | Intel x64 | Yes | No |
+| Windows PowerShell | Intel or AMD x64 | Yes | No |
+| Windows PowerShell | ARM64 | Yes | No |
+
+The [release workflow](.github/workflows/release.yml) builds a universal Mac binary and runs the installer on Apple silicon. It checks the Intel build without running it.
 
 - **All desktops** support [ticker analysis, prediction watches and startup at sign-in](docs/desktop.md). Setup needs OpenClaw and a local or hosted model.
 - **All six targets** support [34 public data sources](docs/sources.md), snapshots, MCP, [planning and offline replay](docs/getting-started.md#desktop-and-linux-analyst-commands) without a GPU or model.
@@ -181,20 +183,6 @@ For research cards, scheduled scans and Telegram alerts, see the [Linux analyst 
 [![The Rust host saves public data from the collector, gives OpenClaw a copy with private instructions, repeats the verifier’s checks and sends results to the local dashboard and optional Telegram alerts.](docs/market-scan.jpg)](docs/market-scan.jpg)
 
 [Architecture](ARCHITECTURE.md) · [Example reports](docs/reports/README.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Third-party terms](CONTRIBUTING.md#third-party-terms)
-
-## Health and test coverage
-
-The CI badge tracks `main`. We measured [line coverage](CONTRIBUTING.md#measure-test-coverage) on Linux x64 on 25 December 2026 at [3be686a](https://github.com/weijianzhg/edgeforager/commit/3be686ad5eddd9357ee315c5e90b73be1ca1b8ff).
-
-| Test suite | Passed | Line coverage |
-|---|---:|---:|
-| Rust under `rust/` including inline tests | 275 | 62.11% (15,935 / 25,658) |
-| Dashboard JavaScript under `rust/web/` | 17 | 7.59% (187 / 2,463) |
-| EC2 launcher | 2 | Unmeasured |
-
-The standard run skipped two opt-in tests. OpenClaw memory passed separately. The live OpenShell gateway test remains unverified. The JavaScript suite leaves `app.js`, `reports.js` and `validation.js` uncovered.
-
-At [7ad3ad7](https://github.com/weijianzhg/edgeforager/commit/7ad3ad798c13b1d414484b1c8f588372fdb6aa43), [Windows x64 CI](https://github.com/weijianzhg/edgeforager/actions/runs/51790856934) passed 129 Rust tests and checked the four desktop commands and offline replay in PowerShell. The [installer checks in the grid](https://github.com/weijianzhg/edgeforager/actions/runs/51790856908) exercised five native targets and verified the Intel slice of the universal Mac binary. These checks do not cover physical GPUs, sign-in after reboot, live inference or Telegram delivery.
 
 ## Get involved
 
