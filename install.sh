@@ -45,7 +45,8 @@ if (( $# == 1 )) && [[ "$1" == --help || "$1" == -h ]]; then
 fi
 if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninstall ]]; }; then
   cd "$(dirname "${BASH_SOURCE[0]}")"
-  export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.local/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
+  # Preserve a working toolchain selected by the caller (including Homebrew).
+  export PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
   dest="$HOME/.local/share/edgeforager"
   installed="$dest/edgeforager"
   legacy="$HOME/.local/share/edgeforager-live/edgeforager"
@@ -56,6 +57,15 @@ if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninsta
   if [[ -L "$dest" || -L "$installed" || -d "$installed" ]]; then
     echo "Expected an installed executable at $installed. Refusing to manage a link or directory." >&2
     exit 1
+  fi
+  if [[ -e "$current" ]]; then
+    # A successful "live stop" alone does not identify an EdgeForager install.
+    if [[ ! -f "$current" || ! -x "$current" ]] ||
+       ! version="$("$current" --version 2>/dev/null)" ||
+       [[ ! "$version" =~ ^edgeforager[[:space:]][0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      echo "Cannot identify $current as EdgeForager. Leaving it in place." >&2
+      exit 1
+    fi
   fi
   if [[ "${1:-}" == --uninstall ]]; then
     if [[ ! -e "$current" ]]; then echo "EdgeForager desktop is not installed."; exit 0; fi
@@ -95,7 +105,7 @@ if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninsta
   fi
   mv -f "$tmp" "$installed"
   # Keep existing sign-in entries and scripts pointing to the same executable.
-  if [[ "$current" == "$legacy" && "$("$legacy" --version 2>/dev/null)" == "edgeforager "* ]]; then
+  if [[ "$current" == "$legacy" ]]; then
     ln -sf ../edgeforager/edgeforager "$legacy"
   fi
   if [[ "${1:-}" == --upgrade ]]; then

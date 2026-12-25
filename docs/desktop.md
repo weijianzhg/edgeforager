@@ -2,7 +2,7 @@
 
 ## Install the package
 
-Use the [two commands in the README](../README.md#install-and-get-started) from any directory. They install the live dashboard for x64 or ARM64 on Linux (built on Ubuntu 24.04), macOS or Windows. For Linux research cards and Telegram alerts, use the [analyst guide](getting-started.md#from-live-quotes-to-a-research-card).
+Use the [installation instructions in the README](../README.md#install-and-get-started) from any directory. They install the live dashboard for x64 or ARM64 on Linux (built on Ubuntu 24.04), macOS or Windows. For Linux research cards and Telegram alerts, use the [analyst guide](getting-started.md#from-live-quotes-to-a-research-card).
 
 The release is public. You can install without a GitHub account or the GitHub CLI. To inspect the installer first, download `install.sh` or `install.ps1` from the [latest release](https://github.com/weijianzhg/edgeforager/releases/latest) and review it before running it. [OpenClaw](https://docs.openclaw.ai/install) is required for setup.
 

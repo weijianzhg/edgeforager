@@ -29,6 +29,7 @@ fn installed_exe() -> Result<PathBuf> {
         .join("Programs/EdgeForager/edgeforager.exe");
     ensure!(
         exe.is_absolute()
+            && exe.parent().is_some_and(|dir| !dir.is_symlink())
             && !exe.is_symlink()
             && exe.is_file()
             && exe.canonicalize()? == env::current_exe()?.canonicalize()?,

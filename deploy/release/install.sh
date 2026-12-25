@@ -28,6 +28,14 @@ if [[ -L "$dir" || -L "$dir/edgeforager" || -d "$dir/edgeforager" ]]; then
   echo "Refusing to install over a link or directory at $dir/edgeforager." >&2
   exit 1
 fi
+if [[ -e "$dir/edgeforager" ]]; then
+  if [[ ! -f "$dir/edgeforager" || ! -x "$dir/edgeforager" ]] ||
+     ! version="$("$dir/edgeforager" --version 2>/dev/null)" ||
+     [[ ! "$version" =~ ^edgeforager[[:space:]][0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Cannot identify $dir/edgeforager as EdgeForager. Leaving it in place." >&2
+    exit 1
+  fi
+fi
 mkdir -p "$dir"
 tmp=$(mktemp "$dir/.download.XXXXXXXX")
 trap 'rm -f "$tmp"' EXIT

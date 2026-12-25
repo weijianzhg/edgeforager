@@ -78,25 +78,17 @@ EdgeForager connects directly to the providers using native Rust connectors buil
 
 [Installation by environment](docs/getting-started.md) · [Features and dashboard](docs/features.md) · [Run autonomous scans](#how-a-market-scan-works)
 
-For **desktop monitoring and analysis on demand**, run the two commands for your system in order. The first downloads the desktop installer from the [latest public GitHub release](https://github.com/weijianzhg/edgeforager/releases/latest). No GitHub account, CLI or source checkout is required. The second starts setup and needs [OpenClaw](https://docs.openclaw.ai/install).
+For **desktop monitoring and analysis on demand**, install the [latest public GitHub release](https://github.com/weijianzhg/edgeforager/releases/latest), then run the setup command printed by the installer. Installation needs no GitHub account, CLI or source checkout. Setup requires [OpenClaw](https://docs.openclaw.ai/install).
 
 For **scheduled scans and Telegram alerts**, go directly to the [Linux analyst guide](docs/getting-started.md#prediction-market-watch). This workflow uses OpenClaw and a connected NVIDIA OpenShell gateway.
 
-On macOS and Linux, use the setup command printed by the installer. Releases through v0.3.0 use `~/.local/share/edgeforager-live/edgeforager` for the executable.
-
-**macOS** (Apple Silicon & Intel universal binary)
+**macOS** (Apple Silicon and Intel) **and Linux** (x64 and ARM64)
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
-~/.local/share/edgeforager/edgeforager live --setup
 ```
 
-**Linux** (x64 & ARM64)
-
-```bash
-curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
-~/.local/share/edgeforager/edgeforager live --setup
-```
+The setup command uses `~/.local/share/edgeforager/edgeforager live --setup` on new builds. Releases through v0.3.0 print `~/.local/share/edgeforager-live/edgeforager live --setup`.
 
 **Windows** (PowerShell, x64 & ARM64)
 
