@@ -15,9 +15,16 @@ node --test tests/*.test.cjs
 ./edgeforager --help
 ```
 
+On Apple silicon, [build the analyst](docs/macos.md) and run the same offline checks as the Mac CI job. The Linux worker stays inside the Mac executable. The tests use simulated OpenShell and Telegram services.
+
+```bash
+export EDGEFORAGER_GUEST_BIN="$PWD/target/aarch64-unknown-linux-gnu/release/edgeforager"
+cargo test --locked --features macos-analyst --bin edgeforager --test analyst --test event_moves --test monitor --test collection --test replay
+```
+
 For a focused change, run `cargo test --locked --test collection` for public plan handling, `cargo test --locked --test replay` for the offline CLI or `cargo test --locked research::market` for pricing and scoring. Run the [offline benchmark](docs/rust-install.md#check-correctness-and-measure-offline-replay) when comparing replay performance with a trusted historical checkout.
 
-The [analyst integration test](tests/analyst.rs) includes a separate opt-in test with a synthetic local model. On a prepared OpenShell host, run `cargo test --release --locked --test analyst -- --ignored`. This starts an actual sandbox and may pull its image. Distinguish unit tests from observed sandbox behavior in your report. Run live tests only with appropriate services, synthetic profiles and permission to contact the selected feeds.
+The [analyst integration test](tests/analyst.rs) includes a separate opt-in test with a synthetic local model. On a prepared OpenShell host, run `cargo test --release --locked --test analyst -- --ignored`. On Apple silicon, keep the worker variable above and add `--features macos-analyst` before `--test`. This starts an actual sandbox and may pull its image. Distinguish unit tests from observed sandbox behavior in your report. Run live tests only with appropriate services, synthetic profiles and permission to contact the selected feeds.
 
 ## Measure test coverage
 

@@ -21,7 +21,7 @@ fn ok(home: &Path, args: &[&str]) -> String {
 fn preview(h: &Path) -> V {
     serde_json::from_str(&ok(h, &["collect", "--dry-run"])).unwrap()
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 #[test]
 fn setup_multi_market_and_private_projection() {
     let dir = tempfile::tempdir().unwrap();
@@ -239,7 +239,7 @@ fn evidence_planning_and_previews_need_no_private_profile() {
     assert!(!response.contains("PRIVATE"));
     assert_eq!(preview(&h)["base"], true);
     assert!(!h.exists());
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(analyst_host))]
     {
         assert!(!cmd(&h, &["collect"]).status.success());
         assert!(

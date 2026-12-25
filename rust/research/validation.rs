@@ -6,17 +6,17 @@ use super::{
     market::Quote,
     replay::{History, Idea, Observation},
 };
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 use crate::{analyst, decisions};
 use crate::{home, now, read_json, save_json, state};
 use anyhow::{Context, Result, ensure};
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(super) use runs::files;
 pub(crate) use runs::{Args, cli};
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(crate) use runs::{list, start};
 
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(crate) fn after_collection(bundle: &V) {
     if bundle["asset_class"] == "crypto"
         && bundle["source_mode"] == "live-openshell-a"
@@ -92,7 +92,7 @@ pub(crate) fn mandate() -> Result<Mandate> {
     m.check()?;
     Ok(m)
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(crate) fn save_mandate(data: &V) -> Result<V> {
     ensure!(
         mandate()? == serde_json::from_value::<Mandate>(data["previous"].clone())?,
@@ -151,7 +151,7 @@ fn replay_job(cases: &[Case], start: i64, end: i64) -> Result<V> {
 // All paths, timestamps, originals and market data are host-selected.
 pub(crate) fn worker(job: &V) -> Result<V> {
     let mut out = json!({});
-    #[cfg(target_os = "linux")]
+    #[cfg(analyst_host)]
     if let Some(d) = job.get("decision") {
         out["checks"] = decisions::check(d, d, d["draft"].as_str().context("Missing draft")?, d);
     }
@@ -189,7 +189,7 @@ pub(crate) fn worker(job: &V) -> Result<V> {
 }
 
 // Give C the same eligibility inputs as the host, without the full portfolio.
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn decision_input(b: &V, fit: &V, draft: &str, a: &V) -> V {
     json!({
         "snapshot_id":b["snapshot_id"],"block":b["block"],"draft":draft,
@@ -200,7 +200,7 @@ fn decision_input(b: &V, fit: &V, draft: &str, a: &V) -> V {
     })
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 #[test]
 fn validator_checks_eligibility_of_the_leading_instrument() {
     let b = json!({"snapshot_id":"test","block":1});
@@ -219,7 +219,7 @@ fn validator_checks_eligibility_of_the_leading_instrument() {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(crate) fn check_scan(input: &V, turn: &mut V) -> Result<()> {
     let b = &input["bundle"];
     let fit = &input["fit"];
@@ -257,7 +257,7 @@ pub(crate) fn check_scan(input: &V, turn: &mut V) -> Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(super) fn holdout(ideas: &[Idea], from: i64, end: i64) -> Result<V> {
     let m = mandate()?;
     let cases = ideas

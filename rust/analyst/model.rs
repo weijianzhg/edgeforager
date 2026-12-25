@@ -247,7 +247,7 @@ fn aws_credentials() -> Result<aws_credential_types::Credentials> {
             ));
         }
     }
-    let output = Command::new("timeout")
+    let output = Command::new(crate::TIMEOUT)
         .args([
             "15",
             "aws",

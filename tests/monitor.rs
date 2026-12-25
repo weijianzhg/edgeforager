@@ -1,4 +1,4 @@
-#![cfg(target_os = "linux")]
+#![cfg(analyst_host)]
 
 //! Exercise health and daily notification commands with an isolated owner and
 //! a local OpenClaw stub. No real profile, bot or network is reachable.
@@ -194,5 +194,40 @@ fn daily_findings_respect_mute_setting_and_are_idempotent() -> Result<()> {
         fs::read_to_string(env.home.join("profile.json"))?,
         env.profile.to_string()
     );
+    Ok(())
+}
+
+#[test]
+fn telegram_commands_require_a_terminal_and_an_authorized_owner() -> Result<()> {
+    let env = MonitorEnv::new()?;
+    let alerts = |subcommand: &str| {
+        Command::new(env!("CARGO_BIN_EXE_edgeforager"))
+            .env_clear()
+            .env("HOME", &env.dir)
+            .env("PATH", &env.dir)
+            .args(["alerts", subcommand])
+            .output()
+    };
+    // Non-interactive scripts cannot submit a bot token.
+    let pair = alerts("pair")?;
+    assert!(!pair.status.success());
+    assert!(String::from_utf8_lossy(&pair.stderr).contains("local terminal"));
+    assert!(!env.home.join("telegram-bot.json").exists());
+    let test = alerts("test")?;
+    assert!(test.status.success(), "{test:?}");
+    let outbox = fs::read_to_string(&env.outbox)?;
+    assert_eq!(outbox.matches("Test alert").count(), 1);
+    assert!(!outbox.contains("private question"));
+    let status = alerts("status")?;
+    assert!(status.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status.stdout)?["test"]["sent"],
+        true
+    );
+    assert!(!String::from_utf8_lossy(&status.stdout).contains("1234567"));
+
+    fs::remove_file(env.dir.join(".openclaw/openclaw.json"))?;
+    assert!(!alerts("test")?.status.success());
+    assert_eq!(fs::read_to_string(&env.outbox)?, outbox);
     Ok(())
 }

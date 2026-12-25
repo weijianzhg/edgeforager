@@ -1,7 +1,7 @@
-#![cfg(target_os = "linux")]
+#![cfg(analyst_host)]
 #![allow(dead_code)]
 
-//! Shared test harness utilities for Linux integration tests.
+//! Shared test harness utilities for analyst integration tests.
 //! Keeps process cleanup, crypto initialization, stub executables, and local
 //! dashboard HTTP helpers consistent and readable across test suites.
 
@@ -23,7 +23,10 @@ use std::{
 pub fn init_crypto() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
+        #[cfg(target_os = "linux")]
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        #[cfg(target_os = "macos")]
+        let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
 

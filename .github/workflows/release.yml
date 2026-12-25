@@ -16,7 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025, windows-11-arm]
+        # Preserve legacy Windows assets only for tagged releases.
+        os: >-
+          ${{ fromJSON(github.ref_type == 'tag'
+            && '["ubuntu-24.04","ubuntu-24.04-arm","macos-15","windows-2025","windows-11-arm"]'
+            || '["ubuntu-24.04","ubuntu-24.04-arm","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -51,6 +55,7 @@ jobs:
           retention-days: 3
 
   package:
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-24.04
     steps:
@@ -65,11 +70,7 @@ jobs:
       - run: rustup update stable --no-self-update
       - name: Pin both installers to this release and verify all assets
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            cargo +stable run --locked --example desktop_release -- prepare dist "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
-          else
-            cargo +stable run --locked --example desktop_release -- prepare dist "$GITHUB_REPOSITORY"
-          fi
+          cargo +stable run --locked --example desktop_release -- prepare dist "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
           cd dist
           bash -n install.sh
           sha256sum -c SHA256SUMS

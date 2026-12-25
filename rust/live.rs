@@ -23,7 +23,7 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub fn is_installed_desktop() -> bool {
     maintenance::installed_exe().is_ok()
 }

@@ -8,7 +8,7 @@ use crate::{
     plan::{Plan, RSS},
 };
 use anyhow::{Context, Result, ensure};
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(crate) use movers::NewsCoverage;
 use rayon::prelude::*;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};

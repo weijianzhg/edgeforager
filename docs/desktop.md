@@ -2,22 +2,15 @@
 
 ## Install the package
 
-Use the [installation instructions in the README](../README.md#install-and-get-started) from any directory. They install the live dashboard for x64 or ARM64 on Linux (built on Ubuntu 24.04), macOS or Windows. For Linux research cards and Telegram alerts, use the [analyst guide](getting-started.md#from-live-quotes-to-a-research-card).
+Use the [installation instructions in the README](../README.md#install-and-get-started) from any directory. They install the live dashboard for x64 or ARM64 on Linux (built on Ubuntu 24.04) or macOS. For research cards and Telegram alerts, install the private analyst on [Linux](getting-started.md#from-live-quotes-to-a-research-card) or [Apple silicon](macos.md).
 
-The release is public. You can install without a GitHub account or the GitHub CLI. To inspect the installer first, download `install.sh` or `install.ps1` from the [latest release](https://github.com/weijianzhg/edgeforager/releases/latest) and review it before running it. [OpenClaw](https://docs.openclaw.ai/install) is required for setup.
+The release is public. You can install without a GitHub account or the GitHub CLI. To inspect the installer first, download `install.sh` from the [latest release](https://github.com/weijianzhg/edgeforager/releases/latest) and review it before running it. [OpenClaw](https://docs.openclaw.ai/install) is required for setup.
 
 The installer verifies the matching executable against the SHA-256 embedded in that release's installer, checks that it runs, then installs it in your account. It leaves your shell settings, models, dashboard configuration and startup preference alone. You can install before adding OpenClaw.
 
 ### Development builds
 
-Choose a trusted build for your operating system and processor. For [GitHub Actions downloads](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml), open a successful build and choose the matching artifact. Unzip the download and extract the inner `.tar.gz`. Keep the files together. Run **Install** under your own account. It verifies that the executable runs and copies it to your account. You can install without OpenClaw, credentials or a model.
-
-| System | Install | Run setup separately |
-|---|---|---|
-| Windows | Open `Install.cmd` | Open `Setup.cmd` |
-| Linux and macOS | Run `./install.sh` | Run `./setup.sh` |
-
-If a build is unavailable for your processor, these installers also build from a source checkout. Install stable Rust, Cargo and a C compiler. Use Visual Studio C++ build tools on Windows or Xcode Command Line Tools on macOS. Linux builds also need CMake and binutils.
+Use the [source build instructions](../README.md#build-from-source). Run `./install.sh` to install under your own account and `./setup.sh` to configure the dashboard separately. Install stable Rust, Cargo and a C compiler. Use Xcode Command Line Tools on macOS. Linux builds also need CMake and binutils.
 
 For a macOS source build, use Rust and Cargo 1.89.0 or newer. Linux needs 1.94.1 or newer. If Cargo reports an unsupported 2024 edition, run `rustup update stable` or, for a Homebrew installation of Rust, `brew upgrade rust`. Retry `./install.sh`. The installer checks both tools and can use rustup's installed stable toolchain just for this build.
 
@@ -27,24 +20,21 @@ On macOS and Linux, the installer now uses `~/.local/share/edgeforager/edgeforag
 
 Run the command you need with the installed desktop executable. These commands are available in builds after v0.3.0. If you set `EDGEFORAGER_HOME`, use the same value as during setup. Stop any other profiles separately with `live stop`.
 
-| System | Upgrade to the latest stable release | Uninstall |
-|---|---|---|
-| macOS or Linux | `~/.local/share/edgeforager/edgeforager upgrade` | `~/.local/share/edgeforager/edgeforager uninstall` |
-| Windows PowerShell | `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" upgrade` | `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" uninstall` |
+Use `edgeforager upgrade` or `edgeforager uninstall` with the installed desktop directory on PATH.
 
 **Upgrade** checks the public GitHub Releases API for a newer version, downloads the matching executable from GitHub over HTTPS and verifies its SHA-256 digest and version before stopping the dashboard. It keeps your sign-in preference. Run `live start` with the installed executable to resume. For v0.3.0 and earlier, run `live stop`, repeat the release install command and run `live start`.
 
-**Uninstall** stops the current profile's dashboard, removes the account's sign-in entry and removes the installed executable. It keeps settings, saved research, OpenClaw, models, the source checkout and any Linux analyst installation.
+**Uninstall** stops the current profile's dashboard, removes the account's sign-in entry and removes the installed executable. It keeps settings, saved research, OpenClaw, models, the source checkout and any private analyst installation.
 
 **From a checkout on macOS or Linux**, run `git pull --ff-only` on your usual branch, then `./install.sh --upgrade` to build and replace the desktop app from that checkout. The same flag installs the included binary in a prebuilt package. Use `./install.sh --uninstall` to remove the desktop app without a Rust toolchain.
 
 ## Run setup
 
-With the [installed desktop directory on PATH](../README.md#build-from-source), run `edgeforager setup` in Bash, zsh or PowerShell. You can also run `live --setup` or `live setup` with the installed executable. The wizard checks your operating system, processor architecture and GPU hardware.
+With the [installed desktop directory on PATH](../README.md#build-from-source), run `edgeforager setup` in Bash or zsh. You can also run `live --setup` or `live setup` with the installed executable. The wizard checks your operating system, processor architecture and GPU hardware.
 
 | Hardware detected | Recommendation |
 |---|---|
-| Apple silicon or Linux GB10 with 16+ GiB unified memory, or 8+ GiB dedicated VRAM on NVIDIA or AMD (Linux and Windows) or Intel Arc (Windows) | **Local model** — full control and privacy on your machine with no API fees (e.g. Ollama or llama.cpp) |
+| Apple silicon or Linux GB10 with 16+ GiB unified memory, or 8+ GiB dedicated VRAM on NVIDIA or AMD on Linux | **Local model** — full control and privacy on your machine with no API fees (e.g. Ollama or llama.cpp) |
 | Standard machine without a capable GPU (or limited VRAM / unified memory) | **Hosted model provider** — choose Anthropic, OpenAI, Google Gemini, Amazon Bedrock, etc. through OpenClaw |
 
 1. Setup checks for OpenClaw and prints OS-specific install guidance if it is missing. If missing, [install OpenClaw](https://docs.openclaw.ai/install), reopen the terminal and run **Setup** again. Use a version with `openclaw infer model run --prompt-stdin`.
@@ -59,7 +49,7 @@ You can always override the hardware recommendation and choose either a local mo
 
 ## Prediction markets
 
-The first scan records prices. Every ten minutes the dashboard compares YES prices on each venue separately. A move over 15% qualifies when both prices are at least 10¢ and under 90¢ and each fresh best ask has $100 or more available before fees. The latest scan appears above your ticker. A restart, edit or resume begins a new baseline. Desktop results stay in memory. The Linux analyst supports Telegram and stored receipts.
+The first scan records prices. Every ten minutes the dashboard compares YES prices on each venue separately. A move over 15% qualifies when both prices are at least 10¢ and under 90¢ and each fresh best ask has $100 or more available before fees. The latest scan appears above your ticker. A restart, edit or resume begins a new baseline. Desktop results stay in memory. The private analyst supports Telegram and stored receipts.
 
 While running, the watch directly requests public data from Polymarket and Kalshi and checks five fixed Google News topics when enabled. It retries failed or empty topics at most once per scan and reports how many topics returned headlines. Each scan can make hundreds of requests. The watch matches headlines locally from the past 24 hours and uses venue details when available. No watch data goes to the ticker model. Pausing or deleting hides the results immediately on refresh. Requests already in flight may finish. The watch checks for changes before requesting each additional page, headline feed or order book.
 
@@ -74,13 +64,6 @@ export EDGEFORAGER_HOME="$HOME/.edgeforager-watch"
 ~/.local/share/edgeforager/edgeforager live --setup
 ```
 
-**Windows PowerShell**
-
-```powershell
-$env:EDGEFORAGER_HOME = "$HOME\.edgeforager-watch"
-& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" live --setup
-```
-
 Press Enter at the watch prompt. To end the trial, run the same command with `live stop` in place of `live --setup`, then close that terminal. Use a fresh terminal for the original profile.
 
 ## Manage the dashboard
@@ -89,12 +72,7 @@ You can close the terminal. The dashboard runs in your current user session and 
 
 With a current installed build on PATH, `edgeforager dashboard` starts the dashboard or shows its link. Use `edgeforager run` to update the analysis once or `edgeforager watch` to start the dashboard with an enabled watch. For a paused watch, use `edgeforager live starter resume` first. For a missing watch, [try a separate profile](#try-the-watch-after-upgrading).
 
-To use the full path, replace `status` with another action below.
-
-| System | Find your dashboard link |
-|---|---|
-| Windows PowerShell | `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" live status` |
-| macOS or Linux | `~/.local/share/edgeforager/edgeforager live status` |
+To use the full path, replace `status` in `~/.local/share/edgeforager/edgeforager live status` with an action below.
 
 | Action after `live` | Effect |
 |---|---|
@@ -119,7 +97,7 @@ Use the same bookmark after a restart. With automatic startup on, sign in to you
 
 If another app is using the saved port, EdgeForager keeps your bookmark. If you were changing models or tickers, it also keeps the previous working setup. Close the conflicting app, run `live start` and confirm the dashboard is running before using the bookmark. Run setup again to apply a change that failed.
 
-This setting applies to your account. It uses an XDG desktop autostart entry on Linux, a LaunchAgent on macOS or a Startup shortcut on Windows. Your operating system can block a startup item. Check your login settings if the dashboard stays stopped. A headless Linux session or a machine still at the login screen needs a separate service. Checks pause during sleep.
+This setting applies to your account. It uses an XDG desktop autostart entry on Linux or a LaunchAgent on macOS. Your operating system can block a startup item. Check your login settings if the dashboard stays stopped. A headless Linux session or a machine still at the login screen needs a separate service. Checks pause during sleep.
 
 To stop now and stay stopped, run `live autostart off` and then `live stop`. Your saved configuration remains available.
 
@@ -127,4 +105,4 @@ To stop now and stay stopped, run `live autostart off` and then `live stop`. You
 
 Yahoo Finance receives the ticker. [OpenClaw inference](https://docs.openclaw.ai/cli/infer) receives a fixed question and public quote fields. Credentials stay in OpenClaw. Use an OpenClaw profile without fallback models. EdgeForager checks before inference and discards reported mismatches. It cannot control forwarding inside a provider.
 
-The optional watch settings live in `live-starter.json`. The saved choice and latest analysis are in `~/.edgeforager/live.json`. EdgeForager keeps the port and random key in `live-session.json` for this profile, including while stopped. Keep that file and the bookmark private. To replace a shared link, stop the dashboard, remove only `live-session.json`, then run `live start` and update your bookmark. The dashboard listens on loopback. In a source build, open [Data providers](sources.md) to choose which public feeds the optional tools may query. This is the only browser setting that can write to the desktop profile. The separate Linux OpenShell workflow handles private cards, multi-feed analysis, alerts and integrated timers.
+The optional watch settings live in `live-starter.json`. The saved choice and latest analysis are in `~/.edgeforager/live.json`. EdgeForager keeps the port and random key in `live-session.json` for this profile, including while stopped. Keep that file and the bookmark private. To replace a shared link, stop the dashboard, remove only `live-session.json`, then run `live start` and update your bookmark. The dashboard listens on loopback. In a source build, open [Data providers](sources.md) to choose which public feeds the optional tools may query. This is the only browser setting that can write to the desktop profile. The separate private analyst handles research cards, multi-feed analysis and Telegram alerts.

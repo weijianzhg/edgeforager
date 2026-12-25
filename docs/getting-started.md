@@ -2,23 +2,24 @@
 
 [README](../README.md) · [Features and dashboard](features.md) · [FAQ](faq.md) · [Troubleshooting](#troubleshooting)
 
-Start with a Polymarket and Kalshi watch on your own computer. The full private analyst and dashboard use a Linux host. The desktop installer works from any directory. Run analyst commands from the repository root or the extracted Linux package.
+Start with a Polymarket and Kalshi watch on your own computer. The private analyst runs on Linux and [Apple silicon Macs](macos.md). Windows is currently unsupported. The desktop installer works from any directory. Run analyst commands from the repository root or the extracted Linux package.
 
 | Your environment | Where to start | What to look for |
 |---|---|---|
-| Linux, Windows or macOS | [Install and choose an OpenClaw model](desktop.md) | A private localhost link to a running quote dashboard and an analysis from your model |
+| Linux or macOS | [Install and choose an OpenClaw model](desktop.md) | A private localhost link to a running quote dashboard and an analysis from your model |
+| Apple silicon with a local OpenShell gateway | [Build the Mac analyst and pair Telegram](macos.md) | A private scan on your Mac |
 | Linux with a connected OpenShell gateway | [Start the Linux analyst](#from-live-quotes-to-a-research-card) | A timestamped quote in **Findings** |
 | Linux GPU or DGX Spark | [Check the GPU, model and gateway](linux-gpu.md), then run `./install.sh --gpu` with an installed catalog model | A baseline on **Alerts** after you start research |
 | Existing Ubuntu EC2 instance | [Use the prebuilt package](ec2-developer.md#first-login-on-a-fresh-host) with a connected gateway, or [build from source](#prepare-a-fresh-ubuntu-ec2-instance) | A quote on the [forwarded dashboard](ec2-developer.md#open-the-dashboard) |
 | New Amazon EC2 workspace | [Launch a temporary trial](ec2-launch.md) with your team’s launcher | A private dashboard and a live NVDA quote |
-| Linux, macOS or Windows PowerShell with a current source build | [Replay the bundled quotes](#first-replay) without a GPU, model or gateway | One signal with a one-minute follow-up |
-| Any OS with a source build | [Connect 34 public financial data sources](sources.md) without API keys, Python or a model | A saved topic snapshot in **Saved market data** on your dashboard |
+| Linux or macOS with a current source build | [Replay the bundled quotes](#first-replay) without a GPU, model or gateway | One signal with a one-minute follow-up |
+| Linux or macOS with a source build | [Connect 34 public financial data sources](sources.md) without API keys, Python or a model | A saved topic snapshot in **Saved market data** on your dashboard |
 
-For the Linux sandbox workflow, choose a [local model or endpoint](#local-inference) or [Amazon Bedrock](#amazon-bedrock). EC2 resources and Bedrock calls can incur charges. Hosted inference sends prompts and tool results to AWS, including any private data they contain.
+For private research, choose a [local model or endpoint](#local-inference) or [Amazon Bedrock](#amazon-bedrock). EC2 resources and Bedrock calls can incur charges. Hosted inference sends prompts and tool results to AWS, including any private data they contain.
 
 ## Prediction market watch
 
-On Linux with a [connected OpenShell gateway](#prepare-for-analyst-scans), run the following from the project directory.
+Prepare [Linux](#prepare-for-analyst-scans) or [Apple silicon](macos.md) with a connected OpenShell gateway. Run the following from the project directory.
 
 ```bash
 ./edgeforager setup
@@ -29,7 +30,7 @@ Accept the default watch. Open the [dashboard](http://127.0.0.1:18895/) and choo
 
 ## From live quotes to a research card
 
-The Linux analyst needs a [connected OpenShell gateway](#prepare-for-analyst-scans). With a [prebuilt Ubuntu package](rust-install.md) or a [source checkout and build tools](rust-install.md#ubuntu-build-tools), run `./edgeforager dashboard --preview` from the project directory. Keep the terminal open and visit [Findings](http://127.0.0.1:18895/). The public preview needs no GPU, model or AWS account.
+The private analyst needs a [connected OpenShell gateway](#prepare-for-analyst-scans). With an [Apple silicon build](macos.md), a [prebuilt Ubuntu package](rust-install.md) or a [Linux checkout](rust-install.md#ubuntu-build-tools), run `./edgeforager dashboard --preview` from the project directory. Keep the terminal open and visit [Findings](http://127.0.0.1:18895/). The public preview needs no GPU, model or AWS account.
 
 1. In **Findings**, look for **Latest public snapshot**. The first image download can take a few minutes. Open **Choose data feeds**, pick your markets and review the public request preview. Providers can see symbols, search terms and timing. Click **Save collection**, return to **Findings** and select **Refresh quotes**.
 2. For a new profile, expand **Add research and phone alerts**. Choose an [installed local model](linux-gpu.md) or [configure Bedrock access](#amazon-bedrock). Click **Copy · Create profile** and run the command in a second terminal in the same checkout. Keep both terminals on the same host and profile.
@@ -75,7 +76,7 @@ If the gateway cannot use KVM after the group change, sign out of all sessions, 
 
 To try an example without a live feed, replay a recorded WETH/USDC quote on Base. Would the price gap between two exchanges still cover costs a minute later?
 
-From a checkout of this version with the [build tools](../README.md#build-from-source), run the same command in Bash, zsh or Windows PowerShell. The first build downloads uncached Rust dependencies. Replay needs no GPU, model, profile, cloud account or live data.
+From a checkout of this version with the [build tools](../README.md#build-from-source), run the same command in Bash or zsh. The first build downloads uncached Rust dependencies. Replay needs no GPU, model, profile, cloud account or live data.
 
 ```sh
 cargo run --locked -- backtest --idea config/ideas/small-gap.json --holdout-from 2026-12-05T00:45:00Z --as-of 2026-12-05T00:47:00Z
@@ -83,24 +84,24 @@ cargo run --locked -- backtest --idea config/ideas/small-gap.json --holdout-from
 
 In the JSON output, `strategy` should show one signal, one observed follow-up and zero positive follow-ups. The [same route](base-calibration.md#a-real-example) no longer covered costs a minute later. Add `--engine parallel` for a batch. To use the Linux launcher and check its prerequisites, see [replay with the bundled data](rust-install.md#replay-with-the-bundled-data).
 
-## Desktop and Linux analyst commands
+## Desktop and private analyst commands
 
 Use a build from this checkout for the commands below. The v0.3.0 desktop releases predate the new commands. For the [shared desktop commands](../README.md#commands), use the [installed desktop directory on PATH](../README.md#build-from-source). For the offline examples below you can also prefix the command with `cargo run --locked --`.
 
-On Linux, `./edgeforager` in a checkout or analyst package runs the private analyst. To use the same short commands in Bash, run `./install.sh --analyst` in a checkout and put `$HOME/.local/bin` first on PATH with `export PATH="$HOME/.local/bin:$PATH"`. Check `command -v edgeforager` before running a scan. The installer preserves an existing launcher. If it points elsewhere, use `./edgeforager` in the intended checkout.
+On Linux or [Apple silicon](macos.md), `./edgeforager` in a prepared checkout or analyst package runs the private analyst. To use the same short commands in Bash or zsh, run `./install.sh --analyst` in a checkout and put `$HOME/.local/bin` first on PATH with `export PATH="$HOME/.local/bin:$PATH"`. Check `command -v edgeforager` before running a scan. The installer preserves an existing launcher. If it points elsewhere, use `./edgeforager` in the intended checkout.
 
-| Task | Native on Linux, macOS and Windows | Requires a Linux analyst host |
+| Task | Desktop on Linux and macOS | Private analyst on Linux and Apple silicon |
 |---|---|---|
 | Desktop monitoring | `live --setup`, ticker analysis, prediction watch, dashboard, sign-in and maintenance | Scheduled private scans, research cards, working hours and Telegram alerts |
 | Public data | [Sources](sources.md), snapshots, local history and MCP | Archiving through OpenShell with `collect` |
 | Planning | `evidence --question "Compare NVDA and QQQ"`, `collection`, `collect --dry-run` | Model-assisted evidence planning and automatic collection |
 | Historical analysis | `backtest`, `score-panel`, `validate --offline --idea` | Sandbox verification, model-designed tests, research and swarm jobs |
 
-The installed desktop wizard is `edgeforager setup` on every platform. The older `live --setup` form still works. The Linux analyst launcher uses `setup` for the private profile. Planning commands work locally. Changes to `collection` affect the analyst plan, separately from desktop ticker and provider settings. An offline validation saves a **host-only** record with no sandbox attestation. Use a UTF-8 JSON file for your idea, panel or mandate. Windows PowerShell users can write these with `Set-Content -Encoding UTF8`.
+The installed desktop wizard is `edgeforager setup` on every platform. The older `live --setup` form still works. The private analyst launcher uses `setup` for the private profile. Planning commands work locally. Changes to `collection` affect the analyst plan, separately from desktop ticker and provider settings. An offline validation saves a **host-only** record with no sandbox attestation. Use a UTF-8 JSON file for your idea, panel or mandate.
 
 The standalone executable includes the small replay archive and public planning defaults. Supply your own idea file or use [the example](../config/ideas/small-gap.json). Set `EDGEFORAGER_ROOT` to a checkout to use its configuration and replay files. Set `EDGEFORAGER_HOME` separately to select a profile and its saved history.
 
-To access the full analyst from any desktop with OpenSSH, replace `research-host` with your [configured Linux host](#ec2-over-ssh) and run this in a terminal or PowerShell.
+To access the full analyst from any desktop with OpenSSH, replace `research-host` with your [configured Linux host](#ec2-over-ssh) and run this in a terminal.
 
 ```sh
 ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:18895:127.0.0.1:18895 research-host
@@ -172,7 +173,7 @@ To remove the limit, uncheck the box and save. You can also [manage working hour
 
 ## Prepare for analyst scans
 
-1. Install [OpenClaw](https://docs.openclaw.ai/install) and [OpenShell](https://github.com/ai-openshell/openshell) on the host. Start the OpenShell gateway and check the tools below. For a microVM host, confirm access to `/dev/kvm`.
+1. Install [OpenClaw](https://docs.openclaw.ai/install) and [OpenShell](https://github.com/ai-openshell/openshell) on the host. Start the OpenShell gateway and check the tools below. On Linux, microVMs need access to `/dev/kvm`. On [Apple silicon](macos.md), use the local Mac gateway.
 2. Allow the gateway to pull `docker.io/library/debian:trixie-slim` for the public collector and `ghcr.io/openclaw/openclaw:2026.12.16` for the analyst. The [collector policy](../policies/collector.yaml) lists approved endpoints. The [analyst policy](../policies/agent.yaml) has no public network destinations.
 3. Choose local inference or Bedrock. The host relays model requests from the sandbox. OpenClaw and the analyst’s tools run inside OpenShell B.
 
@@ -189,7 +190,7 @@ Use `./edgeforager models list` to see the available models. For managed models,
 
 For an existing local server, use the [operator endpoint configuration](private-model.md#set-up-an-operator-endpoint). The server must advertise its alias at `/v1/models` and support streaming tool calls at `/v1/chat/completions`. An **ENDPOINT** label indicates a configured server. The operator controls its logs and data handling.
 
-Create a profile. Choose local-only alerts and an installed chat model or configured local endpoint. A new profile can leave the paper USDC balance blank. If you use `./install.sh --analyst` instead, it creates missing command links, starts setup only for new profiles and preserves existing profiles.
+Create a profile. Choose local-only alerts and an installed chat model or configured local endpoint. A new profile can leave the paper USDC balance blank. On Linux, if you use `./install.sh --analyst` instead, it creates missing command links, starts setup only for new profiles and preserves existing profiles.
 
 ```bash
 ./edgeforager setup

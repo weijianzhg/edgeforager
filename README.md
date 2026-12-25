@@ -13,7 +13,7 @@
 ## What can I use it for?
 
 - **Monitor.** Watch Polymarket and Kalshi for price moves and check how much is available at the best YES and NO prices. You can also follow stocks, ETFs, commodities and crypto.
-- **Investigate.** Ask a question such as “Did CoreWeave fall more than QQQ today?” The Linux analyst uses OpenClaw to review saved quotes and news. Each research card shows the evidence and what could change the conclusion.
+- **Investigate.** Ask a question such as “Did CoreWeave fall more than QQQ today?” The private analyst uses OpenClaw to review saved quotes and news. Each research card shows the evidence and what could change the conclusion.
 - **Verify.** A separate program checks the original data. For [supported studies and Base price gaps](docs/validation.md), you can also test an idea against historical observations. Too little data is a valid reason to leave a question open.
 
 **An example from our research.** Did prediction markets forecast the direction of silver prices better than the morning trend? In January and February 2026, the market got 18 of 28 days right and the trend got 17. We set aside 12 days in March for testing. Both got five right. [Read the silver study](docs/reports/2026-12-21-muse-vs-inkling.md#what-we-tested).
@@ -30,24 +30,22 @@ This grid covers [current builds](#build-from-source). The v0.3.0 installers inc
 |---|---|---|---|
 | Linux (Ubuntu 24.04) | Intel or AMD x64 | Yes | Yes |
 | Linux (Ubuntu 24.04) | ARM64, including DGX Spark | Yes | Yes |
-| macOS | Apple silicon (ARM64) | Yes | No |
+| macOS | Apple silicon (ARM64) | Yes | [Yes, from source](docs/macos.md) |
 | macOS | Intel x64 | Yes | No |
-| Windows PowerShell | Intel or AMD x64 | Yes | No |
-| Windows PowerShell | ARM64 | Yes | No |
 
-The [release workflow](.github/workflows/release.yml) builds a universal Mac binary and runs the installer on Apple silicon. It checks the Intel build without running it.
+**Windows is currently unsupported.** The [Mac release](.github/workflows/release.yml) includes both architectures. The installer runs on Apple silicon in release checks.
 
 - **All desktops** support [ticker analysis, prediction watches and startup at sign-in](docs/desktop.md). Setup needs OpenClaw and a local or hosted model.
-- **All six targets** support [34 public data sources](docs/sources.md), snapshots, MCP, [planning and offline replay](docs/getting-started.md#desktop-and-linux-analyst-commands) without a GPU or model.
-- **Linux analyst** builds add private research cards, scheduled scans, independent sandbox checks and [Telegram alerts](docs/telegram.md). Live research needs a connected OpenShell gateway. The [automatic gateway installer](docs/linux-gpu.md) needs KVM and systemd user services.
+- **Linux and macOS** support [34 public data sources](docs/sources.md), snapshots, MCP, [planning and offline replay](docs/getting-started.md#desktop-and-private-analyst-commands) without a GPU or model.
+- **Private analyst** builds on [Linux](docs/getting-started.md#prediction-market-watch) and [Apple silicon](docs/macos.md) add private research cards, scheduled scans, independent sandbox checks and [Telegram alerts](docs/telegram.md). Live research needs a connected OpenShell gateway. On Linux, the [automatic gateway installer](docs/linux-gpu.md) needs KVM and systemd user services.
 
-[Setup](docs/desktop.md#run-setup) checks NVIDIA and AMD GPUs on Linux and Windows, plus Intel Arc on Windows. It suggests a local model with at least 8 GiB of dedicated GPU memory or 16 GiB of unified memory on Apple silicon or DGX Spark. Actual memory requirements vary by model.
+[Setup](docs/desktop.md#run-setup) checks NVIDIA and AMD GPUs on Linux and unified memory on Apple silicon. It suggests a local model with at least 8 GiB of dedicated GPU memory or 16 GiB of unified memory on Apple silicon or DGX Spark. Actual memory requirements vary by model.
 
 ## Commands
 
-After [installing a current build](#build-from-source), use the same commands in Bash, zsh and PowerShell. Choose the column for the program on your PATH. Run setup first. Pair Telegram before sending a test.
+After [installing a current build](#build-from-source), use the same commands in Bash or zsh. Choose the column for the program on your PATH. Run setup first. Pair Telegram before sending a test.
 
-| Command | Desktop version on all six targets | [Linux analyst](docs/getting-started.md#prediction-market-watch) |
+| Command | Desktop version | [Private analyst](docs/getting-started.md#prediction-market-watch) |
 |---|---|---|
 | `edgeforager setup` | Choose a model, ticker and optional watch | Create or edit a private profile |
 | `edgeforager dashboard` | Start the local dashboard if needed and print its private link | Serve the research dashboard |
@@ -56,13 +54,13 @@ After [installing a current build](#build-from-source), use the same commands in
 | `edgeforager alerts pair` | Unavailable | Pair a private Telegram chat |
 | `edgeforager alerts test` | Unavailable | Send one test to the paired chat |
 
-On Linux, the desktop and analyst are separate installations. Use the [analyst launcher](docs/getting-started.md#desktop-and-linux-analyst-commands) for all six commands. Desktop `watch` respects a paused or deleted watch.
+On Linux and Apple silicon, the desktop and analyst are separate installations. Use the [analyst launcher](docs/getting-started.md#desktop-and-private-analyst-commands) for all six commands. Desktop `watch` respects a paused or deleted watch.
 
 ## Watch Polymarket and Kalshi
 
-The starter watch checks politics, elections, AI and economic contracts every ten minutes without calling a model. The [desktop dashboard](docs/desktop.md) shows price moves, liquidity on both sides and a related headline or venue rule when available. The [Linux analyst](docs/getting-started.md#prediction-market-watch) can also send Telegram alerts.
+The starter watch checks politics, elections, AI and economic contracts every ten minutes without calling a model. The [desktop dashboard](docs/desktop.md) shows price moves, liquidity on both sides and a related headline or venue rule when available. The [Private analyst](docs/getting-started.md#prediction-market-watch) can also send Telegram alerts.
 
-The watch is available in [desktop releases](https://github.com/weijianzhg/edgeforager/releases) starting with v0.3.0 for Linux, macOS and Windows.
+The watch is available in [desktop releases](https://github.com/weijianzhg/edgeforager/releases) starting with v0.3.0 for Linux and macOS.
 
 <details>
 <summary>Watch a 36-second demo with simulated prices</summary>
@@ -88,7 +86,7 @@ At 16:51 UTC on 22 December 2026, EdgeForager recorded CoreWeave (CRWV) at **$52
 
 [![Findings flags CRWV for review at 16:51:03 UTC with a score of 89.3 out of 100 and a cost estimate of 10 basis points.](docs/screenshots/findings.png)](docs/screenshots/findings.png)
 
-Four minutes later, the Linux analyst sent the [Telegram alert](docs/telegram.md) below. It compares CRWV with QQQ and suggests what to check if the price drops below the **$51.70** session low. Beside it, the [live dashboard](docs/desktop.md) for Linux, macOS and Windows shows the same saved quote with an example summary.
+Four minutes later, the Linux analyst sent the [Telegram alert](docs/telegram.md) below. It compares CRWV with QQQ and suggests what to check if the price drops below the **$51.70** session low. Beside it, the [live dashboard](docs/desktop.md) for Linux and macOS shows the same saved quote with an example summary.
 
 <table>
   <tr>
@@ -104,7 +102,7 @@ Four minutes later, the Linux analyst sent the [Telegram alert](docs/telegram.md
 </details>
 
 <details>
-<summary>See how to limit Linux research scans and Telegram alerts to working hours</summary>
+<summary>See how to limit research scans and Telegram alerts to working hours</summary>
 
 [![Settings → Working hours lets you set a daily start and end time for research and automatic alerts.](docs/screenshots/working-hours.png)](docs/screenshots/working-hours.png)
 
@@ -122,9 +120,9 @@ EdgeForager connects directly to the providers using native Rust connectors buil
 
 For **desktop monitoring and analysis on demand**, install the [latest public GitHub release](https://github.com/weijianzhg/edgeforager/releases/latest), then run the setup command printed by the installer. Installation needs no GitHub account, CLI or source checkout. Setup requires [OpenClaw](https://docs.openclaw.ai/install).
 
-For **offline replay, validation and planning** on all three platforms, see [desktop and Linux analyst commands](docs/getting-started.md#desktop-and-linux-analyst-commands). These commands require a current source build.
+For **offline replay, validation and planning** on Linux and macOS, see [desktop and private analyst commands](docs/getting-started.md#desktop-and-private-analyst-commands). These commands require a current source build.
 
-For **scheduled scans and Telegram alerts**, go directly to the [Linux analyst guide](docs/getting-started.md#prediction-market-watch). This workflow uses OpenClaw and a connected NVIDIA OpenShell gateway.
+For **scheduled scans and Telegram alerts**, install the private analyst for [Apple silicon](docs/macos.md) or [Linux](docs/getting-started.md#prediction-market-watch). This workflow uses OpenClaw and a connected NVIDIA OpenShell gateway.
 
 **macOS** (Apple Silicon and Intel) **and Linux** (x64 and ARM64)
 
@@ -133,12 +131,6 @@ curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/in
 ```
 
 Current installers print a PATH command followed by `edgeforager setup`. Releases through v0.3.0 print `~/.local/share/edgeforager-live/edgeforager live --setup`.
-
-**Windows** (PowerShell, x64 & ARM64)
-
-```powershell
-Invoke-RestMethod https://github.com/weijianzhg/edgeforager/releases/latest/download/install.ps1 | Invoke-Expression
-```
 
 The [installer](docs/desktop.md) automatically detects your operating system and processor architecture, verifies the SHA-256 checksum and installs EdgeForager under your account.
 
@@ -150,11 +142,11 @@ The [setup wizard](docs/desktop.md#run-setup) checks your hardware and recommend
 
 ### Build from source
 
-To try changes on `main` before the next tagged release, clone the repository and run the commands for your platform. Building from source requires stable Rust, Cargo and a C compiler (Xcode Command Line Tools on macOS, Visual Studio C++ Build Tools on Windows, or CMake and binutils on Linux). Setup requires [OpenClaw](https://docs.openclaw.ai/install).
+To try changes on `main` before the next tagged release, clone the repository and run the commands for your platform. Building from source requires stable Rust, Cargo and a C compiler (Xcode Command Line Tools on macOS or CMake and binutils on Linux). Setup requires [OpenClaw](https://docs.openclaw.ai/install).
 
 **macOS and Linux**
 
-Use Rust and Cargo 1.89.0 or newer on macOS and 1.94.1 or newer on Linux. If Cargo cannot parse edition 2024, run `rustup update stable` (or `brew upgrade rust` for Homebrew Rust) before installing. The installer can use an installed stable toolchain without changing your default.
+For the desktop, use Rust and Cargo 1.89.0 or newer on macOS and 1.94.1 or newer on Linux. If Cargo cannot parse edition 2024, run `rustup update stable` (or `brew upgrade rust` for Homebrew Rust) before installing. The installer can use an installed stable toolchain without changing your default.
 
 ```bash
 git clone https://github.com/weijianzhg/edgeforager.git
@@ -164,21 +156,11 @@ export PATH="$HOME/.local/share/edgeforager:$PATH"
 edgeforager setup
 ```
 
-**Windows PowerShell**
-
-```powershell
-git clone https://github.com/weijianzhg/edgeforager.git
-cd edgeforager
-.\Install.cmd
-$env:Path = "$env:LOCALAPPDATA\Programs\EdgeForager;$env:Path"
-edgeforager setup
-```
-
-In a new terminal, repeat the PATH line to use the [short commands](#commands). The installers leave your shell settings unchanged. You can also download a prebuilt artifact from the latest [CI workflow run](docs/desktop.md#development-builds) instead of compiling locally.
+In a new terminal, repeat the PATH line to use the [short commands](#commands). The installers leave your shell settings unchanged.
 
 ## How a market scan works
 
-For research cards, scheduled scans and Telegram alerts, see the [Linux analyst guide](docs/getting-started.md#from-live-quotes-to-a-research-card). OpenClaw investigates your question using saved quotes and news. NVIDIA OpenShell separates collection, analysis and verification so the analyst cannot change the original evidence or grade its own answer.
+For research cards, scheduled scans and Telegram alerts, see the [private analyst guide](docs/getting-started.md#from-live-quotes-to-a-research-card). OpenClaw investigates your question using saved quotes and news. NVIDIA OpenShell separates collection, analysis and verification so the analyst cannot change the original evidence or grade its own answer.
 
 [![The Rust host saves public data from the collector, gives OpenClaw a copy with private instructions, repeats the verifier’s checks and sends results to the local dashboard and optional Telegram alerts.](docs/market-scan.jpg)](docs/market-scan.jpg)
 

@@ -1,4 +1,4 @@
-#![cfg(target_os = "linux")]
+#![cfg(analyst_host)]
 
 // Exercise watcher restarts and receipts with local fixtures for both external commands.
 use anyhow::Result;
@@ -37,10 +37,21 @@ printf '%s\n' "$*" >> "$HOME/outbox"
 printf '%s\n' '{"channel":"telegram","action":"send","messageId":1}'
 "#,
     )?;
+    #[cfg(target_os = "macos")]
+    executable(
+        "gtimeout",
+        r#"#!/bin/sh
+shift 2
+[ "$2" = status ] || [ "$OPENSHELL_GATEWAY_ENDPOINT" = https://127.0.0.1:17670 ] || exit 3
+exec "$@"
+"#,
+    )?;
     executable(
         "openshell",
         r#"#!/bin/sh
-if [ "$1" = policy ]; then
+if [ "$1" = status ]; then
+  printf '{"status":"connected","server":"https://127.0.0.1:17670"}'
+elif [ "$1" = policy ]; then
   printf '{"status":"effective","sandbox":"%s","policy":{"network_policies":{"public_market_feeds":{}}}}' "$6"
 elif [ "$7" = depth-worker ]; then
   printf '{"request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":2},"collected_ts":%s,"books":%s}' "$8" "$RECEIVED" "$BOOKS"

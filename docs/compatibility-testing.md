@@ -6,13 +6,13 @@ Can someone use their preferred model, change their mind, and leave research run
 
 ## Recruit by setup
 
-For a first pilot, invite **18 people**, six who normally use each of Linux, Windows and macOS. In each group include two first-time users, two people who already run local models and two who normally use a hosted provider. Ask which model and provider they would choose before showing the available options. Record an unavailable first choice even if they finish with a substitute.
+For a first pilot, invite six regular Linux users and six regular macOS users. In each group include two first-time users, two people who already run local models and two who normally use a hosted provider. Ask which model and provider they would choose before showing the available options. Record an unavailable first choice even if they finish with a substitute.
 
 Give each participant the installation guide and the three tasks below. Observe the first attempt without coaching. Record where they get stuck, time to first verified card, time to switch and every step that needs help. Then offer the reproduction steps. Invite a second session the next day to check unattended work. The pilot measures usability. Report actual test counts separately.
 
 ## Task 1. Install and run a live check
 
-Use the [native installer](desktop.md) on Linux, Windows and macOS. Include both GPU and CPU-only systems, fresh accounts and existing OpenClaw users. Record OS version, architecture, detected hardware, model server and OpenClaw version. Keep VM and native results separate.
+Use the [native installer](desktop.md) on Linux and macOS. Include both GPU and CPU-only systems, fresh accounts and existing OpenClaw users. Record OS version, architecture, detected hardware, model server and OpenClaw version. Keep VM and native results separate.
 
 1. Install without OpenClaw. Verify no model prompt, profile or process appears. Run Setup separately, connect OpenClaw, choose a model and explain where a public ticker will go. Cancel before the first call and verify no selection was saved.
 2. Repeat with consent. Confirm a timestamped quote and an answer from the selected model. Check the observation time separately from retrieval time. Disconnect the model and confirm a visible failure without a substitute.
@@ -21,9 +21,9 @@ Use the [native installer](desktop.md) on Linux, Windows and macOS. Include both
 
 ## Task 2. Compare model routes
 
-For the native path compare two OpenClaw routes on the same ticker. Record changes in price and observation time between requests. For a controlled comparison of the **Linux OpenShell analyst**, use the same historical snapshot in a disposable profile with local notifications. The following steps apply only to that workflow.
+For the native path compare two OpenClaw routes on the same ticker. Record changes in price and observation time between requests. For a controlled comparison of the **OpenShell analyst**, use the same historical snapshot in a disposable profile with local notifications. The following steps apply only to that workflow.
 
-Prepare [OpenClaw and OpenShell](getting-started.md#prepare-for-analyst-scans). Use synthetic data, local notifications and a fresh directory. Run the following in Bash on the Linux host. Use the same directory in every terminal. Replace the example with an available local chat model.
+Prepare [OpenClaw and OpenShell](getting-started.md#prepare-for-analyst-scans). Use synthetic data, local notifications and a fresh directory. Run the following in Bash on the Linux or Apple silicon host. Use the same directory in every terminal. Replace the example with an available local chat model.
 
 ```bash
 EDGEFORAGER_HOME="$(mktemp -d)" || exit 1
@@ -78,7 +78,7 @@ For native setup, follow the private link, close the terminal and check `live st
 
 On each desktop OS, check that a new install starts with automatic startup off. Enable it in Setup, restart and sign in. Use `live status` to verify one dashboard, the original bookmarked URL and no inference. Repeat setup and press Return to keep the setting. Disable it with `live autostart off`, stop the dashboard and sign in again. Verify it stays stopped and `live start` still opens the saved profile.
 
-For the full Linux dashboard use an awake test host, one enabled synthetic mandate, a working local model and approved public feeds. Check that the next two scans are due during the test. Keep external notifications off. Record a baseline timestamp in **Activity** before each trial.
+For the private analyst dashboard use an awake test host, one enabled synthetic mandate, a working local model and approved public feeds. Check that the next two scans are due during the test. Keep external notifications off. Record a baseline timestamp in **Activity** before each trial.
 
 | Trial | Evidence to look for |
 |---|---|

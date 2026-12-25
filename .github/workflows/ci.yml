@@ -17,8 +17,18 @@ jobs:
   launcher:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      mac: ${{ steps.scope.outputs.mac }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Check for changes to the Mac analyst or installer
+        id: scope
+        run: |
+          if ! git diff --quiet HEAD^ HEAD -- Cargo.toml Cargo.lock build.rs rust/ tests/ config/ policies/ edgeforager install.sh setup.sh deploy/macos-analyst.sh .github/workflows/ci.yml; then
+            echo 'mac=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Test and package the Rust EC2 launcher
         run: |
           sudo apt-get update
@@ -29,62 +39,31 @@ jobs:
           cargo test --locked --manifest-path deploy/ec2/launcher/Cargo.toml
           ./deploy/ec2/package-launcher.sh
 
-  desktop:
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest]
-    runs-on: ${{ matrix.os }}
+  mac-analyst:
+    needs: launcher
+    if: needs.launcher.outputs.mac == 'true'
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update
-      - run: rustup default stable
-      - name: Test native desktop and offline research commands
-        timeout-minutes: 8
-        run: cargo test --locked --all-targets
-      - run: cargo build --release --locked --bin edgeforager
-      - name: Exercise the installed CLI from Windows PowerShell
-        if: runner.os == 'Windows'
-        shell: powershell
+      - name: Build the Linux ARM64 sandbox worker locally
         run: |
-          $ErrorActionPreference = 'Stop'
-          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'Test account'
-          $env:EDGEFORAGER_HOME = Join-Path $env:LOCALAPPDATA 'Saved profile'
-          $package = New-Item -Type Directory -Path 'target/Windows package'
-          Copy-Item -Path Install.cmd,Setup.cmd,target/release/edgeforager.exe -Destination $package
-          & "$package/Install.cmd"
-          if ($LASTEXITCODE) { throw 'Installation failed' }
-          $env:Path = "$env:LOCALAPPDATA\Programs\EdgeForager;$env:Path"
-          foreach ($action in 'setup', 'dashboard', 'run', 'watch', 'live') {
-            edgeforager $action --help
-            if ($LASTEXITCODE -or (Test-Path $env:EDGEFORAGER_HOME)) { throw "Unexpected result for $action" }
-          }
-          $idea = Join-Path $env:LOCALAPPDATA 'Replay idea.json'
-          Get-Content -Raw config/ideas/small-gap.json | Set-Content -Encoding UTF8 -LiteralPath $idea
-          $report = edgeforager backtest --idea $idea --engine parallel --holdout-from 2026-12-05T00:45:00Z --as-of 2026-12-05T00:47:00Z | ConvertFrom-Json
-          if ($LASTEXITCODE -or $report.strategy.observed -ne 1) { throw 'Replay failed' }
-      - name: Check the standalone package outside the source tree
-        shell: bash
+          test "$(uname -m)" = arm64
+          rustup update stable --no-self-update && rustup default stable
+          rustup target add aarch64-unknown-linux-gnu
+          python3 -m venv "$RUNNER_TEMP/worker-tools"
+          source "$RUNNER_TEMP/worker-tools/bin/activate"
+          python3 -m pip install cargo-zigbuild==0.25.1 ziglang==0.14.1
+          export PATH="$(python3 -c 'import ziglang; print(ziglang.__path__[0])'):$PATH"
+          cargo zigbuild --locked --target aarch64-unknown-linux-gnu --bin edgeforager
+      - name: Test native Apple silicon research and Telegram with isolated fixtures
         run: |
-          set -euo pipefail
-          exe=edgeforager
-          scripts=(install.sh setup.sh)
-          if [[ "$RUNNER_OS" == Windows ]]; then exe=edgeforager.exe; scripts=(Install.cmd Setup.cmd); fi
-          mkdir -p target/desktop
-          cp "target/release/$exe" "${scripts[@]}" LICENSE docs/desktop.md target/desktop/
-          cd target/desktop
-          export EDGEFORAGER_HOME="$PWD/test-profile"
-          "./$exe" live --help | grep -q -- '--setup'
-          test ! -e test-profile
-          tar -czf "../EdgeForager-$RUNNER_OS-$RUNNER_ARCH.tar.gz" "$exe" "${scripts[@]}" LICENSE desktop.md
-      - uses: actions/upload-artifact@v7
-        with:
-          name: EdgeForager-${{ runner.os }}-${{ runner.arch }}
-          path: target/EdgeForager-*.tar.gz
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
+          export EDGEFORAGER_GUEST_BIN="$PWD/target/aarch64-unknown-linux-gnu/debug/edgeforager"
+          cargo test --locked --features macos-analyst --bin edgeforager --test analyst --test event_moves --test monitor --test collection --test replay
+          target/debug/edgeforager alerts pair --help
+          target/debug/edgeforager alerts test --help
 
   rust:
     timeout-minutes: 20
@@ -97,6 +76,7 @@ jobs:
         run: |
           bash -n edgeforager
           bash -n install.sh
+          bash -n deploy/macos-analyst.sh
           sh -n setup.sh
           bash -n deploy/ec2/prepare-ubuntu.sh
           bash -n deploy/openshell.sh

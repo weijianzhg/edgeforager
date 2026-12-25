@@ -1,33 +1,33 @@
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod analyst;
 mod base;
 mod cli;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod collection;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod control;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod dashboard;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod decisions;
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(analyst_host), allow(dead_code))]
 mod evidence;
 mod feed;
 mod live;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod mandates;
 mod movements;
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(analyst_host), allow(dead_code))]
 mod plan;
 mod public_text;
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(analyst_host), allow(dead_code))]
 mod research;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod scan;
 mod sources;
 mod starter;
 mod system;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod verify;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value as V, json};
@@ -38,10 +38,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(analyst_host))]
 fn main() -> Result<()> {
     cli::run()
 }
+
+#[cfg(analyst_host)]
+const TIMEOUT: &str = if cfg!(target_os = "macos") {
+    "gtimeout"
+} else {
+    "timeout"
+};
 
 fn root() -> PathBuf {
     env::var_os("EDGEFORAGER_ROOT")
@@ -49,9 +56,9 @@ fn root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")))
 }
 fn home() -> PathBuf {
-    #[cfg(target_os = "linux")]
+    #[cfg(analyst_host)]
     let base = PathBuf::from(env::var_os("HOME").expect("HOME required"));
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(analyst_host))]
     let base = env::home_dir().expect("Cannot locate the user home directory");
     if let Ok(value) = env::var("EDGEFORAGER_HOME")
         && !value.is_empty()
@@ -66,16 +73,37 @@ fn home() -> PathBuf {
 fn state() -> PathBuf {
     home().join("state")
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn guest_binary() -> Result<tempfile::TempPath> {
     // Pin this invocation's inode. A rebuild can replace target/release/edgeforager
     // while a watcher is running. Uploading the replacement would mix versions.
     let mut file = tempfile::Builder::new()
         .prefix("edgeforager-guest-")
         .tempfile()?;
+    #[cfg(target_os = "linux")]
     std::io::copy(&mut fs::File::open("/proc/self/exe")?, &mut file)?;
+    // OpenShell on Apple silicon runs ARM64 Linux containers. Embed the
+    // matching guest so a later upgrade cannot change a running scan.
+    #[cfg(target_os = "macos")]
+    file.write_all(include_bytes!(env!(
+        "EDGEFORAGER_GUEST_BIN",
+        "Use ./install.sh --analyst to build the Linux sandbox worker first"
+    )))?;
     Ok(file.into_temp_path())
 }
+#[cfg(all(test, analyst_host, target_os = "macos"))]
+#[test]
+fn mac_sandbox_uses_the_embedded_linux_worker() -> Result<()> {
+    let worker = guest_binary()?;
+    let data = fs::read(&worker)?;
+    assert!(data.starts_with(b"\x7fELF"));
+    assert_eq!(
+        digest(data),
+        digest(fs::read(env!("EDGEFORAGER_GUEST_BIN"))?)
+    );
+    Ok(())
+}
+
 pub(crate) fn strval(v: &V) -> &str {
     v.as_str().unwrap_or_default()
 }
@@ -124,7 +152,7 @@ fn save_json(path: impl AsRef<Path>, v: &V) -> Result<()> {
     file.persist(path)?;
     Ok(())
 }
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(analyst_host), allow(dead_code))]
 fn profile() -> Result<V> {
     let mut p = read_json(home().join("profile.json")).context("Run ./edgeforager setup first")?;
     ensure!(p.is_object(), "Expected profile object");
@@ -145,15 +173,15 @@ fn profile() -> Result<V> {
     }
     Ok(p)
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 static STOP: AtomicBool = AtomicBool::new(false);
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn stopping() -> bool {
     STOP.load(Ordering::Relaxed) || control::cancelled()
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn db_open(path: impl AsRef<Path>) -> Result<rusqlite::Connection> {
     let db = rusqlite::Connection::open(path)?;
     db.busy_timeout(std::time::Duration::from_secs(5))?;
@@ -166,7 +194,7 @@ fn db_open_readonly(path: impl AsRef<Path>) -> Result<rusqlite::Connection> {
     db.busy_timeout(std::time::Duration::from_secs(5))?;
     Ok(db)
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn main() -> Result<()> {
     init_tls();
     // Each new profile directory, ledger and child inherits owner-only permissions.
@@ -234,16 +262,18 @@ fn main() -> Result<()> {
     }
     cli::run()
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn init_tls() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
-        rustls::crypto::aws_lc_rs::default_provider()
-            .install_default()
-            .expect("Install Rustls provider");
+        #[cfg(target_os = "linux")]
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
+        #[cfg(target_os = "macos")]
+        let provider = rustls::crypto::ring::default_provider();
+        provider.install_default().expect("Install Rustls provider");
     });
 }
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, analyst_host))]
 mod db_tests {
     use super::*;
     #[test]

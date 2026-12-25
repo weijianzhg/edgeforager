@@ -324,7 +324,7 @@ pub(crate) struct NewsCoverage {
     empty: usize,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 impl NewsCoverage {
     pub(crate) fn from_worker(raw: V, items: usize) -> Self {
         // Never let invalid or absent telemetry masquerade as full coverage.

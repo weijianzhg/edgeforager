@@ -428,7 +428,7 @@ fn execute(
 }
 
 fn sample(cmd: &str, args: &[&str]) -> Result<String> {
-    let out = Command::new("timeout")
+    let out = Command::new(crate::TIMEOUT)
         .args(["4", cmd])
         .args(args)
         .output()?;
@@ -714,6 +714,10 @@ pub fn swarm(args: SwarmArgs) -> Result<()> {
         );
         return Ok(());
     }
+    ensure!(
+        cfg!(target_os = "linux"),
+        "Automatic spare-capacity studies require Linux systemd timers. Use research for a manual study."
+    );
     let lock = slot()?;
     match lock.try_lock() {
         Ok(()) => {}

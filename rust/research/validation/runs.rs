@@ -3,17 +3,17 @@ use std::{fs, path::PathBuf};
 
 #[derive(clap::Args)]
 pub(crate) struct Args {
-    #[cfg(target_os = "linux")]
+    #[cfg(analyst_host)]
     /// Private question for a local OpenClaw test designer
     #[arg(long, conflicts_with_all=["idea","offline"],required_unless_present="idea")]
     question: Option<String>,
     /// Use an exact declarative proposal without consulting a model
     #[arg(long)]
-    #[cfg_attr(not(target_os = "linux"), arg(required = true))]
+    #[cfg_attr(not(analyst_host), arg(required = true))]
     idea: Option<PathBuf>,
     /// Explicit host-only diagnostic replay, without any sandbox attestation
     #[arg(long)]
-    #[cfg_attr(not(target_os = "linux"), arg(required = true))]
+    #[cfg_attr(not(analyst_host), arg(required = true))]
     offline: bool,
     /// Optional forecast for a net quote above the invalidation threshold
     #[arg(long, requires = "idea")]
@@ -40,7 +40,7 @@ struct Request {
     offline: bool,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Design {
@@ -73,7 +73,7 @@ struct Run {
 }
 impl Run {
     fn prepare(mut req: Request) -> Result<Self> {
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(analyst_host))]
         ensure!(
             req.offline && req.idea.is_some(),
             "Use --offline with --idea for host-only validation"
@@ -143,9 +143,9 @@ impl Run {
             designer = V::Null;
             Case::new(idea, m, req.probability)?
         } else {
-            #[cfg(not(target_os = "linux"))]
-            anyhow::bail!("Designing tests requires Linux and OpenShell");
-            #[cfg(target_os = "linux")]
+            #[cfg(not(analyst_host))]
+            anyhow::bail!("Designing tests requires the private analyst and OpenShell");
+            #[cfg(analyst_host)]
             {
                 let model = crate::profile()?["active_chat_model"]
                     .as_str()
@@ -185,9 +185,9 @@ impl Run {
         let result = if req.offline {
             worker(&job)?
         } else {
-            #[cfg(not(target_os = "linux"))]
-            anyhow::bail!("Sandbox validation requires Linux and OpenShell");
-            #[cfg(target_os = "linux")]
+            #[cfg(not(analyst_host))]
+            anyhow::bail!("Sandbox validation requires the private analyst and OpenShell");
+            #[cfg(analyst_host)]
             {
                 let checked = analyst::verify_in_c(&job)?;
                 record["sandbox"] = checked["sandbox"].clone();
@@ -205,9 +205,9 @@ impl Run {
 pub(crate) fn cli(args: Args) -> Result<()> {
     let req = Request {
         idea: args.idea.map(crate::read_input_json).transpose()?,
-        #[cfg(target_os = "linux")]
+        #[cfg(analyst_host)]
         question: args.question,
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(analyst_host))]
         question: None,
         probability: args.probability,
         offline: args.offline,
@@ -219,7 +219,7 @@ pub(crate) fn cli(args: Args) -> Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(crate) fn start(data: &V) -> Result<V> {
     let run = Run::prepare(serde_json::from_value(data.clone())?)?;
     let id = run.id.clone();
@@ -232,7 +232,7 @@ pub(crate) fn start(data: &V) -> Result<V> {
         })?;
     Ok(json!({"id":id}))
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(in crate::research) fn files() -> Result<Vec<PathBuf>> {
     let mut paths = vec![];
     if folder().try_exists()? {
@@ -253,7 +253,7 @@ pub(in crate::research) fn files() -> Result<Vec<PathBuf>> {
     }
     Ok(paths)
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(crate) fn list() -> Result<V> {
     let mut files = files()?;
     files.sort_by_cached_key(|p| std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok()));
@@ -273,7 +273,7 @@ pub(crate) fn list() -> Result<V> {
 
 // Studies and eligible live cards share the same forward evaluation as
 // ad hoc requests. No prompts, account data or guest filenames cross here.
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(super) fn register(job: &V, verified: &V, source: &str) -> Result<Vec<String>> {
     let mut ids = vec![];
     let evidence = crate::digest(serde_json::to_vec(job)?);
@@ -303,7 +303,7 @@ pub(super) fn register(job: &V, verified: &V, source: &str) -> Result<Vec<String
 
 // Private follow-up ledger. No network requests, no model, no refitting.
 // Score the same forecast on all new qualifying signals since registration.
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 pub(crate) fn checkpoints() -> Result<()> {
     let _lock = lock("validation-followup.lock")?;
     for path in files()? {

@@ -118,7 +118,7 @@ fn validation_requires_a_prior_baseline_and_never_backfills_a_missing_quote() {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(analyst_host))]
 #[test]
 fn sandbox_validation_cannot_silently_downgrade_to_host_only() {
     let output = run("validate", &["--as-of", "2026-12-05T00:47:00Z"]);

@@ -118,7 +118,15 @@ if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninsta
   exit 0
 fi
 
-# The OpenShell analyst and deployment options below are Linux-only.
+if [[ "$(uname -s)" == Darwin && -f "$(dirname "${BASH_SOURCE[0]}")/deploy/macos-analyst.sh" ]]; then
+  if [[ "$1" == --help || "$1" == -h ]]; then
+    echo 'Apple silicon: ./install.sh --analyst (see docs/macos.md)'
+    exit 0
+  fi
+  exec bash "$(dirname "${BASH_SOURCE[0]}")/deploy/macos-analyst.sh" "$@"
+fi
+
+# The systemd and deployment options below are Linux-only.
 if [[ "$(uname -s)" != Linux ]]; then
   echo "Use ./install.sh to install EdgeForager, then ./setup.sh to configure it."
   [[ "$1" == --help || "$1" == -h ]] && exit 0

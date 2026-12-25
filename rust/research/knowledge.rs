@@ -81,7 +81,7 @@ fn search(docs: Vec<V>, topic: &str) -> Result<V> {
         index.insert(file, card);
     }
     let run = |args: &[&str]| -> Result<Vec<u8>> {
-        let output = Command::new("timeout")
+        let output = Command::new(crate::TIMEOUT)
             .args(["-k", "2", "20", "openclaw", "memory"])
             .args(args)
             .current_dir(root)

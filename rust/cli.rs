@@ -1,6 +1,6 @@
-//! Shared desktop commands. Only the Linux analyst can start OpenShell workers.
-#[cfg(target_os = "linux")]
-mod linux;
+//! Shared desktop commands. Only the private analyst can start OpenShell workers.
+#[cfg(analyst_host)]
+mod private;
 
 use crate::{
     home,
@@ -12,13 +12,13 @@ use clap::{Args, Parser, Subcommand};
 use serde_json::Value as V;
 use std::io;
 
-const ABOUT: &str = if cfg!(target_os = "linux") {
+const ABOUT: &str = if cfg!(analyst_host) {
     "Private market research with OpenShell and OpenClaw"
 } else {
     "EdgeForager — guided market research with automatic hardware detection"
 };
 
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 #[derive(Parser)]
 #[command(
     name = "edgeforager",
@@ -27,7 +27,7 @@ const ABOUT: &str = if cfg!(target_os = "linux") {
 )]
 enum Analyst {
     #[command(flatten)]
-    Linux(linux::Cmd),
+    Private(private::Cmd),
     #[command(flatten)]
     Shared(Cmd),
 }
@@ -37,7 +37,7 @@ enum Analyst {
     name = "edgeforager",
     version,
     about = ABOUT,
-    after_help = "For OpenShell scans and Telegram alerts, use the Linux analyst package."
+    after_help = "For OpenShell scans and Telegram alerts, install the private analyst on Linux or Apple silicon."
 )]
 enum Desktop {
     /// Run the guided setup wizard (detects your GPU and connects a model)
@@ -75,21 +75,21 @@ enum Cmd {
     Evidence {
         #[arg(long)]
         question: Option<String>,
-        #[cfg(target_os = "linux")]
+        #[cfg(analyst_host)]
         /// Optional managed local model for semantic extraction
         #[arg(long)]
         model: Option<String>,
     },
     /// Show or edit the public collection plan
     Collection(Collection),
-    /// Preview public requests with --dry-run or collect through OpenShell (Linux)
+    /// Preview public requests with --dry-run or collect through OpenShell (private analyst)
     Collect {
         #[arg(long, default_value = "")]
         asset_class: String,
         #[arg(long)]
-        #[cfg_attr(not(target_os = "linux"), arg(required = true))]
+        #[cfg_attr(not(analyst_host), arg(required = true))]
         dry_run: bool,
-        #[cfg(target_os = "linux")]
+        #[cfg(analyst_host)]
         #[arg(long)]
         live_decision: bool,
     },
@@ -212,12 +212,12 @@ impl Collection {
 }
 
 pub fn run() -> Result<()> {
-    // The Linux analyst launcher runs the checkout/package binary. Its
-    // installed desktop copy uses the same commands as macOS and Windows.
-    #[cfg(target_os = "linux")]
+    // The analyst launcher runs the checkout/package binary. Its
+    // installed desktop copy uses the shared desktop commands.
+    #[cfg(analyst_host)]
     if !crate::live::is_installed_desktop() {
         return match Analyst::parse() {
-            Analyst::Linux(command) => linux::run(command),
+            Analyst::Private(command) => private::run(command),
             Analyst::Shared(command) => shared(command),
         };
     }
@@ -241,7 +241,7 @@ fn shared(command: Cmd) -> Result<()> {
         Cmd::Sources(args) => args.run()?,
         Cmd::Evidence {
             question,
-            #[cfg(target_os = "linux")]
+            #[cfg(analyst_host)]
             model,
         } => {
             use std::io::Read;
@@ -254,7 +254,7 @@ fn shared(command: Cmd) -> Result<()> {
                 "Supply a question of 1 to 4096 bytes"
             );
             let hints = V::Null;
-            #[cfg(target_os = "linux")]
+            #[cfg(analyst_host)]
             let hints = match model {
                 Some(id) => crate::analyst::Analyst::new(&id, None)?.evidence_hints(q.trim())?,
                 None => hints,
@@ -268,7 +268,7 @@ fn shared(command: Cmd) -> Result<()> {
         Cmd::Collect {
             asset_class,
             dry_run,
-            #[cfg(target_os = "linux")]
+            #[cfg(analyst_host)]
             live_decision,
         } => {
             let settings = Settings::load()?;
@@ -276,10 +276,12 @@ fn shared(command: Cmd) -> Result<()> {
             if dry_run {
                 println!("{}", serde_json::to_string_pretty(&p)?)
             } else {
-                #[cfg(target_os = "linux")]
-                linux::collect(&settings, &p, live_decision)?;
-                #[cfg(not(target_os = "linux"))]
-                anyhow::bail!("Collection requires Linux and OpenShell. Use --dry-run to preview.");
+                #[cfg(analyst_host)]
+                private::collect(&settings, &p, live_decision)?;
+                #[cfg(not(analyst_host))]
+                anyhow::bail!(
+                    "Collection requires the private analyst and OpenShell. Use --dry-run to preview."
+                );
             }
         }
         Cmd::Validate(a) => research::validation::cli(a)?,
@@ -295,7 +297,7 @@ mod tests {
     fn cli_contract() {
         use clap::CommandFactory;
         Desktop::command().debug_assert();
-        #[cfg(target_os = "linux")]
+        #[cfg(analyst_host)]
         {
             Analyst::command().debug_assert();
             for args in [
@@ -309,7 +311,7 @@ mod tests {
                 let input = std::iter::once("edgeforager").chain(args.iter().copied());
                 assert!(matches!(
                     Analyst::try_parse_from(input).unwrap(),
-                    Analyst::Linux(_)
+                    Analyst::Private(_)
                 ));
             }
         }
