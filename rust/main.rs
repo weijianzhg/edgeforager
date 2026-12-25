@@ -27,10 +27,12 @@ mod research;
 #[cfg(analyst_host)]
 mod scan;
 mod sources;
+#[cfg_attr(not(analyst_host), allow(dead_code))]
 mod starter;
 mod system;
 #[cfg(analyst_host)]
 mod verify;
+#[cfg(analyst_host)]
 mod wizard;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value as V, json};
@@ -46,6 +48,7 @@ fn main() -> Result<std::process::ExitCode> {
     match run() {
         Ok(()) => Ok(ExitCode::SUCCESS),
         // Keep the installer's nonzero status without presenting Quit as a crash.
+        #[cfg(analyst_host)]
         Err(error) if error.is::<wizard::SetupCancelled>() => {
             eprintln!("  ╰─ {error}");
             Ok(ExitCode::FAILURE)

@@ -43,35 +43,6 @@ impl Os {
             other => other,
         }
     }
-
-    pub fn cli_command(self) -> &'static str {
-        match self {
-            Self::Windows => r#"& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe""#,
-            Self::Mac | Self::Linux => "~/.local/share/edgeforager/edgeforager",
-        }
-    }
-
-    pub fn openclaw_install_hint(self) -> &'static str {
-        match self {
-            Self::Mac => {
-                "Install OpenClaw (e.g. curl -fsSL https://openclaw.ai/install.sh | bash or see https://docs.openclaw.ai/install), reopen your terminal and run edgeforager live setup again."
-            }
-            Self::Linux => {
-                "Install OpenClaw (e.g. curl -fsSL https://openclaw.ai/install.sh | bash or see https://docs.openclaw.ai/install), reopen your terminal and run edgeforager live setup again."
-            }
-            Self::Windows => {
-                "Install OpenClaw from https://docs.openclaw.ai/install (PowerShell), reopen your terminal and run edgeforager live setup again."
-            }
-        }
-    }
-
-    pub fn local_model_hint(self) -> &'static str {
-        match self {
-            Self::Mac => "Local model? Load it in Ollama or llama.cpp on your Mac first.",
-            Self::Linux => "Local model? Start Ollama or llama-server with your model first.",
-            Self::Windows => "Local model? Load it in Ollama for Windows or llama.cpp first.",
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -1,4 +1,4 @@
-//! Shared terminal controls for analyst and quote monitor setup.
+//! Terminal controls for analyst setup.
 use crate::{starter, system};
 use anstream::eprintln;
 use anyhow::{Result, bail};
@@ -33,11 +33,7 @@ pub fn hint(text: &str) {
 }
 
 pub fn ask(label: &str) -> Result<String> {
-    read(&format!("  {ACCENT}◇  {label}{RESET}"))
-}
-
-pub fn read(label: &str) -> Result<String> {
-    anstream::eprint!("{label} ");
+    anstream::eprint!("  {ACCENT}◇  {label}{RESET} ");
     io::stderr().flush()?;
     let mut line = String::new();
     if io::stdin().read_line(&mut line)? == 0 {

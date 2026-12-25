@@ -4,7 +4,6 @@ mod autostart;
 mod dashboard;
 mod maintenance;
 pub use maintenance::Maintenance;
-mod setup;
 mod watch;
 #[cfg(windows)]
 use crate::system::powershell;
@@ -40,12 +39,6 @@ pub fn start_watch() -> Result<()> {
 pub struct Live {
     #[command(subcommand)]
     action: Option<dashboard::Action>,
-    /// Choose a model and ticker again, saving only after a successful run
-    #[arg(long, conflicts_with_all = ["model", "check", "allow_hosted"])]
-    setup: bool,
-    /// Skip the prediction-market watch on first setup
-    #[arg(long, requires = "setup")]
-    no_starter: bool,
     /// Show hardware guidance and OpenClaw routes without requesting a quote or inference
     #[arg(long, conflicts_with_all = ["model", "symbol", "allow_hosted"])]
     check: bool,
@@ -58,28 +51,6 @@ pub struct Live {
     /// Authorize hosted inference for this explicit --model (possible charges)
     #[arg(long, requires = "model")]
     allow_hosted: bool,
-}
-
-impl Live {
-    pub fn for_setup(no_starter: bool, symbol: Option<String>) -> Self {
-        Self {
-            action: None,
-            setup: true,
-            no_starter,
-            check: false,
-            model: None,
-            symbol,
-            allow_hosted: false,
-        }
-    }
-
-    #[cfg(not(analyst_host))]
-    pub fn for_check() -> Self {
-        Self {
-            check: true,
-            ..Self::default()
-        }
-    }
 }
 
 #[derive(Deserialize)]
@@ -99,10 +70,6 @@ impl Route {
     fn kind(&self) -> &'static str {
         if self.local { "local" } else { "hosted" }
     }
-
-    fn is_default(&self) -> bool {
-        self.tags.iter().any(|tag| tag == "default")
-    }
 }
 
 #[derive(Deserialize)]
@@ -121,12 +88,7 @@ fn openclaw_command() -> Result<Command> {
         .filter(|dir| dir.is_absolute())
         .flat_map(|dir| names.map(|name| dir.join(name)))
         .find(|file| file.is_file())
-        .with_context(|| {
-            format!(
-                "OpenClaw was not found on PATH. {}",
-                system::Os::current().openclaw_install_hint()
-            )
-        })?;
+        .context("OpenClaw was not found on PATH. Install it from https://docs.openclaw.ai/install, reopen your terminal and run openclaw models list.")?;
     Ok(Command::new(exe))
 }
 
@@ -195,8 +157,10 @@ fn routes(data: Value, gpu: bool) -> Result<Vec<Route>> {
 }
 
 fn select<'a>(models: &'a [Route], choice: &str) -> Result<&'a Route> {
-    models.iter().find(|m| m.key == choice)
-        .context("Model unavailable. Run openclaw models list, then edgeforager live --setup. No substitute selected.")
+    models
+        .iter()
+        .find(|m| m.key == choice)
+        .context("Model unavailable. Check openclaw models list. No substitute selected.")
 }
 
 fn verify(reply: &Value, model: &str) -> Result<String> {
@@ -217,15 +181,12 @@ fn verify(reply: &Value, model: &str) -> Result<String> {
     Ok(text.into())
 }
 
-fn ticker_plan(symbol: &str) -> Plan {
-    Plan {
+fn quote(symbol: &str) -> Result<Value> {
+    let plan = Plan {
         stocks: vec![symbol.to_owned()],
         ..Plan::default()
-    }
-}
-
-fn quote(symbol: &str) -> Result<Value> {
-    let result = feed::worker(&ticker_plan(symbol), "live", false)?;
+    };
+    let result = feed::worker(&plan, "live", false)?;
     let row = &result["instruments"][0];
     ensure!(
         row["symbol"] == symbol && row["price"].is_number() && row["change_pct"].is_number(),
@@ -244,7 +205,7 @@ fn catalog(gpu: bool) -> Result<Vec<Route>> {
 fn show(models: &[Route]) -> Result<()> {
     ensure!(
         !models.is_empty(),
-        "No available text models. Run edgeforager live setup to connect one."
+        "No available text models. Check openclaw models list."
     );
     for (i, m) in models.iter().take(8).enumerate() {
         eprintln!("  {}. {} ({})", i + 1, m.key, m.kind());
@@ -270,13 +231,6 @@ fn analyze(route: &Route, data: &Value) -> Result<String> {
     verify(&openclaw(&args, Some(&prompt))?, &route.key)
 }
 
-#[derive(Clone, Copy)]
-enum Stage {
-    Policy,
-    Quote,
-    Model,
-}
-
 fn check_policy() -> Result<()> {
     let policy = openclaw(&["models", "fallbacks", "list"], None)?;
     ensure!(
@@ -286,34 +240,10 @@ fn check_policy() -> Result<()> {
     Ok(())
 }
 
-// Setup and unattended runs must enforce the same checks, in the same order.
-fn request(route: &Route, symbol: &str, progress: bool) -> Result<Value, (Stage, anyhow::Error)> {
-    check_policy().map_err(|e| (Stage::Policy, e))?;
-    if progress {
-        crate::wizard::status("Fetching the public quote…");
-    }
-    let data = quote(symbol).map_err(|e| (Stage::Quote, e))?;
-    if progress {
-        crate::wizard::status("Waiting for the model…");
-    }
-    let answer = analyze(route, &data).map_err(|e| (Stage::Model, e))?;
-    Ok(
-        json!({"model":route.key,"symbol":symbol,"source":"query1.finance.yahoo.com","quote":data,"analysis":answer}),
-    )
-}
-
 impl Live {
     pub fn run(self) -> Result<()> {
         if let Some(action) = self.action {
-            return match action {
-                dashboard::Action::Setup { no_starter, symbol } => {
-                    Self::for_setup(no_starter, symbol).run()
-                }
-                other => dashboard::run(other),
-            };
-        }
-        if self.setup {
-            return setup::run(self.symbol, self.no_starter);
+            return dashboard::run(action);
         }
         if self.check {
             let hardware = system::detect();
@@ -327,8 +257,7 @@ impl Live {
         let path = home().join("live.json");
         if self.model.is_none() && !path.try_exists()? {
             anyhow::bail!(
-                "Set up the quote monitor with {} live setup.",
-                system::Os::current().cli_command()
+                "No saved quote monitor. For one quote, run edgeforager live --model <provider/model> --symbol NVDA."
             );
         }
         let models = catalog(false)?;
@@ -357,12 +286,25 @@ impl Live {
                 "Hosted inference may incur charges. Unattended use requires --model {} --allow-hosted.",
                 route.key
             );
+            eprint!("Run one analysis now? [y/N] ");
+            std::io::stderr().flush()?;
+            let mut answer = String::new();
+            std::io::stdin().read_line(&mut answer)?;
             ensure!(
-                crate::wizard::read("Run one analysis now? [y/N]")?.eq_ignore_ascii_case("y"),
+                answer.trim().eq_ignore_ascii_case("y"),
                 "Cancelled. No quote or inference requested."
             );
         }
-        let report = request(route, &choice.symbol, false).map_err(|(_, error)| error)?;
+        check_policy()?;
+        let data = quote(&choice.symbol)?;
+        let answer = analyze(route, &data)?;
+        let report = json!({
+            "model": route.key,
+            "symbol": choice.symbol,
+            "source": "query1.finance.yahoo.com",
+            "quote": data,
+            "analysis": answer
+        });
         if !one_off {
             save_json(&path, &report)?;
         }

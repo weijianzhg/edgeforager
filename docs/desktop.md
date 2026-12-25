@@ -23,7 +23,7 @@ For live research, prepare [OpenShell on Linux](getting-started.md#prepare-for-a
 
 ### Quote monitor
 
-To analyze a single public ticker with a model from your host OpenClaw installation, run `edgeforager live setup`. This separate wizard lists local and hosted text models. Press **a** to add a model in OpenClaw or **r** to refresh. Approve one analysis to test the chosen model. Hosted inference may incur charges. If the model fails, retry or change models without retyping your ticker. The quote monitor keeps its own settings and private dashboard link.
+For a single public quote, run `edgeforager live --check` to list available OpenClaw models. Then run `edgeforager live --model <provider/model> --symbol NVDA` with a model from the list. Hosted inference may incur charges. This command leaves saved dashboards unchanged.
 
 ## Manage the dashboard
 

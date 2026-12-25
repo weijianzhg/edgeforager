@@ -19,10 +19,11 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
     let path = dir.path();
     let exe = format!("edgeforager{}", std::env::consts::EXE_SUFFIX);
     #[cfg(windows)]
-    let (installer, setup, dest) = ("Install.cmd", "Setup.cmd", "Programs/EdgeForager");
+    let (installer, dest) = ("Install.cmd", "Programs/EdgeForager");
     #[cfg(unix)]
     let (installer, setup, dest) = ("install.sh", "setup.sh", ".local/share/edgeforager");
     fs::copy(installer, path.join(installer))?;
+    #[cfg(unix)]
     fs::copy(setup, path.join(setup))?;
     let binary = std::path::Path::new(env!("CARGO_BIN_EXE_edgeforager"));
     let search = std::env::join_paths(
@@ -42,6 +43,7 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
             .env("PATH", &search);
         cmd
     };
+    #[cfg(unix)]
     assert!(!launch(setup).output()?.status.success());
     // An incomplete package must not pick up another copy from PATH.
     assert!(!launch(installer).output()?.status.success());
@@ -89,7 +91,20 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
             "{out:?}"
         );
     }
-    let missing = live().arg("--setup").output()?;
+    let help = live().arg("--help").output()?;
+    assert!(help.status.success());
+    let text = String::from_utf8_lossy(&help.stdout);
+    assert!(
+        !text.contains("setup") && !text.contains("--no-starter"),
+        "{text}"
+    );
+    for retired in ["setup", "--setup", "--no-starter"] {
+        let out = live().arg(retired).output()?;
+        assert_eq!(out.status.code(), Some(2), "{retired}: {out:?}");
+    }
+    assert!(!path.join("live.json").exists());
+    assert!(!path.join("profile.json").exists());
+    let missing = live().arg("--check").output()?;
     assert!(!missing.status.success());
     assert!(String::from_utf8_lossy(&missing.stderr).contains("docs.openclaw.ai/install"));
 
@@ -110,7 +125,6 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
         r#"@echo off
 if "%~1 %~2 %~3"=="models list --json" type routes.json
 if "%~1 %~2 %~3"=="models fallbacks list" type fallbacks.json
-if "%~1 %~2 %~3"=="configure --section model" echo wizard>configured
 "#,
     )?;
     #[cfg(unix)]
@@ -123,7 +137,6 @@ if "%~1 %~2 %~3"=="configure --section model" echo wizard>configured
 case "$*" in
 'models list --json') /bin/cat routes.json ;;
 'models fallbacks list --json') /bin/cat fallbacks.json ;;
-'configure --section model') echo wizard >configured ;;
 esac
 "#,
         )?;
@@ -136,136 +149,23 @@ esac
     assert!(check_err.contains("Hardware"), "{check_err}");
     assert!(check_err.contains("Recommended"), "{check_err}");
     assert!(check_err.contains("demo/example (hosted)"), "{check_err}");
-    for (input, expected, hosted, configured) in [
-        ("1\nNVDA\nn\n", "demo/example", true, false),
-        ("2\nNVDA\nn\n", "loop/test", false, false),
-        (
-            "loop/test\nNVDA\nn\n",
-            "Yahoo Finance receives NVDA",
-            false,
-            false,
-        ),
-        ("a\ny\n2\nNVDA\nn\n", "loop/test", false, true),
-        ("a\nn\n\nNVDA\nn\n", "demo/example", true, false),
-        (
-            "2\nAAPL\nb\n1\nn\n",
-            "Yahoo Finance receives AAPL",
-            true,
-            false,
-        ),
-        (
-            "r\n2\n???\nmsft\nn\n",
-            "Yahoo Finance receives MSFT",
-            false,
-            false,
-        ),
-        // Invalid input re-prompts gracefully instead of aborting the wizard.
-        ("9\n1\nNVDA\nn\n", "Choose a listed option", true, false),
-    ] {
-        let mut child = live()
-            .arg("--setup")
-            .stdin(Stdio::piped())
-            .stderr(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        child.stdin.take().unwrap().write_all(input.as_bytes())?;
-        let result = child.wait_with_output()?;
-        let err = String::from_utf8_lossy(&result.stderr);
-        assert!(
-            !result.status.success()
-                && err.contains("Setup cancelled")
-                && !err.contains("Error:")
-                && err.contains(expected),
-            "{result:?}"
-        );
-        assert!(
-            !err.contains('\x1b'),
-            "unexpected terminal styles in redirected output"
-        );
-        assert!(err.contains("1 of 3") && err.contains("2 of 3"));
-        assert!(!err.contains("3 of 3") && !err.contains("Polymarket"));
-        let review = err.rsplit_once("2 of 3").unwrap().1;
-        let destination = if hosted {
-            "demo/example  ·  hosted"
-        } else {
-            "loop/test  ·  local"
-        };
-        assert!(review.contains(destination), "{review}");
-        assert_eq!(
-            review.contains("Hosted inference may incur charges"),
-            hosted
-        );
-        assert_eq!(path.join("configured").exists(), configured);
-        if configured {
-            fs::remove_file(path.join("configured"))?;
-        }
-    }
-    let check = live().arg("--check").output()?;
-    assert!(check.status.success(), "{check:?}");
-    assert!(!path.join("live.json").exists());
-    // `live setup` subcommand works identically to `live --setup` and accepts `q` to cancel.
-    let mut subcmd = live()
-        .arg("setup")
+    let mut hosted = live()
+        .args(["--model", "demo/example", "--symbol", "AAPL"])
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
-        .stdout(Stdio::piped())
         .spawn()?;
-    subcmd.stdin.take().unwrap().write_all(b"q\n")?;
-    let cancelled = subcmd.wait_with_output()?;
-    assert!(!cancelled.status.success());
+    hosted.stdin.take().unwrap().write_all(b"n\n")?;
+    let declined = hosted.wait_with_output()?;
+    let err = String::from_utf8_lossy(&declined.stderr);
+    assert!(!declined.status.success());
     assert!(
-        String::from_utf8_lossy(&cancelled.stderr).contains("Setup cancelled"),
-        "{cancelled:?}"
+        err.contains("Hosted inference may incur charges") && err.contains("No quote"),
+        "{err}"
     );
-    let wizard = |input: &str| -> anyhow::Result<String> {
-        let mut child = live()
-            .arg("--setup")
-            .stdin(Stdio::piped())
-            .stderr(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        child.stdin.take().unwrap().write_all(input.as_bytes())?;
-        let result = child.wait_with_output()?;
-        assert!(!result.status.success());
-        Ok(String::from_utf8(result.stderr)?)
-    };
-    // The fallback policy blocks the call before any network request. Let the
-    // user switch models without repeating their ticker or enabling the watch.
-    let blocked_setup = wizard("2\naapl\ny\nb\n1\nn\n")?;
-    assert!(blocked_setup.contains("model fallbacks"), "{blocked_setup}");
-    assert_eq!(
-        blocked_setup.matches("Yahoo Finance receives AAPL").count(),
-        2
-    );
-    assert_eq!(blocked_setup.matches("Public ticker").count(), 1);
-    assert!(blocked_setup.contains("Hosted inference may incur charges"));
-    assert!(!blocked_setup.contains("Polymarket") && !blocked_setup.contains("Fetching"));
-    for catalog in [
-        r#"{"models":[]}"#,
-        r#"{"models":[{"key":"loop/test","local":true,"available":false,"input":"text"}]}"#,
-        r#"{"models":[{"key":"loop/test","local":null,"available":null,"input":"text"}]}"#,
-    ] {
-        fs::write(path.join("routes.json"), catalog)?;
-        let empty = wizard("a\ny\nr\nq\n")?;
-        assert!(empty.contains("Add a model in OpenClaw") && empty.contains("Refresh"));
-        assert_eq!(empty.matches("No text models").count(), 3, "{empty}");
-        assert!(!empty.contains("loop/test") && !empty.contains("model number [1]"));
-        fs::remove_file(path.join("configured"))?;
-    }
-    fs::write(path.join("routes.json"), "invalid response")?;
-    let unreadable = wizard("r\nq\n")?;
-    assert_eq!(
-        unreadable.matches("Couldn't read the model list").count(),
-        2
-    );
-    // Restore routes.json for the fallback test below.
-    fs::write(
-        path.join("routes.json"),
-        r#"{"models":[
-        {"key":"loop/test","input":"text","local":true,"available":true},
-        {"key":"demo/example","input":"text","local":false,"available":true,"tags":["default"]}
-    ]}"#,
-    )?;
+    let unavailable = live().args(["--model", "loop/missing"]).output()?;
+    assert!(!unavailable.status.success());
+    assert!(String::from_utf8_lossy(&unavailable.stderr).contains("No substitute selected"));
+    assert!(!path.join("live.json").exists());
     fs::write(
         path.join("live.json"),
         r#"{"model":"loop/test","symbol":"NVDA"}"#,
