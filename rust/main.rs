@@ -1,7 +1,6 @@
 #[cfg(target_os = "linux")]
 mod analyst;
 mod base;
-#[cfg(target_os = "linux")]
 mod cli;
 #[cfg(target_os = "linux")]
 mod collection;
@@ -11,7 +10,7 @@ mod control;
 mod dashboard;
 #[cfg(target_os = "linux")]
 mod decisions;
-#[cfg(target_os = "linux")]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod evidence;
 mod feed;
 mod live;
@@ -21,7 +20,7 @@ mod movements;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod plan;
 mod public_text;
-#[cfg(target_os = "linux")]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod research;
 #[cfg(target_os = "linux")]
 mod scan;
@@ -41,50 +40,7 @@ use std::{
 
 #[cfg(not(target_os = "linux"))]
 fn main() -> Result<()> {
-    use clap::Parser;
-    #[derive(Parser)]
-    #[command(
-        name = "edgeforager",
-        version,
-        about = "EdgeForager — guided market research with automatic hardware detection"
-    )]
-    enum Command {
-        /// Run the guided setup wizard (detects your GPU and connects a model)
-        #[command(alias = "init")]
-        Setup {
-            /// Skip the prediction-market watch on first setup
-            #[arg(long)]
-            no_starter: bool,
-            /// Show hardware guidance and OpenClaw routes without starting setup
-            #[arg(long)]
-            check: bool,
-            /// Public ticker to verify with, e.g. NVDA, GC=F or BTC-USD
-            #[arg(long)]
-            symbol: Option<String>,
-        },
-        #[command(flatten)]
-        Maintenance(crate::live::Maintenance),
-        /// Guided live quote analysis through your OpenClaw models
-        Live(live::Live),
-        /// Public market data, topic snapshots and MCP (optional)
-        Sources(sources::Sources),
-    }
-    match Command::parse() {
-        Command::Setup {
-            no_starter,
-            check,
-            symbol,
-        } => {
-            if check {
-                live::Live::for_check().run()
-            } else {
-                live::Live::for_setup(no_starter, symbol).run()
-            }
-        }
-        Command::Maintenance(command) => command.run(),
-        Command::Live(args) => args.run(),
-        Command::Sources(args) => args.run(),
-    }
+    cli::run()
 }
 
 fn root() -> PathBuf {
@@ -107,7 +63,6 @@ fn home() -> PathBuf {
     }
     base.join(".edgeforager")
 }
-#[cfg(target_os = "linux")]
 fn state() -> PathBuf {
     home().join("state")
 }
@@ -192,7 +147,6 @@ fn db_open(path: impl AsRef<Path>) -> Result<rusqlite::Connection> {
     db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
     Ok(db)
 }
-#[cfg(target_os = "linux")]
 fn db_open_readonly(path: impl AsRef<Path>) -> Result<rusqlite::Connection> {
     let db =
         rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;

@@ -157,7 +157,13 @@ fn feeds(ids: &[String], limit: usize, topics: &[String], rss: &[String]) -> Res
     Ok(())
 }
 fn catalog() -> Result<Value> {
-    read_json(root().join("config/sources.json"))
+    let path = root().join("config/sources.json");
+    if path.try_exists()? || std::env::var_os("EDGEFORAGER_ROOT").is_some() {
+        return read_json(path);
+    }
+    Ok(serde_json::from_str(include_str!(
+        "../config/sources.json"
+    ))?)
 }
 impl Settings {
     pub fn defaults() -> Result<Self> {

@@ -1,5 +1,3 @@
-#![cfg(target_os = "linux")]
-
 //! CLI public/private boundary checks use isolated, disposable profiles only.
 use serde_json::{Value as V, json};
 use std::{
@@ -23,6 +21,7 @@ fn ok(home: &Path, args: &[&str]) -> String {
 fn preview(h: &Path) -> V {
     serde_json::from_str(&ok(h, &["collect", "--dry-run"])).unwrap()
 }
+#[cfg(target_os = "linux")]
 #[test]
 fn setup_multi_market_and_private_projection() {
     let dir = tempfile::tempdir().unwrap();
@@ -224,4 +223,33 @@ fn event_news_is_an_explicit_choice_for_the_two_venue_preset() {
     assert_eq!(stocks["extras"], json!([]));
     ok(h, &["collection", "--extras", "event-moves"]);
     assert_eq!(preview(h)["extras"], json!(["event-moves"]));
+}
+
+#[test]
+fn evidence_planning_and_previews_need_no_private_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = dir.path().join("My profile");
+    let response = ok(
+        &h,
+        &["evidence", "--question", "PRIVATE question about NVDA"],
+    );
+    let suggestion: V = serde_json::from_str(&response).unwrap();
+    assert_eq!(suggestion["semantic"], false);
+    assert_eq!(suggestion["needs"]["stocks"], json!(["NVDA"]));
+    assert!(!response.contains("PRIVATE"));
+    assert_eq!(preview(&h)["base"], true);
+    assert!(!h.exists());
+    #[cfg(not(target_os = "linux"))]
+    {
+        assert!(!cmd(&h, &["collect"]).status.success());
+        assert!(
+            !cmd(
+                &h,
+                &["evidence", "--model", "example", "--question", "NVDA"]
+            )
+            .status
+            .success()
+        );
+        assert!(!h.exists());
+    }
 }

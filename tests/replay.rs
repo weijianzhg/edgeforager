@@ -1,5 +1,3 @@
-#![cfg(target_os = "linux")]
-
 //! Exercise the installed command surface with an isolated checkout containing
 //! only the shipped replay files. Adjacent dex-lab history must not leak in.
 use serde_json::Value;
@@ -118,4 +116,32 @@ fn validation_requires_a_prior_baseline_and_never_backfills_a_missing_quote() {
     ] {
         assert!(!run("validate", &extra).status.success());
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn sandbox_validation_cannot_silently_downgrade_to_host_only() {
+    let output = run("validate", &["--as-of", "2026-12-05T00:47:00Z"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--offline"));
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn score_panel_cli_handles_paths_with_spaces() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("price panel.json");
+    fs::write(&file, r#"{"instrument":"sample","rows":[{"day":86400,"seen":86401,"signal":0.8,"entry":86402,"exit":86403,"previous":11,"price":10,"later":12,"source":"test"}]}"#).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_edgeforager"))
+        .env("EDGEFORAGER_HOME", dir.path().join("profile"))
+        .arg("score-panel")
+        .arg(file)
+        .args(["--as-of", "1970-01-03T00:00:00Z"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["discovery"]["signal_correct"], 1);
+    assert_eq!(report["discovery"]["momentum_correct"], 0);
+    assert!(!dir.path().join("profile").exists());
 }
