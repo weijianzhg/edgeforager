@@ -3,9 +3,6 @@
 [![CI on main](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml?query=branch%3Amain)
 [![Desktop installer checks](https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml/badge.svg)](https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml)
 [![Latest release](https://img.shields.io/github/v/release/weijianzhg/edgeforager)](https://github.com/weijianzhg/edgeforager/releases/latest)
-[![Open issues](https://img.shields.io/github/issues/weijianzhg/edgeforager)](https://github.com/weijianzhg/edgeforager/issues)
-[![Open bugs](https://img.shields.io/github/issues/weijianzhg/edgeforager/bug?label=bugs)](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue+is%3Aopen+label%3Abug)
-[![Open pull requests](https://img.shields.io/github/issues-pr/weijianzhg/edgeforager)](https://github.com/weijianzhg/edgeforager/pulls)
 
 <a href="docs/mascot.md"><img align="right" src="src/assets/mo-solo.png" width="104" alt="Mo, the EdgeForager scout"></a>
 
@@ -25,9 +22,11 @@
 
 ## Native support
 
+The **desktop version** runs in the background on your computer. Setup prints a private link to the dashboard. Open it in a browser on the same computer.
+
 This grid covers [current builds](#build-from-source). The v0.3.0 installers include the desktop watch and predate the shared commands and offline tools. Only features that run on the listed host count here.
 
-| Operating system | Processor | Desktop and offline tools | OpenShell analyst and Telegram | Desktop installer check |
+| Operating system | Processor | Browser dashboard and offline tools | OpenShell analyst and Telegram | Desktop installer check |
 |---|---|---|---|---|
 | Linux (Ubuntu 24.04) | Intel or AMD x64 | Yes | Yes | Passed |
 | Linux (Ubuntu 24.04) | ARM64, including DGX Spark | Yes | Yes | Passed on ARM64 |
@@ -46,10 +45,10 @@ This grid covers [current builds](#build-from-source). The v0.3.0 installers inc
 
 After [installing a current build](#build-from-source), use the same commands in Bash, zsh and PowerShell. Choose the column for the program on your PATH. Run setup first. Pair Telegram before sending a test.
 
-| Command | Installed desktop on all six targets | [Linux analyst](docs/getting-started.md#prediction-market-watch) |
+| Command | Desktop version on all six targets | [Linux analyst](docs/getting-started.md#prediction-market-watch) |
 |---|---|---|
 | `edgeforager setup` | Choose a model, ticker and optional watch | Create or edit a private profile |
-| `edgeforager dashboard` | Start the dashboard or show its private link | Serve the research dashboard |
+| `edgeforager dashboard` | Start the local dashboard if needed and print its private link | Serve the research dashboard |
 | `edgeforager run` | Analyze the saved ticker once | Analyze one snapshot |
 | `edgeforager watch` | Start the dashboard with the enabled prediction watch | Repeat scans on the saved schedule |
 | `edgeforager alerts pair` | Unavailable | Pair a private Telegram chat |
@@ -145,7 +144,7 @@ The [setup wizard](docs/desktop.md#run-setup) checks your hardware and recommend
 
 **[Upgrade or uninstall](docs/desktop.md#upgrade-or-uninstall)** with the installed desktop app's `upgrade` or `uninstall` command. Both keep your settings. On v0.3.0 and earlier, run `live stop`, repeat the installer command, then run `live start`. To try the watch without changing an existing profile, [use a separate profile](docs/desktop.md#try-the-watch-after-upgrading).
 
-**Bookmark the private dashboard link** on the completion screen. It stays the same after a restart. You can close the terminal. The [live dashboard](docs/desktop.md#manage-the-dashboard) refreshes the quote every five minutes and only calls a model when you ask.
+**Open the private link in your browser** and bookmark it. The link starts with `http://127.0.0.1:` and stays the same after a restart. You can close the terminal. The [live dashboard](docs/desktop.md#manage-the-dashboard) refreshes the quote every five minutes and only calls a model when you ask.
 
 ### Build from source
 
