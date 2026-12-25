@@ -18,15 +18,15 @@ edgeforager sources smoke --only fred
 edgeforager sources snapshot recession --save
 ```
 
-4. **View it on the dashboard and customize providers.** Open or refresh your desktop dashboard or the Linux **Findings** page:
+4. **View it on the dashboard and customize providers.** Open or refresh the analyst’s **Findings** page:
    - Expand **Saved market data** to see the last saved snapshot, its timestamp, and any missing readings.
    - Open **Data providers** to turn individual sources on or off.
 
 ## Choose data providers
 
-On the desktop dashboard or the Linux **Findings** page, open **Data providers**. Check the sources you want and press **Save providers**. **Disable all** and **Enable all** save immediately. Changes apply to the next public query, including requests from connected agents. All sources are available by default. Opening the settings page makes no data requests.
+On the analyst’s **Findings** page, open **Data providers**. Check the sources you want and press **Save providers**. **Disable all** and **Enable all** save immediately. Changes apply to the next public query, including requests from connected agents. All sources are available by default. Opening the settings page makes no data requests.
 
-Your choice lives in the current profile under `sources/providers.json`. Turning a source off keeps saved readings. A snapshot or smoke check skips disabled feeds (including feeds whose required dependency is turned off). The desktop ticker, prediction market watch and private analyst have separate settings.
+Your choice lives in the current profile under `sources/providers.json`. Turning a source off keeps saved readings. A snapshot or smoke check skips disabled feeds (including feeds whose required dependency is turned off). These settings are separate from the analyst’s collection plan.
 
 Some feeds share a publisher or depend on another provider being enabled:
 
@@ -64,6 +64,8 @@ edgeforager sources snapshot gold --prompt
 edgeforager sources history series --metric-id fred_bamlh0a0hym2 --days 30
 edgeforager sources history books
 ```
+
+To read parameters from a file, use `--params-file` with a UTF-8 JSON object containing only public parameters.
 
 Each provider lists its available actions and parameters. For a topic, choose Markdown (default), JSON with dated readings, or compact text for a prompt. Check source dates, stale flags and gaps before comparing the 7-day and 30-day changes. Conflicting readings suggest questions to investigate. They do not prove a forecast.
 

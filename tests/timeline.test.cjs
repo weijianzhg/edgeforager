@@ -3,7 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const context = {};
-vm.runInNewContext(fs.readFileSync(require.resolve("../rust/web/timeline.js"), "utf8"), context);
+const filename = require.resolve("../rust/web/timeline.js");
+vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename });
 const { timelineGroups } = context;
 const sessions = [
   { id: "A", start: 1000, end: 5000 },

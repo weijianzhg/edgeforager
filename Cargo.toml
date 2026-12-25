@@ -22,6 +22,8 @@ regex = "1"
 tempfile = "3"
 clap = {version="4",features=["derive"]}
 num-bigint = "0.4"
+num-traits = "0.2"
+unicode-casefold = "0.2"
 rayon = "1"
 tiny_http = "0.12"
 uuid = {version="1",features=["v4"]}
@@ -47,8 +49,6 @@ reqwest = {version="0.12",default-features=false,features=["blocking","rustls-tl
 rand = "0.9"
 base64 = "0.22"
 reqwest = {version="0.12",default-features=false,features=["json","blocking","rustls-tls-webpki-roots-no-provider","gzip"]}
-num-traits = "0.2"
-unicode-casefold = "0.2"
 libc = "0.2"
 ctrlc = {version="3",features=["termination"]}
 aws-sigv4 = {version="1",features=["http1"]}
@@ -62,11 +62,44 @@ rustls = {version="0.23",default-features=false,features=["aws_lc_rs","std","tls
 rustls-pemfile = "2"
 qrcode = { version = "0.14", default-features = false }
 
+[features]
+macos-analyst = [
+    "reqwest/json", "reqwest/gzip",
+    "dep:rand",
+    "dep:base64",
+    "dep:libc",
+    "dep:ctrlc",
+    "dep:aws-sigv4",
+    "dep:aws-credential-types",
+    "dep:http",
+    "dep:http-body-util",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:tokio",
+    "dep:qrcode",
+    "dep:rpassword",
+]
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+rand = {version="0.9",optional=true}
+base64 = {version="0.22",optional=true}
+libc = {version="0.2",optional=true}
+ctrlc = {version="3",features=["termination"],optional=true}
+aws-sigv4 = {version="1",features=["http1"],optional=true}
+aws-credential-types = {version="1",optional=true}
+http = {version="1",optional=true}
+http-body-util = {version="0.1",optional=true}
+hyper = { version = "1", features = ["http1", "server"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+tokio = { version = "1", features = ["rt", "net", "time"], optional = true }
+qrcode = { version = "0.14", default-features = false, optional = true }
+rpassword = {version="7",optional=true}
+
 [profile.release]
 strip = true
 lto = "thin"
 codegen-units = 1
 
 [[example]]
-name = "desktop_release"
+name = "analyst_release"
 path = "deploy/release/main.rs"

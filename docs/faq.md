@@ -4,11 +4,7 @@
 
 ## Do I need a GPU or an AWS account?
 
-[Native live setup](desktop.md) recommends a local model when it detects a GPU and a hosted provider otherwise. Any available OpenClaw text route that supports one-shot inference can be tried. You can switch with `live --setup`.
-
-### What about the Linux dashboard?
-
-The [Linux analyst guide](getting-started.md#from-live-quotes-to-a-research-card) fetches live quotes without a GPU or AWS account. If you don’t have access to a gateway or KVM, you can still [replay bundled quotes](getting-started.md#first-replay). For analysis, choose a [local model or endpoint](getting-started.md#local-inference) or [Amazon Bedrock](getting-started.md#amazon-bedrock).
+The [private analyst guide](getting-started.md#from-live-quotes-to-a-research-card) fetches live quotes without a GPU or AWS account. If you don’t have access to a gateway, you can still [replay bundled quotes](getting-started.md#first-replay). For analysis, choose a [local model or endpoint](getting-started.md#local-inference) or [Amazon Bedrock](getting-started.md#amazon-bedrock).
 
 ## Do I need API keys or Python for the 34 financial data sources?
 
@@ -34,7 +30,7 @@ A recorded follow-up can answer what happened once. The verifier needs enough el
 
 ## Can I open the dashboard from another computer?
 
-For a live quote on Windows, macOS or Linux, [run the native CLI](desktop.md). For the full dashboard on a separate Linux host, use a [private SSH tunnel](getting-started.md#ec2-over-ssh) and open [Findings](http://127.0.0.1:18895/) on your own computer. Keep the SSH session open and the dashboard port private. If the gateway fails to start, check [KVM and session access](ec2-developer.md#if-the-host-isnt-ready).
+For local private research, [set up the Apple silicon analyst](macos.md) or [use Linux](getting-started.md#prediction-market-watch). For a separate Linux host, use a [private SSH tunnel](getting-started.md#ec2-over-ssh) and open [Findings](http://127.0.0.1:18895/) on your own computer. Keep the SSH session open and the dashboard port private. If the gateway fails to start, check [KVM and session access](ec2-developer.md#if-the-host-isnt-ready).
 
 ## Can research continue after I close my laptop?
 

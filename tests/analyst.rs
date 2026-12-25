@@ -1,4 +1,4 @@
-#![cfg(target_os = "linux")]
+#![cfg(analyst_host)]
 
 //! Verify the native guest, OpenClaw and a deterministic loopback model together.
 //! Run with cargo test --release --test analyst -- --ignored on an OpenShell host.

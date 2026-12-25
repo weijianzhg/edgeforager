@@ -14,7 +14,7 @@ pub use model::{gpu_model, model_reserve_bytes, models, probe, validate_route};
 pub(crate) use resources::TEMPERATURE_LIMIT;
 pub use resources::resources;
 use sandbox::Sandbox;
-pub(crate) use sandbox::StudyWindowEnded;
+pub(crate) use sandbox::{StudyWindowEnded, openshell};
 use serde_json::{Value as V, json};
 use std::{
     env, fs,

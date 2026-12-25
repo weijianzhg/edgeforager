@@ -23,7 +23,23 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-#[derive(clap::Args)]
+#[cfg(analyst_host)]
+pub fn is_installed() -> bool {
+    maintenance::installed_exe().is_ok()
+}
+
+#[cfg(not(analyst_host))]
+pub fn start_dashboard() -> Result<()> {
+    dashboard::run(dashboard::Action::Start)
+}
+
+#[cfg(not(analyst_host))]
+pub fn start_watch() -> Result<()> {
+    watch::require_enabled(&home())?;
+    start_dashboard()
+}
+
+#[derive(clap::Args, Default)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct Live {
     #[command(subcommand)]
@@ -61,16 +77,11 @@ impl Live {
         }
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(analyst_host))]
     pub fn for_check() -> Self {
         Self {
-            action: None,
-            setup: false,
-            no_starter: false,
             check: true,
-            model: None,
-            symbol: None,
-            allow_hosted: false,
+            ..Self::default()
         }
     }
 }

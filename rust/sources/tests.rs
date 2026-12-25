@@ -1105,3 +1105,34 @@ fn connectors_broad_provider_coverage() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn signal_accepts_powershell_json_files_and_rejects_ambiguous_params() -> Result<()> {
+    use clap::Parser;
+    #[derive(Parser)]
+    struct Cli {
+        #[command(flatten)]
+        sources: Sources,
+    }
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("public inputs.json");
+    fs::write(&file, b"\xef\xbb\xbf{\"series_id\":\"DFF\"}\r\n")?;
+    let args = [
+        "ef",
+        "signal",
+        "fred",
+        "fred_signal",
+        "--params-file",
+        file.to_str().unwrap(),
+    ];
+    let cmd = Cli::try_parse_from(args)?.sources.command;
+    let http = MockHttp::new(|url, _| {
+        assert!(url.contains("id=DFF"));
+        Ok(b"observation_date,DFF\n2026-01-02,3.8\n".to_vec())
+    });
+    let (code, out) = run_cli(http, dir.path(), cmd);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(serde_json::from_str::<V>(&out)?["latest"], 3.8);
+    assert!(Cli::try_parse_from(args.into_iter().chain(["--params", "{}"])).is_err());
+    Ok(())
+}

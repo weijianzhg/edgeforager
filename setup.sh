@@ -9,4 +9,4 @@ if [ ! -x "$exe" ]; then
     echo "Run ./install.sh first." >&2
     exit 1
 fi
-exec "$exe" live --setup
+exec "$exe" setup "$@"

@@ -2,7 +2,7 @@
 
 [Launch a new instance with Bedrock](ec2-launch.md) if your platform team has provided a trial launcher. The instructions below cover an existing host.
 
-For the [desktop quote dashboard](desktop.md), install and run setup on your computer. For the Linux research dashboard on an existing Ubuntu 24.04 host, use the prebuilt package and a connected OpenShell gateway.
+For the [local research dashboard](desktop.md), install and run setup on your computer. For the Linux research dashboard on an existing Ubuntu 24.04 host, use the prebuilt package and a connected OpenShell gateway.
 
 ## First login on a fresh host
 

@@ -2,14 +2,71 @@
 use anyhow::{Result, ensure};
 use serde_json::{Value as V, json};
 use std::{
-    fs,
-    path::Path,
-    process::{Child, Stdio},
+    process::Child,
     sync::{Arc, Mutex, mpsc},
     thread,
     time::Duration,
 };
 
+#[cfg(target_os = "linux")]
+use std::{fs, path::Path, process::Stdio};
+
+#[cfg(any(target_os = "macos", test))]
+fn mac_memory(total: u64, stats: &str) -> Option<(u64, u64)> {
+    let page_size: u64 = stats
+        .lines()
+        .next()?
+        .split_once("page size of ")?
+        .1
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    let pages = |label: &str| -> Option<u64> {
+        stats
+            .lines()
+            .find_map(|line| line.strip_prefix(label))?
+            .trim()
+            .trim_end_matches('.')
+            .parse()
+            .ok()
+    };
+    // vm_stat reports page counts. Do not count speculative pages twice.
+    let available = pages("Pages free:")?
+        .checked_add(pages("Pages inactive:")?)?
+        .checked_mul(page_size)?;
+    (total > 0 && page_size > 0 && available <= total).then_some((total, available))
+}
+
+#[cfg(target_os = "macos")]
+fn memory() -> Option<(u64, u64)> {
+    let read = |cmd: &str, args: &[&str]| {
+        let out = std::process::Command::new(cmd)
+            .args(args)
+            .env("LC_ALL", "C")
+            .output()
+            .ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8(out.stdout).ok())
+            .flatten()
+    };
+    let total = read("/usr/sbin/sysctl", &["-n", "hw.memsize"])?
+        .trim()
+        .parse()
+        .ok()?;
+    mac_memory(total, &read("/usr/bin/vm_stat", &[])?)
+}
+
+#[test]
+fn mac_memory_uses_the_reported_page_size_and_rejects_invalid_stats() {
+    let stats = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  12.\nPages inactive:  10.\nPages speculative:  5.";
+    assert_eq!(mac_memory(1 << 30, stats), Some((1 << 30, 22 * 16384)));
+    assert_eq!(mac_memory(1, stats), None);
+    assert_eq!(mac_memory(1 << 30, "Pages free: 12."), None);
+}
+
+#[cfg(target_os = "linux")]
 fn memory() -> Option<(u64, u64)> {
     let mem = fs::read_to_string("/proc/meminfo").ok()?;
     let read = |name: &str| {
@@ -86,7 +143,13 @@ pub(super) fn reason(sample: &V, reserve: u64, start: bool) -> Option<&'static s
     None
 }
 
-pub fn resources() -> Result<V> {
+#[cfg(target_os = "macos")]
+fn sensors() -> (bool, Vec<f64>, Vec<f64>) {
+    (false, vec![], vec![])
+}
+
+#[cfg(target_os = "linux")]
+fn sensors() -> (bool, Vec<f64>, Vec<f64>) {
     let mut dgx = ["/sys/class/dmi/id/product_name", "/proc/device-tree/model"]
         .iter()
         .any(|p| {
@@ -96,10 +159,8 @@ pub fn resources() -> Result<V> {
                 .replace('_', " ")
                 .contains("dgx spark")
         });
-    let mem = memory();
-    let floor = (8 << 30).max(mem.map_or(0, |m| m.0.div_ceil(10)));
     let mut gpu = vec![];
-    if let Ok(out) = super::clean("timeout")
+    if let Ok(out) = super::clean(crate::TIMEOUT)
         .args([
             "2",
             "nvidia-smi",
@@ -139,13 +200,20 @@ pub fn resources() -> Result<V> {
         .map(|d| d / 1000.)
         .filter(|d| (-20.0..=150.0).contains(d))
         .collect::<Vec<_>>();
+    (dgx, gpu, zones)
+}
+
+pub fn resources() -> Result<V> {
+    let mem = memory();
+    let floor = (8 << 30).max(mem.map_or(0, |m| m.0.div_ceil(10)));
+    let (dgx, gpu, zones) = sensors();
     let warnings = if gpu.is_empty() && zones.is_empty() {
         vec!["No temperature sensors available."]
     } else {
         vec![]
     };
     let mut sample = json!({
-        "supported":cfg!(target_os="linux"),"dgx_spark":dgx,
+        "supported":true,"dgx_spark":dgx,
         "memory_total_bytes":mem.map(|m|m.0),"memory_available_bytes":mem.map(|m|m.1),
         "memory_floor_bytes":floor,"gpu_temperature_c":gpu.iter().copied().reduce(f64::max),
         "gpu_sensors":gpu.len(),"thermal_temperature_c":zones.iter().copied().reduce(f64::max),

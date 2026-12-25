@@ -1,4 +1,4 @@
-//! Manage only the desktop executable installed for this account.
+//! Manage only the executable running from its designated per-user install path.
 use super::{autostart, dashboard};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
@@ -13,13 +13,13 @@ use std::{
 
 #[derive(clap::Subcommand)]
 pub enum Maintenance {
-    /// Upgrade the installed desktop app to the latest stable GitHub release
+    /// Upgrade this installation to the latest stable GitHub release
     Upgrade,
-    /// Stop the dashboard and remove the desktop app and sign-in entry, keeping data
+    /// Remove this installation, keeping settings and data
     Uninstall,
 }
 
-fn installed_exe() -> Result<PathBuf> {
+pub(super) fn installed_exe() -> Result<PathBuf> {
     #[cfg(unix)]
     let exe = env::home_dir()
         .context("Missing home directory")?
@@ -33,7 +33,7 @@ fn installed_exe() -> Result<PathBuf> {
             && !exe.is_symlink()
             && exe.is_file()
             && exe.canonicalize()? == env::current_exe()?.canonicalize()?,
-        "Run this command with the installed desktop app at {}",
+        "Run this command with the installed app at {}",
         exe.display()
     );
     Ok(exe)
@@ -63,36 +63,46 @@ impl Maintenance {
                 }
                 #[cfg(windows)]
                 self_replace::self_delete()?;
-                println!("EdgeForager desktop uninstalled. Your settings and data have been kept.");
+                println!("EdgeForager uninstalled. Your settings and data have been kept.");
             }
             Self::Upgrade => {
                 let Some(update) = download(&exe)? else {
                     println!("No newer stable release is available.");
                     return Ok(());
                 };
+                #[cfg(analyst_host)]
+                verify_analyst(&update)?;
                 dashboard::run(dashboard::Action::Stop)?;
                 #[cfg(unix)]
                 update.persist(&exe)?;
                 #[cfg(windows)]
                 self_replace::self_replace(&update)?;
-                println!(
-                    "EdgeForager upgraded. Run {} live start to resume your dashboard.",
-                    exe.display()
-                );
+                println!("EdgeForager upgraded. Restart any running scans to use it.");
             }
         }
         Ok(())
     }
 }
 
+#[cfg(analyst_host)]
+fn verify_analyst(path: &Path) -> Result<()> {
+    ensure!(
+        Command::new(path)
+            .args(["alerts", "pair", "--help"])
+            .output()?
+            .status
+            .success(),
+        "Release does not include the private analyst"
+    );
+    Ok(())
+}
+
 fn asset() -> Result<&'static str> {
     match (env::consts::OS, env::consts::ARCH) {
-        ("macos", "aarch64" | "x86_64") => Ok("edgeforager-macos"),
+        ("macos", "aarch64") => Ok("edgeforager-macos-arm64"),
         ("linux", "aarch64") => Ok("edgeforager-linux-arm64"),
         ("linux", "x86_64") => Ok("edgeforager-linux-x64"),
-        ("windows", "aarch64") => Ok("edgeforager-windows-arm64.exe"),
-        ("windows", "x86_64") => Ok("edgeforager-windows-x64.exe"),
-        _ => anyhow::bail!("No desktop release for this platform"),
+        _ => anyhow::bail!("No private analyst release for this platform"),
     }
 }
 
@@ -218,6 +228,19 @@ mod tests {
         for bad in ["1.2", "1.2.3.4", "1.2.3-rc1", "1.2.3/path", "01.2.3"] {
             assert!(version(bad).is_err());
         }
+        Ok(())
+    }
+
+    #[cfg(analyst_host)]
+    #[test]
+    fn analyst_upgrade_rejects_a_desktop_only_binary() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let exe = dir.path().join("edgeforager");
+        fs::write(&exe, "installed analyst")?;
+        let bytes = &b"#!/bin/sh\n[ \"$1\" = --version ] || exit 2\necho edgeforager 1.2.3\n"[..];
+        let update = stage(&exe, bytes, &crate::digest(bytes), "1.2.3")?;
+        assert!(verify_analyst(&update).is_err());
+        assert_eq!(fs::read_to_string(exe)?, "installed analyst");
         Ok(())
     }
 

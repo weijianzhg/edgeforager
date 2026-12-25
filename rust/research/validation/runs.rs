@@ -3,14 +3,17 @@ use std::{fs, path::PathBuf};
 
 #[derive(clap::Args)]
 pub(crate) struct Args {
+    #[cfg(analyst_host)]
     /// Private question for a local OpenClaw test designer
     #[arg(long, conflicts_with_all=["idea","offline"],required_unless_present="idea")]
     question: Option<String>,
     /// Use an exact declarative proposal without consulting a model
     #[arg(long)]
+    #[cfg_attr(not(analyst_host), arg(required = true))]
     idea: Option<PathBuf>,
     /// Explicit host-only diagnostic replay, without any sandbox attestation
     #[arg(long)]
+    #[cfg_attr(not(analyst_host), arg(required = true))]
     offline: bool,
     /// Optional forecast for a net quote above the invalidation threshold
     #[arg(long, requires = "idea")]
@@ -37,6 +40,7 @@ struct Request {
     offline: bool,
 }
 
+#[cfg(analyst_host)]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Design {
@@ -52,7 +56,8 @@ fn lock(name: &str) -> Result<fs::File> {
     fs::create_dir_all(folder())?;
     let file = fs::File::options()
         .create(true)
-        .append(true)
+        .write(true)
+        .truncate(false)
         .open(state().join(name))?;
     file.try_lock()
         .context("Another validation is in progress")?;
@@ -68,6 +73,11 @@ struct Run {
 }
 impl Run {
     fn prepare(mut req: Request) -> Result<Self> {
+        #[cfg(not(analyst_host))]
+        ensure!(
+            req.offline && req.idea.is_some(),
+            "Use --offline with --idea for host-only validation"
+        );
         let parse = |s: &str| super::super::replay::timestamp(s).map_err(anyhow::Error::msg);
         let start = parse(&req.holdout_from)?;
         let end = req
@@ -128,36 +138,42 @@ impl Run {
     fn perform(&mut self) -> Result<V> {
         let req = &mut self.request;
         let m = req.mandate.take().unwrap();
-        let mut designer = V::Null;
+        let designer;
         let case = if let Some(idea) = req.idea.take() {
+            designer = V::Null;
             Case::new(idea, m, req.probability)?
         } else {
-            let model = crate::profile()?["active_chat_model"]
-                .as_str()
-                .context("Select a local model")?
-                .to_owned();
-            let challenge = json!({"question":req.question,"requested_evidence":crate::evidence::requirements(req.question.as_deref().unwrap_or("")),"mandate":m,"sizes_weth":[0.07,0.70],
-                "horizon_seconds":[1,14*DAY],"venue":"base-dex","measurement":"same route net quote at horizon"});
-            let response = analyst::Study::new(&model)?.design_test(&challenge)?;
-            let raw = response["text"]
-                .as_str()
-                .context("Missing test design")?
-                .trim();
-            ensure!(raw.len() <= 4096, "Oversized test design");
-            if let Ok(v) = serde_json::from_str::<V>(raw)
-                && let Some(why) = v["unsupported"].as_str()
+            #[cfg(not(analyst_host))]
+            anyhow::bail!("Designing tests requires the private analyst and OpenShell");
+            #[cfg(analyst_host)]
             {
-                anyhow::bail!("Unsupported test. {why}")
+                let model = crate::profile()?["active_chat_model"]
+                    .as_str()
+                    .context("Select a local model")?
+                    .to_owned();
+                let challenge = json!({"question":req.question,"requested_evidence":crate::evidence::requirements(req.question.as_deref().unwrap_or("")),"mandate":m,"sizes_weth":[0.07,0.70],
+                "horizon_seconds":[1,14*DAY],"venue":"base-dex","measurement":"same route net quote at horizon"});
+                let response = analyst::Study::new(&model)?.design_test(&challenge)?;
+                let raw = response["text"]
+                    .as_str()
+                    .context("Missing test design")?
+                    .trim();
+                ensure!(raw.len() <= 4096, "Oversized test design");
+                if let Ok(v) = serde_json::from_str::<V>(raw)
+                    && let Some(why) = v["unsupported"].as_str()
+                {
+                    anyhow::bail!("Unsupported test. {why}")
+                }
+                let design: Design = serde_json::from_str(raw).context(
+                    "Invalid test design. Use a structured Base proposal or refine the question.",
+                )?;
+                ensure!(
+                    !design.objection.trim().is_empty() && design.objection.len() <= 1024,
+                    "Missing or oversized objection"
+                );
+                designer = json!({"runtime":response["runtime"],"objection":design.objection});
+                Case::new(design.idea, m, design.probability)?
             }
-            let design: Design = serde_json::from_str(raw).context(
-                "Invalid test design. Use a structured Base proposal or refine the question.",
-            )?;
-            ensure!(
-                !design.objection.trim().is_empty() && design.objection.len() <= 1024,
-                "Missing or oversized objection"
-            );
-            designer = json!({"runtime":response["runtime"],"objection":design.objection});
-            Case::new(design.idea, m, design.probability)?
         };
         let frozen = json!({"case":case,"from":self.start,"end":self.end});
         let mut record = json!({"id":self.id,"created":now(),"status":"RUNNING","question":req.question,
@@ -169,9 +185,14 @@ impl Run {
         let result = if req.offline {
             worker(&job)?
         } else {
-            let checked = analyst::verify_in_c(&job)?;
-            record["sandbox"] = checked["sandbox"].clone();
-            checked["result"].clone()
+            #[cfg(not(analyst_host))]
+            anyhow::bail!("Sandbox validation requires the private analyst and OpenShell");
+            #[cfg(analyst_host)]
+            {
+                let checked = analyst::verify_in_c(&job)?;
+                record["sandbox"] = checked["sandbox"].clone();
+                checked["result"].clone()
+            }
         };
         record["report"] = result["reports"][0].clone();
         record["status"] = record["report"]["status"].clone();
@@ -183,24 +204,22 @@ impl Run {
 
 pub(crate) fn cli(args: Args) -> Result<()> {
     let req = Request {
-        idea: args
-            .idea
-            .map(|p| serde_json::from_reader(fs::File::open(p)?).map_err(anyhow::Error::from))
-            .transpose()?,
+        idea: args.idea.map(crate::read_input_json).transpose()?,
+        #[cfg(analyst_host)]
         question: args.question,
+        #[cfg(not(analyst_host))]
+        question: None,
         probability: args.probability,
         offline: args.offline,
         holdout_from: args.holdout_from,
         as_of: args.as_of,
-        mandate: args
-            .mandate
-            .map(|p| serde_json::from_reader(fs::File::open(p)?).map_err(anyhow::Error::from))
-            .transpose()?,
+        mandate: args.mandate.map(crate::read_input_json).transpose()?,
     };
     println!("{:#}", Run::prepare(req)?.finish()?);
     Ok(())
 }
 
+#[cfg(analyst_host)]
 pub(crate) fn start(data: &V) -> Result<V> {
     let run = Run::prepare(serde_json::from_value(data.clone())?)?;
     let id = run.id.clone();
@@ -213,6 +232,7 @@ pub(crate) fn start(data: &V) -> Result<V> {
         })?;
     Ok(json!({"id":id}))
 }
+#[cfg(analyst_host)]
 pub(in crate::research) fn files() -> Result<Vec<PathBuf>> {
     let mut paths = vec![];
     if folder().try_exists()? {
@@ -233,6 +253,7 @@ pub(in crate::research) fn files() -> Result<Vec<PathBuf>> {
     }
     Ok(paths)
 }
+#[cfg(analyst_host)]
 pub(crate) fn list() -> Result<V> {
     let mut files = files()?;
     files.sort_by_cached_key(|p| std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok()));
@@ -252,6 +273,7 @@ pub(crate) fn list() -> Result<V> {
 
 // Studies and eligible live cards share the same forward evaluation as
 // ad hoc requests. No prompts, account data or guest filenames cross here.
+#[cfg(analyst_host)]
 pub(super) fn register(job: &V, verified: &V, source: &str) -> Result<Vec<String>> {
     let mut ids = vec![];
     let evidence = crate::digest(serde_json::to_vec(job)?);
@@ -281,6 +303,7 @@ pub(super) fn register(job: &V, verified: &V, source: &str) -> Result<Vec<String
 
 // Private follow-up ledger. No network requests, no model, no refitting.
 // Score the same forecast on all new qualifying signals since registration.
+#[cfg(analyst_host)]
 pub(crate) fn checkpoints() -> Result<()> {
     let _lock = lock("validation-followup.lock")?;
     for path in files()? {

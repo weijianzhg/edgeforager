@@ -1,7 +1,7 @@
-#![cfg(target_os = "linux")]
+#![cfg(analyst_host)]
 #![allow(dead_code)]
 
-//! Shared test harness utilities for Linux integration tests.
+//! Shared test harness utilities for analyst integration tests.
 //! Keeps process cleanup, crypto initialization, stub executables, and local
 //! dashboard HTTP helpers consistent and readable across test suites.
 
@@ -19,11 +19,26 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Run from the real installation path without relying on the checkout.
+pub fn installed_analyst(home: &Path) -> Result<PathBuf> {
+    let dir = home.join(".local/share/edgeforager");
+    fs::create_dir_all(&dir)?;
+    let exe = dir.join("edgeforager");
+    let src = env!("CARGO_BIN_EXE_edgeforager");
+    if fs::hard_link(src, &exe).is_err() {
+        fs::copy(src, &exe)?;
+    }
+    Ok(exe)
+}
+
 /// Installs the process-wide rustls crypto provider once across all tests in a binary.
 pub fn init_crypto() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
+        #[cfg(target_os = "linux")]
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        #[cfg(target_os = "macos")]
+        let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
 
@@ -88,8 +103,9 @@ impl DashboardHarness {
         init_crypto();
         let port = free_port()?;
         let url = format!("http://127.0.0.1:{port}");
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_edgeforager"));
+        let mut cmd = Command::new(installed_analyst(home)?);
         cmd.env("HOME", home)
+            .env("EDGEFORAGER_ROOT", home.join("missing checkout"))
             .env("EDGEFORAGER_HOME", home)
             .env("TZ", "UTC")
             .env("PATH", path_env)

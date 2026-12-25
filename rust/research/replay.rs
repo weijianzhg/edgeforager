@@ -155,15 +155,25 @@ struct RawQuote {
     p5: [u128; 5],
 }
 
-fn observations(archive: &Path, staged: &Path, end: i64) -> Result<Vec<Observation>> {
+fn observations(archive: Option<&Path>, staged: &Path, end: i64) -> Result<Vec<Observation>> {
     let mut rows = Rows::new();
     for name in GRID.into_iter().chain(FOLLOW) {
-        let path = archive.join(name);
-        if !path.is_file() || path.is_symlink() {
-            continue;
-        }
         let follow = FOLLOW.contains(&name);
-        let mut reader = BufReader::new(File::open(path)?);
+        // Standalone builds carry the same tiny public archive as a checkout.
+        // Never fill gaps in a user-supplied archive with bundled observations.
+        let mut reader: Box<dyn BufRead> = if let Some(dir) = archive {
+            let path = dir.join(name);
+            if !path.is_file() || path.is_symlink() {
+                continue;
+            }
+            Box::new(BufReader::new(File::open(path)?))
+        } else {
+            match name {
+                "quotes.jsonl" => Box::new(&include_bytes!("../../config/replay/quotes.jsonl")[..]),
+                "follow.jsonl" => Box::new(&include_bytes!("../../config/replay/follow.jsonl")[..]),
+                _ => continue,
+            }
+        };
         let mut line = String::new();
         loop {
             line.clear();
@@ -465,7 +475,12 @@ pub(super) fn quote_history(end: i64) -> Result<Vec<Observation>> {
     } else {
         repo.join("config/replay")
     };
-    observations(&archive, &crate::state().join("staged"), end)
+    let external = archive.try_exists()? || std::env::var_os("EDGEFORAGER_ROOT").is_some();
+    observations(
+        external.then_some(archive.as_path()),
+        &crate::state().join("staged"),
+        end,
+    )
 }
 impl History {
     pub fn load(start: i64, end: i64) -> Result<Self> {
@@ -599,7 +614,7 @@ pub fn backtest(args: BacktestArgs) -> Result<()> {
     let ideas = args
         .idea
         .iter()
-        .map(|path| Idea::parse(&fs::read_to_string(path)?))
+        .map(|path| crate::read_input_json::<Idea>(path)?.checked(86400))
         .collect::<Result<Vec<_>>>()?;
     let history = History::load(start, end)?;
     let mut out: Vec<_> = if args.engine == "parallel" {
@@ -628,12 +643,27 @@ mod tests {
     const T: i64 = 1796431500;
     fn history(end: i64) -> History {
         let dir = tempfile::tempdir().unwrap();
-        let rows = observations(&crate::root().join("config/replay"), dir.path(), end).unwrap();
+        let rows =
+            observations(Some(&crate::root().join("config/replay")), dir.path(), end).unwrap();
         History {
             rows,
             news: vec![],
             end,
         }
+    }
+    #[test]
+    fn standalone_replay_matches_checkout_and_respects_empty_archives() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let end = T + 120;
+        let embedded = observations(None, dir.path(), end)?;
+        let checkout = history(end).rows;
+        assert!(!embedded.is_empty());
+        assert_eq!(embedded.len(), checkout.len());
+        for (a, b) in embedded.iter().zip(checkout) {
+            assert_eq!((&a.quote, a.seen, a.follow), (&b.quote, b.seen, b.follow));
+        }
+        assert!(observations(Some(dir.path()), dir.path(), end)?.is_empty());
+        Ok(())
     }
     fn article() -> V {
         json!({"id":"one","source":"fixture","version":1,"published_ts":T-4,"first_seen_ts":T-3,

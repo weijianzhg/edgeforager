@@ -21,14 +21,14 @@ fn device(text: &str) -> Option<&str> {
         };
         matches!(
             id.trim_end_matches(|c: char| c.is_ascii_digit()),
-            "CUDA" | "ROCm" | "Vulkan" | "SYCL" | "HIP"
+            "Metal" | "CUDA" | "ROCm" | "Vulkan" | "SYCL" | "HIP"
         )
     })
 }
 
 fn check_device() -> Result<()> {
     let server = llama_server()?;
-    let info = clean("timeout")
+    let info = clean(crate::TIMEOUT)
         .arg("15")
         .arg(&server)
         .arg("--list-devices")
@@ -164,6 +164,7 @@ mod tests {
             Some("CUDA0: NVIDIA GB10")
         );
         assert!(device("ROCm0: device").is_some());
+        assert!(device("Metal0: Apple M4 Pro").is_some());
     }
     #[test]
     fn all_shards_are_checked_without_modifying_weights() -> Result<()> {

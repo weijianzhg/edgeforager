@@ -1,4 +1,4 @@
-//! Prepare release assets and exercise the installers without credentials.
+//! Prepare release assets and exercise the installer without credentials.
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
 use sha2::{Digest, Sha256};
@@ -9,12 +9,10 @@ use std::{
     process::Command,
 };
 
-const BINARIES: [&str; 5] = [
+const BINARIES: [&str; 3] = [
     "edgeforager-linux-arm64",
     "edgeforager-linux-x64",
-    "edgeforager-macos",
-    "edgeforager-windows-arm64.exe",
-    "edgeforager-windows-x64.exe",
+    "edgeforager-macos-arm64",
 ];
 const TAG: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
@@ -26,9 +24,8 @@ enum Action {
         #[arg(default_value=TAG)]
         tag: String,
     },
-    TestInstall {
-        binary: PathBuf,
-    },
+    #[cfg(unix)]
+    TestInstall { binary: PathBuf },
 }
 fn digest(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
@@ -52,22 +49,19 @@ fn prepare(folder: &Path, repo: &str, tag: &str) -> Result<()> {
     }
     ensure!(
         assets == BINARIES.map(std::ffi::OsString::from).into(),
-        "Expected both Linux and Windows architectures and a universal Mac binary"
+        "Expected Linux x64, Linux ARM64 and Apple silicon analysts"
     );
     let mut hashes = Vec::new();
     for name in BINARIES {
         hashes.push((name, digest(&folder.join(name))?));
     }
-    for (name, template) in [
-        ("install.sh", include_str!("install.sh")),
-        ("install.ps1", include_str!("install.ps1")),
-    ] {
-        let mut script = template.replace("@TAG@", tag).replace("@REPO@", repo);
-        for (asset, sha) in &hashes {
-            script = script.replace(&format!("@{asset}@"), sha);
-        }
-        fs::write(folder.join(name), script)?;
+    let mut script = include_str!("install.sh")
+        .replace("@TAG@", tag)
+        .replace("@REPO@", repo);
+    for (asset, sha) in &hashes {
+        script = script.replace(&format!("@{asset}@"), sha);
     }
+    fs::write(folder.join("install.sh"), script)?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut fonts = Vec::new();
     for entry in fs::read_dir(root.join("rust/web"))? {
@@ -83,7 +77,7 @@ fn prepare(folder: &Path, repo: &str, tag: &str) -> Result<()> {
         notices.push_str(&fs::read_to_string(path)?);
     }
     fs::write(folder.join("LICENSES.txt"), notices)?;
-    for name in ["install.sh", "install.ps1", "LICENSES.txt"] {
+    for name in ["install.sh", "LICENSES.txt"] {
         hashes.push((name, digest(&folder.join(name))?));
     }
     let sums: String = hashes
@@ -94,24 +88,6 @@ fn prepare(folder: &Path, repo: &str, tag: &str) -> Result<()> {
     Ok(())
 }
 
-#[cfg(windows)]
-fn installer(home: &Path) -> Result<(Command, PathBuf)> {
-    fs::write(
-        home.join("gh.cmd"),
-        r#"@echo off
-if "%1"=="auth" exit /b 0
-copy /b "assets\%7" "%~9" >nul
-"#,
-    )?;
-    let mut cmd = Command::new("powershell.exe");
-    cmd.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "Get-Content -Raw assets/install.ps1 | Invoke-Expression",
-    ]);
-    Ok((cmd, home.join("Programs/EdgeForager/edgeforager.exe")))
-}
 #[cfg(unix)]
 fn installer(home: &Path) -> Result<(Command, PathBuf)> {
     use std::os::unix::fs::PermissionsExt;
@@ -128,6 +104,7 @@ cat "assets/$7"
     cmd.arg("assets/install.sh");
     Ok((cmd, home.join(".local/share/edgeforager/edgeforager")))
 }
+#[cfg(unix)]
 fn test_install(binary: &Path) -> Result<()> {
     let tmp = tempfile::Builder::new()
         .prefix("EdgeForager test ")
@@ -156,12 +133,10 @@ fn test_install(binary: &Path) -> Result<()> {
     let profile = home.join("profile");
     cmd.current_dir(home)
         .env("HOME", home)
-        .env("LOCALAPPDATA", home)
+        .env("EDGEFORAGER_ROOT", home.join("missing checkout"))
         .env("EDGEFORAGER_HOME", &profile)
-        .env("PATH", path);
-    #[cfg(unix)]
+        .env("PATH", &path);
     let legacy = home.join(".local/share/edgeforager-live/edgeforager");
-    #[cfg(unix)]
     {
         fs::create_dir_all(legacy.parent().unwrap())?;
         fs::copy(binary, &legacy)?;
@@ -169,35 +144,77 @@ fn test_install(binary: &Path) -> Result<()> {
         fs::set_permissions(&legacy, fs::Permissions::from_mode(0o700))?;
     }
     let expected = digest(binary)?;
-    for _ in 0..2 {
+    // Check both the download path and the checksum-pinned offline archive.
+    let remote = home.join("install.sh");
+    fs::copy(folder.join("install.sh"), &remote)?;
+    let mut online = Command::new("bash");
+    online
+        .arg(&remote)
+        .current_dir(home)
+        .env("HOME", home)
+        .env("PATH", &path)
+        .env("EDGEFORAGER_HOME", &profile);
+    for cmd in [&mut online, &mut cmd] {
         let out = cmd.output()?;
         ensure!(
-            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("live --setup"),
+            out.status.success()
+                && String::from_utf8_lossy(&out.stdout).contains("edgeforager setup"),
             "Installer failed {out:?}"
         );
         ensure!(digest(&dest)? == expected, "Installed bytes changed");
     }
-    #[cfg(unix)]
     ensure!(
         legacy.is_symlink() && legacy.canonicalize()? == dest.canonicalize()?,
         "Old startup path no longer resolves to the installed app"
     );
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        // Allow reads but deny replacement until the installer gives up.
-        let lock = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(&dest)?;
-        let out = cmd.output()?;
-        drop(lock);
+    ensure!(!profile.try_exists()?, "Installer created a profile");
+    let run = |args: &[&str]| -> Result<()> {
+        let out = Command::new(&dest)
+            .args(args)
+            .current_dir(home)
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home)
+            .env("EDGEFORAGER_HOME", &profile)
+            .env("EDGEFORAGER_ROOT", home.join("missing checkout"))
+            .output()?;
         ensure!(
-            !out.status.success() && String::from_utf8_lossy(&out.stderr).contains("live stop"),
-            "Unexpected locked executable result {out:?}"
+            out.status.success(),
+            "Packaged analyst {args:?} failed {out:?}"
         );
-        ensure!(digest(&dest)? == expected, "Locked installation changed");
+        Ok(())
+    };
+    for args in [
+        &["setup", "--help"][..],
+        &["dashboard", "--help"],
+        &["run", "--help"],
+        &["watch", "--help"],
+        &["alerts", "pair", "--help"],
+        &["alerts", "test", "--help"],
+        &["upgrade", "--help"],
+        &["models", "list"],
+        &[
+            "setup",
+            "--non-interactive",
+            "--markets",
+            "crypto",
+            "--model",
+            "inkling-2-mini",
+        ],
+        &["collect", "--dry-run"],
+        &["dashboard", "--terminal"],
+        &["alerts", "status"],
+    ] {
+        run(args)?;
     }
+    // The remaining checks must succeed without access to a downloader.
+    fs::write(home.join("gh"), "#!/bin/sh\nexit 1\n")?;
+    let saved = profile.join("profile.json");
+    let before = digest(&saved)?;
+    let out = cmd.output()?;
+    ensure!(
+        out.status.success() && digest(&saved)? == before,
+        "Reinstall changed the profile"
+    );
     fs::write(staged, "damaged")?;
     let out = cmd.output()?;
     ensure!(
@@ -205,35 +222,24 @@ fn test_install(binary: &Path) -> Result<()> {
         "Unexpected checksum result {out:?}"
     );
     ensure!(
-        digest(&dest)? == expected && !profile.try_exists()?,
+        digest(&dest)? == expected && digest(&saved)? == before,
         "Unexpected change to installation or profile"
     );
-    // Check the packaged commands without downloading a public release.
-    for args in [&["upgrade", "--help"][..], &["uninstall"]] {
-        let out = Command::new(&dest)
-            .args(args)
-            .env("HOME", home)
-            .env("LOCALAPPDATA", home)
-            .env("APPDATA", home)
-            .env("XDG_CONFIG_HOME", home)
-            .env("EDGEFORAGER_HOME", &profile)
-            .output()?;
-        ensure!(out.status.success(), "Desktop {args:?} failed {out:?}");
-    }
-    #[cfg(unix)]
+    run(&["uninstall"])?;
     ensure!(
         !legacy.is_symlink() && !legacy.try_exists()?,
         "Uninstall left the legacy path"
     );
     ensure!(
-        !dest.try_exists()? && !profile.try_exists()?,
-        "Uninstall left the executable or created a profile"
+        !dest.try_exists()? && digest(&saved)? == before,
+        "Uninstall left the executable or changed the profile"
     );
     Ok(())
 }
 fn main() -> Result<()> {
     match Action::parse() {
         Action::Prepare { folder, repo, tag } => prepare(&folder, &repo, &tag),
+        #[cfg(unix)]
         Action::TestInstall { binary } => test_install(&binary),
     }
 }
@@ -248,18 +254,55 @@ fn strict_release_inputs_and_pinned_assets() -> Result<()> {
     assert!(prepare(root, "org/repo", "v0.0.0-test").is_err());
     assert!(prepare(root, "org/'unsafe", TAG).is_err());
     prepare(root, "org/repo", TAG)?;
-    let scripts = fs::read_to_string(root.join("install.sh"))?
-        + &fs::read_to_string(root.join("install.ps1"))?;
+    let scripts = fs::read_to_string(root.join("install.sh"))?;
     assert!(scripts.contains(TAG) && scripts.contains("org/repo"));
     for name in BINARIES {
         assert!(scripts.contains(&digest(&root.join(name))?));
     }
     let sums = fs::read_to_string(root.join("SHA256SUMS"))?;
-    assert_eq!(sums.lines().count(), 8);
+    assert_eq!(sums.lines().count(), 5);
     for line in sums.lines() {
         let (hash, name) = line.split_once("  ").unwrap();
         assert_eq!(digest(&root.join(name))?, hash);
     }
     assert!(prepare(root, "org/repo", TAG).is_err());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn unsupported_platforms_and_desktop_flag_stop_before_install() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let home = tmp.path();
+    let dir = home.join("assets");
+    fs::create_dir(&dir)?;
+    for name in BINARIES {
+        fs::write(dir.join(name), "#!/bin/sh\n[ \"$1\" = live ]\n")?;
+    }
+    prepare(&dir, "example/test", TAG)?;
+    let (mut cmd, dest) = installer(home)?;
+    cmd.current_dir(home).env("HOME", home).env(
+        "PATH",
+        env::join_paths([home, Path::new("/usr/bin"), Path::new("/bin")])?,
+    );
+    use std::os::unix::fs::PermissionsExt;
+    let uname = home.join("uname");
+    for (os, arch, flags, hint) in [
+        ("Darwin", "x86_64", &[][..], "Apple silicon"),
+        ("MINGW64_NT", "x86_64", &[], "Unsupported platform"),
+        ("Linux", "x86_64", &["--desktop"], "Usage"),
+    ] {
+        fs::write(
+            &uname,
+            format!("#!/bin/sh\ncase $1 in -s) echo {os};; -m) echo {arch};; esac\n"),
+        )?;
+        fs::set_permissions(&uname, fs::Permissions::from_mode(0o700))?;
+        let out = cmd.args(flags).output()?;
+        ensure!(
+            !out.status.success() && String::from_utf8_lossy(&out.stderr).contains(hint),
+            "Unexpected installer result {out:?}"
+        );
+        ensure!(!dest.exists(), "Unexpected installation");
+    }
     Ok(())
 }

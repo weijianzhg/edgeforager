@@ -145,8 +145,9 @@ pub fn paused() -> Result<bool> {
 // The bundled user units target the default profile only. Never start them
 // from a dashboard using a separate EDGEFORAGER_HOME.
 fn scheduled() -> bool {
-    env::home_dir().is_some_and(|dir| home() == dir.join(".edgeforager"))
-        && Command::new("timeout")
+    cfg!(target_os = "linux")
+        && env::home_dir().is_some_and(|dir| home() == dir.join(".edgeforager"))
+        && Command::new(crate::TIMEOUT)
             .args([
                 "2",
                 "systemctl",
@@ -174,7 +175,7 @@ pub fn status() -> Result<Value> {
 
 fn start_watch(timer: bool) -> Result<()> {
     if timer {
-        let result = Command::new("timeout")
+        let result = Command::new(crate::TIMEOUT)
             .args([
                 "3",
                 "systemctl",
@@ -188,7 +189,7 @@ fn start_watch(timer: bool) -> Result<()> {
     } else {
         // Use the normal watcher, with its exclusive lock and saved local
         // settings. Never construct arguments from a browser request.
-        let mut child = Command::new("/proc/self/exe")
+        let mut child = Command::new(env::current_exe()?)
             .arg("watch")
             .stdin(Stdio::null())
             .stdout(Stdio::null())

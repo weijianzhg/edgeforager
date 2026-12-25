@@ -3,7 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const context = {};
-vm.runInNewContext(fs.readFileSync(require.resolve("../rust/web/activity.js"), "utf8"), context);
+const filename = require.resolve("../rust/web/activity.js");
+vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename });
 const result = context.activityResult;
 const check = { id: "card-1", reason: "not-validated", stage: "costs", verdict: "REJECT" };
 

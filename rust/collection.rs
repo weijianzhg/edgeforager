@@ -12,7 +12,6 @@ use std::{
     collections::BTreeMap,
     fs,
     io::{BufRead, BufReader, Write},
-    process::{Command, Stdio},
     sync::LazyLock,
     time::Duration,
 };
@@ -23,27 +22,12 @@ fn openshell(args: &[&str]) -> Result<Vec<u8>> {
         args.get(1) == Some(&"delete") || !crate::stopping(),
         "Collection cancelled"
     );
-    let mut cmd = Command::new("timeout");
-    for (k, _) in std::env::vars_os() {
-        let name = k.to_string_lossy().to_ascii_uppercase();
-        if name.starts_with("AWS_")
-            || name.starts_with("OPENCLAW_")
-            || name.ends_with("_API_KEY")
-            || name.ends_with("_PROXY")
-        {
-            cmd.env_remove(k);
-        }
-    }
     let timeout = if args.contains(&"event-worker") {
-        "280"
+        280
     } else {
-        "180"
+        180
     };
-    let out = cmd
-        .args(["-k", "5", timeout, "openshell"])
-        .args(args)
-        .stdin(Stdio::null())
-        .output()?;
+    let out = analyst::openshell(timeout)?.args(args).output()?;
     ensure!(
         out.status.success(),
         "OpenShell A {} failed ({}): {}",

@@ -1,34 +1,35 @@
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod analyst;
 mod base;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
+mod bundle;
 mod cli;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod collection;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod control;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod dashboard;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod decisions;
-#[cfg(target_os = "linux")]
+#[cfg_attr(not(analyst_host), allow(dead_code))]
 mod evidence;
 mod feed;
 mod live;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod mandates;
 mod movements;
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(analyst_host), allow(dead_code))]
 mod plan;
 mod public_text;
-#[cfg(target_os = "linux")]
+#[cfg_attr(not(analyst_host), allow(dead_code))]
 mod research;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod scan;
 mod sources;
 mod starter;
 mod system;
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 mod verify;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value as V, json};
@@ -39,63 +40,31 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(analyst_host))]
 fn main() -> Result<()> {
-    use clap::Parser;
-    #[derive(Parser)]
-    #[command(
-        name = "edgeforager",
-        version,
-        about = "EdgeForager — guided market research with automatic hardware detection"
-    )]
-    enum Command {
-        /// Run the guided setup wizard (detects your GPU and connects a model)
-        #[command(alias = "init")]
-        Setup {
-            /// Skip the prediction-market watch on first setup
-            #[arg(long)]
-            no_starter: bool,
-            /// Show hardware guidance and OpenClaw routes without starting setup
-            #[arg(long)]
-            check: bool,
-            /// Public ticker to verify with, e.g. NVDA, GC=F or BTC-USD
-            #[arg(long)]
-            symbol: Option<String>,
-        },
-        #[command(flatten)]
-        Maintenance(crate::live::Maintenance),
-        /// Guided live quote analysis through your OpenClaw models
-        Live(live::Live),
-        /// Public market data, topic snapshots and MCP (optional)
-        Sources(sources::Sources),
-    }
-    match Command::parse() {
-        Command::Setup {
-            no_starter,
-            check,
-            symbol,
-        } => {
-            if check {
-                live::Live::for_check().run()
-            } else {
-                live::Live::for_setup(no_starter, symbol).run()
-            }
-        }
-        Command::Maintenance(command) => command.run(),
-        Command::Live(args) => args.run(),
-        Command::Sources(args) => args.run(),
-    }
+    cli::run()
 }
 
+#[cfg(analyst_host)]
+const TIMEOUT: &str = if cfg!(target_os = "macos") {
+    "gtimeout"
+} else {
+    "timeout"
+};
+
 fn root() -> PathBuf {
+    #[cfg(analyst_host)]
+    if let Some(root) = bundle::ROOT.get() {
+        return root.clone();
+    }
     env::var_os("EDGEFORAGER_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")))
 }
 fn home() -> PathBuf {
-    #[cfg(target_os = "linux")]
+    #[cfg(analyst_host)]
     let base = PathBuf::from(env::var_os("HOME").expect("HOME required"));
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(analyst_host))]
     let base = env::home_dir().expect("Cannot locate the user home directory");
     if let Ok(value) = env::var("EDGEFORAGER_HOME")
         && !value.is_empty()
@@ -107,20 +76,40 @@ fn home() -> PathBuf {
     }
     base.join(".edgeforager")
 }
-#[cfg(target_os = "linux")]
 fn state() -> PathBuf {
     home().join("state")
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn guest_binary() -> Result<tempfile::TempPath> {
     // Pin this invocation's inode. A rebuild can replace target/release/edgeforager
     // while a watcher is running. Uploading the replacement would mix versions.
     let mut file = tempfile::Builder::new()
         .prefix("edgeforager-guest-")
         .tempfile()?;
+    #[cfg(target_os = "linux")]
     std::io::copy(&mut fs::File::open("/proc/self/exe")?, &mut file)?;
+    // OpenShell on Apple silicon runs ARM64 Linux containers. Embed the
+    // matching guest so a later upgrade cannot change a running scan.
+    #[cfg(target_os = "macos")]
+    file.write_all(include_bytes!(env!(
+        "EDGEFORAGER_GUEST_BIN",
+        "Use ./install.sh --analyst to build the Linux sandbox worker first"
+    )))?;
     Ok(file.into_temp_path())
 }
+#[cfg(all(test, analyst_host, target_os = "macos"))]
+#[test]
+fn mac_sandbox_uses_the_embedded_linux_worker() -> Result<()> {
+    let worker = guest_binary()?;
+    let data = fs::read(&worker)?;
+    assert!(data.starts_with(b"\x7fELF"));
+    assert_eq!(
+        digest(data),
+        digest(fs::read(env!("EDGEFORAGER_GUEST_BIN"))?)
+    );
+    Ok(())
+}
+
 pub(crate) fn strval(v: &V) -> &str {
     v.as_str().unwrap_or_default()
 }
@@ -137,6 +126,19 @@ fn now() -> i64 {
 }
 fn digest(data: impl AsRef<[u8]>) -> String {
     hex::encode(Sha256::digest(data))
+}
+// Windows PowerShell 5.1 writes a UTF-8 BOM with Set-Content -Encoding UTF8.
+// Accept it in user-supplied files without changing internal or network JSON.
+fn read_input_json<T: serde::de::DeserializeOwned>(path: impl AsRef<Path>) -> Result<T> {
+    use std::io::BufRead;
+    let path = path.as_ref();
+    let mut reader = std::io::BufReader::new(
+        fs::File::open(path).with_context(|| format!("Opening {}", path.display()))?,
+    );
+    if reader.fill_buf()?.starts_with(b"\xef\xbb\xbf") {
+        reader.consume(3);
+    }
+    serde_json::from_reader(reader).with_context(|| format!("Reading {}", path.display()))
 }
 fn read_json(path: impl AsRef<Path>) -> Result<V> {
     let path = path.as_ref();
@@ -156,7 +158,7 @@ fn save_json(path: impl AsRef<Path>, v: &V) -> Result<()> {
     file.persist(path)?;
     Ok(())
 }
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(analyst_host), allow(dead_code))]
 fn profile() -> Result<V> {
     let mut p = read_json(home().join("profile.json")).context("Run ./edgeforager setup first")?;
     ensure!(p.is_object(), "Expected profile object");
@@ -177,29 +179,28 @@ fn profile() -> Result<V> {
     }
     Ok(p)
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 static STOP: AtomicBool = AtomicBool::new(false);
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn stopping() -> bool {
     STOP.load(Ordering::Relaxed) || control::cancelled()
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn db_open(path: impl AsRef<Path>) -> Result<rusqlite::Connection> {
     let db = rusqlite::Connection::open(path)?;
     db.busy_timeout(std::time::Duration::from_secs(5))?;
     db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
     Ok(db)
 }
-#[cfg(target_os = "linux")]
 fn db_open_readonly(path: impl AsRef<Path>) -> Result<rusqlite::Connection> {
     let db =
         rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     db.busy_timeout(std::time::Duration::from_secs(5))?;
     Ok(db)
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn main() -> Result<()> {
     init_tls();
     // Each new profile directory, ledger and child inherits owner-only permissions.
@@ -267,16 +268,18 @@ fn main() -> Result<()> {
     }
     cli::run()
 }
-#[cfg(target_os = "linux")]
+#[cfg(analyst_host)]
 fn init_tls() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
-        rustls::crypto::aws_lc_rs::default_provider()
-            .install_default()
-            .expect("Install Rustls provider");
+        #[cfg(target_os = "linux")]
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
+        #[cfg(target_os = "macos")]
+        let provider = rustls::crypto::ring::default_provider();
+        provider.install_default().expect("Install Rustls provider");
     });
 }
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, analyst_host))]
 mod db_tests {
     use super::*;
     #[test]

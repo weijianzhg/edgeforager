@@ -2,6 +2,18 @@
 # Resolve the installed command without changing the caller's directory.
 set -euo pipefail
 umask 077
+if [[ "$(uname -s)" == Darwin ]]; then
+  export PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"
+  command -v greadlink >/dev/null || { echo "Install Homebrew coreutils. See docs/macos.md." >&2; exit 1; }
+  root="$(dirname "$(greadlink -f "${BASH_SOURCE[0]}")")"
+  export EDGEFORAGER_ROOT="$root"
+  binary="$root/target/macos-analyst/release/edgeforager"
+  if [[ ! -x "$binary" ]]; then
+    echo "Run ./install.sh --analyst from your Apple silicon checkout first." >&2
+    exit 1
+  fi
+  exec "$binary" "$@"
+fi
 root="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
 export EDGEFORAGER_ROOT="$root"
 # Non-interactive SSH logins may skip ~/.profile after a user-only install.
@@ -10,7 +22,7 @@ if ! command -v openshell >/dev/null && [[ -x "$HOME/.local/bin/openshell" ]]; t
 fi
 binary="$root/target/release/edgeforager"
 if [[ ! -x "$binary" ]] ||
-   [[ -n "$(find "$root/rust" "$root/src/assets" "$root/Cargo.toml" "$root/Cargo.lock" "$root/config/replay" -type f -newer "$binary" -print -quit)" ]]; then
+   [[ -n "$(find "$root/rust" "$root/src/assets" "$root/build.rs" "$root/Cargo.toml" "$root/Cargo.lock" "$root/config/replay" -type f -newer "$binary" -print -quit)" ]]; then
   export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
   command -v cargo >/dev/null || {
     echo "Install Rust and Cargo or run ./install.sh --check --replay. See docs/rust-install.md." >&2

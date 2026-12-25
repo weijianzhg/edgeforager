@@ -4,7 +4,6 @@ use crate::{digest, profile};
 use std::{
     io::{self, IsTerminal},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
-    process::Command,
     time::Duration,
 };
 
@@ -278,6 +277,26 @@ fn scan_link(token: &str) -> Result<String> {
     linked_owner(&updates, &nonce)
 }
 
+#[cfg(target_os = "macos")]
+fn bot_token() -> Result<String> {
+    // Read directly from the controlling terminal with echo disabled.
+    rpassword::prompt_password("New bot token: ").context("Token entry cancelled")
+}
+
+#[cfg(target_os = "linux")]
+fn bot_token() -> Result<String> {
+    let output = std::process::Command::new("/usr/bin/systemd-ask-password")
+        .stdin(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
+        .args(["--echo=no", "--timeout=180", "New bot token"])
+        .output()
+        .context("Install systemd-ask-password to enter the token securely")?;
+    ensure!(output.status.success(), "Token entry cancelled");
+    String::from_utf8(output.stdout)
+        .ok()
+        .context("Invalid token")
+}
+
 fn pair(qr: bool) -> Result<()> {
     ensure!(
         io::stdin().is_terminal() && io::stdout().is_terminal(),
@@ -306,25 +325,13 @@ fn pair(qr: bool) -> Result<()> {
         ensure!(private_id(&id), "Expected a private numeric Telegram ID");
         Some(id)
     };
-    ensure!(
-        std::path::Path::new("/usr/bin/systemd-ask-password").is_file(),
-        "Install systemd-ask-password on this host to enter the token securely."
-    );
     if !channels::yes(
         "Send one verification code and replace the alert destination after verification?",
     )? {
         return Ok(());
     }
-    let output = Command::new("/usr/bin/systemd-ask-password")
-        .stdin(std::process::Stdio::inherit())
-        .stderr(std::process::Stdio::inherit())
-        .args(["--echo=no", "--timeout=180", "New bot token"])
-        .output()?;
-    ensure!(output.status.success(), "Token entry cancelled");
-    let token = std::str::from_utf8(&output.stdout)
-        .ok()
-        .context("Invalid token")?
-        .trim();
+    let secret = bot_token()?;
+    let token = secret.trim();
     let id = match id {
         Some(id) => id,
         None => scan_link(token)?,
@@ -512,7 +519,7 @@ pub fn update(data: &Value) -> Result<Value> {
         key["hash"] == digest(req.code.trim())
             && key["revision"] == req.revision
             && key["expires"].as_i64().is_some_and(|v| v > now()),
-        "Invalid or expired owner code. Run edgeforager alerts code on the Spark."
+        "Invalid or expired owner code. Run edgeforager alerts code in your analyst terminal."
     );
     fs::remove_file(home().join("alert-code.json"))?;
     ensure!(

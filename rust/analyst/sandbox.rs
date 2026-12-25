@@ -25,17 +25,86 @@ fn chat_budget(role: &str, limit: Duration, elapsed: Duration) -> Result<Duratio
     Ok(left)
 }
 
-fn openshell(seconds: u64) -> Command {
-    let mut cmd = clean("timeout");
+fn cli(seconds: u64) -> Command {
+    let mut cmd = clean(crate::TIMEOUT);
     cmd.args(["--kill-after=5", &seconds.to_string(), "openshell"]);
     cmd
 }
+
+#[cfg(any(target_os = "macos", test))]
+fn local_gateway(status: &V) -> Result<String> {
+    let server = status["server"]
+        .as_str()
+        .context("Missing OpenShell gateway endpoint")?;
+    let url = url::Url::parse(server)?;
+    ensure!(
+        status["status"] == "connected"
+            && url.scheme() == "https"
+            && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.path() == "/"
+            && url.query().is_none()
+            && url.fragment().is_none(),
+        "Select a connected local HTTPS OpenShell gateway before starting private research"
+    );
+    Ok(server.to_owned())
+}
+
+// The collector, analyst and verifier must use the same gateway, even if
+// another terminal changes the active OpenShell profile during a scan.
+#[cfg(target_os = "macos")]
+fn mac_gateway() -> Result<&'static str> {
+    static ENDPOINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if let Some(url) = ENDPOINT.get() {
+        return Ok(url);
+    }
+    let out = cli(15)
+        .env_remove("OPENSHELL_GATEWAY_INSECURE")
+        .args(["status", "-o", "json"])
+        .stdin(Stdio::null())
+        .output()
+        .context("Check gtimeout (Homebrew coreutils) and OpenShell")?;
+    ensure!(out.status.success(), "Check openshell status on this Mac");
+    let endpoint = local_gateway(&serde_json::from_slice(&out.stdout)?)?;
+    Ok(ENDPOINT.get_or_init(|| endpoint))
+}
+
+pub(crate) fn openshell(seconds: u64) -> Result<Command> {
+    let mut cmd = cli(seconds);
+    cmd.stdin(Stdio::null());
+    #[cfg(target_os = "macos")]
+    cmd.env_remove("OPENSHELL_GATEWAY_INSECURE")
+        .env("OPENSHELL_GATEWAY_ENDPOINT", mac_gateway()?);
+    Ok(cmd)
+}
+
+#[test]
+fn mac_private_research_requires_a_connected_loopback_gateway() {
+    for server in [
+        "https://localhost:17670",
+        "https://127.0.0.1:17670",
+        "https://[::1]:17670",
+    ] {
+        assert!(local_gateway(&json!({"server":server,"status":"connected"})).is_ok());
+        assert!(local_gateway(&json!({"server":server,"status":"disconnected"})).is_err());
+    }
+    for server in [
+        "https://localhost.example.org",
+        "http://localhost",
+        "https://localhost@other.test",
+        "https://localhost/path",
+    ] {
+        assert!(local_gateway(&json!({"server":server,"status":"connected"})).is_err());
+    }
+}
+
 fn shell(args: &[&str]) -> Result<Vec<u8>> {
     ensure!(
         args.get(1) == Some(&"delete") || !crate::stopping(),
         "Analysis cancelled"
     );
-    let out = openshell(90)
+    let out = openshell(90)?
         .args(args)
         .stdin(Stdio::null())
         .output()
@@ -78,7 +147,7 @@ impl Sandbox {
     fn launch(role: &str) -> Result<Self> {
         let name = format!("ef-{role}-{}", hex::encode(rand::random::<[u8; 7]>()));
         let policy = root().join("policies/agent.yaml");
-        let out = openshell(360)
+        let out = openshell(360)?
             .args([
                 "sandbox",
                 "create",
@@ -169,7 +238,7 @@ impl Sandbox {
         let start = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs_f64();
-        let out = openshell(30)
+        let out = openshell(30)?
             .args([
                 "sandbox",
                 "exec",
@@ -231,7 +300,7 @@ impl Sandbox {
         let limit = timeout + 45;
         let start = Instant::now();
         let mut proc = Turn(
-            openshell(limit)
+            openshell(limit)?
                 .args([
                     "sandbox",
                     "exec",

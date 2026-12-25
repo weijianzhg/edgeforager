@@ -53,14 +53,42 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
     assert!(!path.join("live-session.json").exists());
     assert!(!path.join("live.json").exists());
     let program = path.join(dest).join(exe);
-    let live = || {
+    let desktop = || {
         let mut cli = Command::new(&program);
         cli.current_dir(path)
             .env("PATH", path)
-            .env("EDGEFORAGER_HOME", path)
-            .arg("live");
+            .env("HOME", path)
+            .env("EDGEFORAGER_HOME", path);
         cli
     };
+    let live = || {
+        let mut cli = desktop();
+        cli.arg("live");
+        cli
+    };
+    #[cfg(analyst_host)]
+    for args in [
+        &["setup", "--help"][..],
+        &["dashboard", "--help"],
+        &["run", "--help"],
+        &["watch", "--help"],
+        &["alerts", "pair", "--help"],
+        &["alerts", "test", "--help"],
+    ] {
+        let out = desktop().args(args).output()?;
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        if args[0] == "setup" {
+            assert!(String::from_utf8_lossy(&out.stdout).contains("--alerts-only"));
+        }
+    }
+    #[cfg(analyst_host)]
+    {
+        let out = launch(setup).arg("--help").output()?;
+        assert!(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("--alerts-only"),
+            "{out:?}"
+        );
+    }
     let missing = live().arg("--setup").output()?;
     assert!(!missing.status.success());
     assert!(String::from_utf8_lossy(&missing.stderr).contains("docs.openclaw.ai/install"));
@@ -116,7 +144,8 @@ esac
         // Invalid input re-prompts gracefully instead of aborting the wizard.
         ("9\n1\nNVDA\nn\n", "question to demo/example", false),
     ] {
-        let mut child = launch(setup)
+        let mut child = live()
+            .arg("--setup")
             .stdin(Stdio::piped())
             .stderr(Stdio::piped())
             .stdout(Stdio::piped())
@@ -133,6 +162,9 @@ esac
             fs::remove_file(path.join("configured"))?;
         }
     }
+    let check = live().arg("--check").output()?;
+    assert!(check.status.success(), "{check:?}");
+    assert!(!path.join("live.json").exists());
     // `live setup` subcommand works identically to `live --setup` and accepts `q` to cancel.
     let mut subcmd = live()
         .arg("setup")
@@ -171,6 +203,16 @@ esac
         {"key":"demo/example","input":"text","local":false,"available":true,"tags":["default"]}
     ]}"#,
     )?;
+    fs::write(
+        path.join("live.json"),
+        r#"{"model":"loop/test","symbol":"NVDA"}"#,
+    )?;
+    let run = live().output()?;
+    assert!(
+        !run.status.success() && String::from_utf8_lossy(&run.stderr).contains("fallback models"),
+        "{run:?}"
+    );
+    fs::remove_file(path.join("live.json"))?;
     let blocked = live()
         .args(["--model", "demo/example", "--allow-hosted"])
         .output()?;
@@ -183,6 +225,23 @@ esac
     assert!(!path.join("live-session.json").exists());
     assert!(!path.join("profile.json").exists());
     assert!(!live().arg("--allow-hosted").output()?.status.success());
+    // Opening the desktop should preserve a paused watch and return the same private link.
+    fs::write(
+        path.join("live.json"),
+        r#"{"model":"loop/test","symbol":"NVDA","analysis":"example","quote":{"symbol":"NVDA","price":42,"previous_close":41.58,"change_pct":1}}"#,
+    )?;
+    let starter = path.join("live-starter.json");
+    let paused = r#"{"name":"Demo","enabled":false,"minutes":10,"news":false,"revision":"test"}"#;
+    fs::write(&starter, paused)?;
+    let dashboard = live().arg("start").output()?;
+    assert_eq!(fs::read_to_string(&starter)?, paused);
+    let status = desktop().args(["live", "status"]).output()?;
+    let stop = desktop().args(["live", "stop"]).output()?;
+    assert!(
+        dashboard.status.success() && status.status.success() && stop.status.success(),
+        "{dashboard:?} {status:?} {stop:?}"
+    );
+    assert_eq!(dashboard.stdout, status.stdout);
     Ok(())
 }
 
@@ -415,7 +474,7 @@ fn startup_is_opt_in_and_reversible_for_this_user() -> anyhow::Result<()> {
 }
 
 #[test]
-fn maintenance_only_manages_the_installed_desktop_copy() -> anyhow::Result<()> {
+fn maintenance_only_manages_the_installed_copy() -> anyhow::Result<()> {
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir()?;
     let root = dir.path();
@@ -439,7 +498,7 @@ fn maintenance_only_manages_the_installed_desktop_copy() -> anyhow::Result<()> {
     for action in ["upgrade", "uninstall"] {
         let out = launch(source).arg(action).output()?;
         assert!(!out.status.success());
-        assert!(String::from_utf8_lossy(&out.stderr).contains("installed desktop app"));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("installed app"));
     }
     assert!(exe.exists() && !profile.exists());
     fs::create_dir(&profile)?;
@@ -532,8 +591,19 @@ fn mac_source_install_checks_cargo_before_opening_the_manifest() -> anyhow::Resu
         fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
         Ok(())
     };
-    stub(bin.join("uname"), "echo Darwin")?;
-    stub(bin.join("rustc"), "echo rustc 1.89.0")?;
+    stub(
+        bin.join("uname"),
+        "case $1 in -s) echo Darwin;; -m) echo arm64;; esac",
+    )?;
+    fs::create_dir(root.join("deploy"))?;
+    fs::copy(
+        "deploy/macos-analyst.sh",
+        root.join("deploy/macos-analyst.sh"),
+    )?;
+    for tool in ["cargo-zigbuild", "greadlink", "gtimeout", "cmake"] {
+        stub(bin.join(tool), "exit 0")?;
+    }
+    stub(bin.join("rustc"), "echo rustc 1.94.1")?;
     stub(
         bin.join("cargo"),
         r#"
@@ -558,7 +628,7 @@ exit 1"#,
     let error = String::from_utf8_lossy(&failure.stderr);
     assert!(!failure.status.success());
     for hint in [
-        "1.89.0",
+        "1.94.1",
         "cargo 1.74.0",
         "rustup update stable",
         "brew upgrade rust",
@@ -566,15 +636,21 @@ exit 1"#,
         assert!(error.contains(hint), "{error}");
     }
     assert!(!root.join("wrong-cargo").exists());
-    stub(stable.join("rustc"), "echo rustc 1.89.0")?;
+    stub(stable.join("rustc"), "echo rustc 1.94.1")?;
     stub(
         stable.join("cargo"),
         r#"
-if [ "$1" = --version ]; then echo cargo 1.89.0; exit 0; fi
-[ "$*" = 'build --release --locked --target-dir target --bin edgeforager' ] || exit 1
-mkdir -p target/release
-printf '%s\n' '#!/bin/sh' 'echo edgeforager 0.3.0' > target/release/edgeforager
-chmod +x target/release/edgeforager"#,
+if [ "$1" = --version ]; then echo cargo 1.94.1; exit 0; fi
+if [ "$1" = zigbuild ]; then
+  mkdir -p target/aarch64-unknown-linux-gnu/release
+  touch target/aarch64-unknown-linux-gnu/release/edgeforager
+  exit 0
+fi
+[ -f "$EDGEFORAGER_GUEST_BIN" ] || exit 1
+[ "$*" = 'build --locked --release --features macos-analyst --target-dir target/macos-analyst --bin edgeforager' ] || exit 1
+mkdir -p target/macos-analyst/release
+printf '%s\n' '#!/bin/sh' 'echo edgeforager 0.3.0' > target/macos-analyst/release/edgeforager
+chmod +x target/macos-analyst/release/edgeforager"#,
     )?;
     // An old ~/.cargo/bin must not hide a working Homebrew pair on PATH.
     let preferred =
@@ -617,7 +693,7 @@ fn maintenance_refuses_linked_directories_and_unrelated_programs() -> anyhow::Re
     for action in ["uninstall", "upgrade"] {
         let result = run(&standalone, action)?;
         assert!(!result.status.success());
-        assert!(String::from_utf8_lossy(&result.stderr).contains("installed desktop app"));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("installed app"));
         assert!(standalone.is_file());
     }
     fs::remove_file(link)?;
