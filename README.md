@@ -78,23 +78,17 @@ EdgeForager connects directly to the providers using native Rust connectors buil
 
 [Installation by environment](docs/getting-started.md) · [Features and dashboard](docs/features.md) · [Run autonomous scans](#how-a-market-scan-works)
 
-For **desktop monitoring and analysis on demand**, run the two commands for your system in order. The first downloads the desktop installer from the [latest public GitHub release](https://github.com/weijianzhg/edgeforager/releases/latest). No GitHub account, CLI or source checkout is required. The second starts setup and needs [OpenClaw](https://docs.openclaw.ai/install).
+For **desktop monitoring and analysis on demand**, install the [latest public GitHub release](https://github.com/weijianzhg/edgeforager/releases/latest), then run the setup command printed by the installer. Installation needs no GitHub account, CLI or source checkout. Setup requires [OpenClaw](https://docs.openclaw.ai/install).
 
 For **scheduled scans and Telegram alerts**, go directly to the [Linux analyst guide](docs/getting-started.md#prediction-market-watch). This workflow uses OpenClaw and a connected NVIDIA OpenShell gateway.
 
-**macOS** (Apple Silicon & Intel universal binary)
+**macOS** (Apple Silicon and Intel) **and Linux** (x64 and ARM64)
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
-~/.local/share/edgeforager-live/edgeforager live --setup
 ```
 
-**Linux** (x64 & ARM64)
-
-```bash
-curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
-~/.local/share/edgeforager-live/edgeforager live --setup
-```
+The setup command uses `~/.local/share/edgeforager/edgeforager live --setup` on new builds. Releases through v0.3.0 print `~/.local/share/edgeforager-live/edgeforager live --setup`.
 
 **Windows** (PowerShell, x64 & ARM64)
 
@@ -107,7 +101,7 @@ The [installer](docs/desktop.md) automatically detects your operating system and
 
 The [setup wizard](docs/desktop.md#run-setup) checks your hardware and recommends a local or hosted model. You can choose either. Hosted calls may incur charges. Approve the first ticker analysis, then press Enter at the watch prompt to enable prediction market scans on a new profile. Each scan can make hundreds of public requests, including Google News searches.
 
-**Upgrading from v0.2.0?** Run `live stop`, repeat the installer command, then run `live start`. Your settings stay intact. To try the watch without changing an existing profile, [use a separate profile](docs/desktop.md#try-the-watch-after-upgrading).
+**[Upgrade or uninstall](docs/desktop.md#upgrade-or-uninstall)** with the installed desktop app's `upgrade` or `uninstall` command. Both keep your settings. On v0.3.0 and earlier, run `live stop`, repeat the installer command, then run `live start`. To try the watch without changing an existing profile, [use a separate profile](docs/desktop.md#try-the-watch-after-upgrading).
 
 **Bookmark the private dashboard link** on the completion screen. It stays the same after a restart. You can close the terminal. The [live dashboard](docs/desktop.md#manage-the-dashboard) refreshes the quote every five minutes and only calls a model when you ask.
 
@@ -116,6 +110,8 @@ The [setup wizard](docs/desktop.md#run-setup) checks your hardware and recommend
 To try changes on `main` before the next tagged release, clone the repository and run the platform installer and setup script. Building from source requires stable Rust, Cargo and a C compiler (Xcode Command Line Tools on macOS, Visual Studio C++ Build Tools on Windows, or CMake and binutils on Linux). Setup requires [OpenClaw](https://docs.openclaw.ai/install).
 
 **macOS and Linux**
+
+Use Rust and Cargo 1.89.0 or newer on macOS and 1.94.1 or newer on Linux. If Cargo cannot parse edition 2024, run `rustup update stable` (or `brew upgrade rust` for Homebrew Rust) before installing. The installer can use an installed stable toolchain without changing your default.
 
 ```bash
 git clone https://github.com/weijianzhg/edgeforager.git

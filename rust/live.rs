@@ -2,6 +2,8 @@
 //! No private analyst state, free-form feed text, tool calls or provider secrets.
 mod autostart;
 mod dashboard;
+mod maintenance;
+pub use maintenance::Maintenance;
 mod watch;
 #[cfg(windows)]
 use crate::system::powershell;

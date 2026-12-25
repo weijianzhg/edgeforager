@@ -24,6 +24,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Cmd {
+    #[command(flatten)]
+    Maintenance(crate::live::Maintenance),
     /// Guided live quote analysis through your OpenClaw models
     Live(crate::live::Live),
     /// Public market data, topic snapshots and MCP (optional)
@@ -500,7 +502,10 @@ pub fn run() -> Result<()> {
         return Ok(());
     }
     // The portable live command never initializes a private analyst profile.
-    if !matches!(args.command, Cmd::Live(_) | Cmd::Sources(_)) {
+    if !matches!(
+        args.command,
+        Cmd::Live(_) | Cmd::Sources(_) | Cmd::Maintenance(_)
+    ) {
         for dir in ["staged", "cards", "memory", "audit", "activity"] {
             fs::create_dir_all(state().join(dir))?
         }
@@ -523,6 +528,7 @@ pub fn run() -> Result<()> {
         None
     };
     match args.command {
+        Cmd::Maintenance(command) => return command.run(),
         Cmd::Live(args) => args.run()?,
         Cmd::Sources(args) => args.run()?,
         Cmd::Setup(a) => setup(*a)?,

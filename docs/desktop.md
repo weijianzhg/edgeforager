@@ -2,11 +2,11 @@
 
 ## Install the package
 
-Use the [two commands in the README](../README.md#install-and-get-started) from any directory. They install the live dashboard for x64 or ARM64 on Linux (built on Ubuntu 24.04), macOS or Windows. For Linux research cards and Telegram alerts, use the [analyst guide](getting-started.md#from-live-quotes-to-a-research-card).
+Use the [installation instructions in the README](../README.md#install-and-get-started) from any directory. They install the live dashboard for x64 or ARM64 on Linux (built on Ubuntu 24.04), macOS or Windows. For Linux research cards and Telegram alerts, use the [analyst guide](getting-started.md#from-live-quotes-to-a-research-card).
 
 The release is public. You can install without a GitHub account or the GitHub CLI. To inspect the installer first, download `install.sh` or `install.ps1` from the [latest release](https://github.com/weijianzhg/edgeforager/releases/latest) and review it before running it. [OpenClaw](https://docs.openclaw.ai/install) is required for setup.
 
-The installer verifies the matching executable against the SHA-256 embedded in that release's installer, checks that it runs, then installs it in your account. It leaves your shell settings, models, dashboard configuration and startup preference alone. You can install before adding OpenClaw. To upgrade, stop the dashboard with `live stop`, repeat the install line and run `live start` to keep your settings.
+The installer verifies the matching executable against the SHA-256 embedded in that release's installer, checks that it runs, then installs it in your account. It leaves your shell settings, models, dashboard configuration and startup preference alone. You can install before adding OpenClaw.
 
 ### Development builds
 
@@ -18,6 +18,25 @@ Choose a trusted build for your operating system and processor. For [GitHub Acti
 | Linux and macOS | Run `./install.sh` | Run `./setup.sh` |
 
 If a build is unavailable for your processor, these installers also build from a source checkout. Install stable Rust, Cargo and a C compiler. Use Visual Studio C++ build tools on Windows or Xcode Command Line Tools on macOS. Linux builds also need CMake and binutils.
+
+For a macOS source build, use Rust and Cargo 1.89.0 or newer. Linux needs 1.94.1 or newer. If Cargo reports an unsupported 2024 edition, run `rustup update stable` or, for a Homebrew installation of Rust, `brew upgrade rust`. Retry `./install.sh`. The installer checks both tools and can use rustup's installed stable toolchain just for this build.
+
+## Upgrade or uninstall
+
+On macOS and Linux, the installer now uses `~/.local/share/edgeforager/edgeforager`. When upgrading an older installation, it leaves a link at the previous `edgeforager-live` path so saved commands and sign-in entries keep working. Your profile stays in place.
+
+Run the command you need with the installed desktop executable. These commands are available in builds after v0.3.0. If you set `EDGEFORAGER_HOME`, use the same value as during setup. Stop any other profiles separately with `live stop`.
+
+| System | Upgrade to the latest stable release | Uninstall |
+|---|---|---|
+| macOS or Linux | `~/.local/share/edgeforager/edgeforager upgrade` | `~/.local/share/edgeforager/edgeforager uninstall` |
+| Windows PowerShell | `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" upgrade` | `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" uninstall` |
+
+**Upgrade** checks the public GitHub Releases API for a newer version, downloads the matching executable from GitHub over HTTPS and verifies its SHA-256 digest and version before stopping the dashboard. It keeps your sign-in preference. Run `live start` with the installed executable to resume. For v0.3.0 and earlier, run `live stop`, repeat the release install command and run `live start`.
+
+**Uninstall** stops the current profile's dashboard, removes the account's sign-in entry and removes the installed executable. It keeps settings, saved research, OpenClaw, models, the source checkout and any Linux analyst installation.
+
+**From a checkout on macOS or Linux**, run `git pull --ff-only` on your usual branch, then `./install.sh --upgrade` to build and replace the desktop app from that checkout. The same flag installs the included binary in a prebuilt package. Use `./install.sh --uninstall` to remove the desktop app without a Rust toolchain.
 
 ## Run setup
 
@@ -52,7 +71,7 @@ Upgrading keeps your existing profile and does not enable new feeds. To try the 
 
 ```bash
 export EDGEFORAGER_HOME="$HOME/.edgeforager-watch"
-~/.local/share/edgeforager-live/edgeforager live --setup
+~/.local/share/edgeforager/edgeforager live --setup
 ```
 
 **Windows PowerShell**
@@ -73,7 +92,7 @@ Use the following command for your platform, replacing `status` with another act
 | System | Find your dashboard link |
 |---|---|
 | Windows PowerShell | `& "$env:LOCALAPPDATA\Programs\EdgeForager\edgeforager.exe" live status` |
-| macOS or Linux | `~/.local/share/edgeforager-live/edgeforager live status` |
+| macOS or Linux | `~/.local/share/edgeforager/edgeforager live status` |
 
 | Action after `live` | Effect |
 |---|---|
@@ -84,7 +103,7 @@ Use the following command for your platform, replacing `status` with another act
 | `autostart status` | Check whether EdgeForager has a sign-in entry |
 | `autostart on` | Enable startup at the next desktop sign-in |
 | `autostart off` | Remove the sign-in entry and keep the current dashboard running |
-| `stop` | Stop the current dashboard and quote checks. Do this before upgrading |
+| `stop` | Stop the current dashboard and quote checks |
 | `start` | Restart after stopping or rebooting. Running twice returns the same link |
 | `--setup` | Run setup again and switch the saved model or ticker |
 | `--check` | Show hardware guidance and routes without a quote or inference |
@@ -100,7 +119,7 @@ If another app is using the saved port, EdgeForager keeps your bookmark. If you 
 
 This setting applies to your account. It uses an XDG desktop autostart entry on Linux, a LaunchAgent on macOS or a Startup shortcut on Windows. Your operating system can block a startup item. Check your login settings if the dashboard stays stopped. A headless Linux session or a machine still at the login screen needs a separate service. Checks pause during sleep.
 
-To stop now and stay stopped, run `live autostart off` and then `live stop`. Do both before uninstalling. Your saved configuration remains available.
+To stop now and stay stopped, run `live autostart off` and then `live stop`. Your saved configuration remains available.
 
 ## Data and permissions
 
