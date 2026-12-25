@@ -178,6 +178,22 @@ fn test_install(binary: &Path) -> Result<()> {
         digest(&dest)? == expected && !profile.try_exists()?,
         "Unexpected change to installation or profile"
     );
+    // Check the packaged commands without downloading a public release.
+    for args in [&["upgrade", "--help"][..], &["uninstall"]] {
+        let out = Command::new(&dest)
+            .args(args)
+            .env("HOME", home)
+            .env("LOCALAPPDATA", home)
+            .env("APPDATA", home)
+            .env("XDG_CONFIG_HOME", home)
+            .env("EDGEFORAGER_HOME", &profile)
+            .output()?;
+        ensure!(out.status.success(), "Desktop {args:?} failed {out:?}");
+    }
+    ensure!(
+        !dest.try_exists()? && !profile.try_exists()?,
+        "Uninstall left the executable or created a profile"
+    );
     Ok(())
 }
 fn main() -> Result<()> {

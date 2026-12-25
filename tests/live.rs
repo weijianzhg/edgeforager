@@ -413,3 +413,156 @@ fn startup_is_opt_in_and_reversible_for_this_user() -> anyhow::Result<()> {
     assert!(!profile.join("live-session.json").exists());
     Ok(())
 }
+
+#[test]
+fn maintenance_only_manages_the_installed_desktop_copy() -> anyhow::Result<()> {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let source = std::path::Path::new(env!("CARGO_BIN_EXE_edgeforager"));
+    #[cfg(unix)]
+    let exe = root.join(".local/share/edgeforager-live/edgeforager");
+    #[cfg(windows)]
+    let exe = root.join("Programs/EdgeForager/edgeforager.exe");
+    let profile = root.join("Saved data");
+    let launch = |program: &std::path::Path| {
+        let mut cmd = Command::new(program);
+        cmd.env("HOME", root)
+            .env("APPDATA", root)
+            .env("LOCALAPPDATA", root)
+            .env("XDG_CONFIG_HOME", root)
+            .env("EDGEFORAGER_HOME", &profile);
+        cmd
+    };
+    fs::create_dir_all(exe.parent().unwrap())?;
+    fs::copy(source, &exe)?;
+    for action in ["upgrade", "uninstall"] {
+        let out = launch(source).arg(action).output()?;
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("installed desktop app"));
+    }
+    assert!(exe.exists() && !profile.exists());
+    fs::create_dir(&profile)?;
+    let saved = profile.join("live.json");
+    let report = r#"{"model":"loop/test","symbol":"NVDA","analysis":"example","quote":{"symbol":"NVDA","price":42,"previous_close":41.58,"change_pct":1}}"#;
+    fs::write(&saved, report)?;
+    let startup = launch(&exe).args(["live", "autostart", "on"]).output()?;
+    assert!(startup.status.success(), "{startup:?}");
+    let other = exe.with_file_name("keep.txt");
+    fs::write(&other, "mine")?;
+    #[cfg(unix)]
+    {
+        let installer = root.join("install.sh");
+        fs::copy("install.sh", &installer)?;
+        let package = root.join("edgeforager");
+        fs::write(&package, "damaged")?;
+        assert!(
+            !launch(&installer)
+                .arg("--upgrade")
+                .output()?
+                .status
+                .success()
+        );
+        assert!(launch(&exe).arg("--version").output()?.status.success());
+        fs::copy(source, &package)?;
+        let out = launch(&installer).arg("--upgrade").output()?;
+        assert!(out.status.success(), "{out:?}");
+        let status = launch(&exe)
+            .args(["live", "autostart", "status"])
+            .output()?;
+        assert!(
+            String::from_utf8_lossy(&status.stdout)
+                .trim()
+                .ends_with("on")
+        );
+        for _ in 0..2 {
+            let out = launch(&installer).arg("--uninstall").output()?;
+            assert!(out.status.success(), "{out:?}");
+        }
+    }
+    #[cfg(windows)]
+    {
+        let out = launch(&exe).arg("uninstall").output()?;
+        assert!(out.status.success(), "{out:?}");
+    }
+    assert!(!exe.exists());
+    assert!(source.is_file());
+    assert_eq!(fs::read_to_string(other)?, "mine");
+    assert_eq!(fs::read_to_string(saved)?, report);
+    let status = launch(source)
+        .args(["live", "autostart", "status"])
+        .output()?;
+    assert!(
+        String::from_utf8_lossy(&status.stdout)
+            .trim()
+            .ends_with("off")
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn mac_source_install_checks_cargo_before_opening_the_manifest() -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let bin = root.join(".cargo/bin");
+    let stable = root.join("stable");
+    fs::create_dir_all(&bin)?;
+    fs::create_dir(&stable)?;
+    fs::copy("install.sh", root.join("install.sh"))?;
+    fs::write(root.join("Cargo.toml"), "[package]\nedition = \"2024\"\n")?;
+    let stub = |path, body: &str| -> anyhow::Result<()> {
+        fs::write(&path, format!("#!/bin/sh\n{body}\n"))?;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        Ok(())
+    };
+    stub(bin.join("uname"), "echo Darwin")?;
+    stub(bin.join("rustc"), "echo rustc 1.89.0")?;
+    stub(
+        bin.join("cargo"),
+        r#"
+if [ "$1" = --version ]; then echo cargo 1.74.0; exit 0; fi
+touch "$HOME/wrong-cargo"
+exit 1"#,
+    )?;
+    stub(bin.join("rustup"), "exit 1")?;
+    let install = || {
+        Command::new(root.join("install.sh"))
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+    };
+    let failure = install()?;
+    let error = String::from_utf8_lossy(&failure.stderr);
+    assert!(!failure.status.success());
+    for hint in [
+        "1.89.0",
+        "cargo 1.74.0",
+        "rustup update stable",
+        "brew upgrade rust",
+    ] {
+        assert!(error.contains(hint), "{error}");
+    }
+    assert!(!root.join("wrong-cargo").exists());
+    stub(bin.join("rustup"), r#"echo "$HOME/stable/cargo""#)?;
+    stub(stable.join("rustc"), "echo rustc 1.89.0")?;
+    stub(
+        stable.join("cargo"),
+        r#"
+if [ "$1" = --version ]; then echo cargo 1.89.0; exit 0; fi
+[ "$*" = 'build --release --locked --target-dir target --bin edgeforager' ] || exit 1
+mkdir -p target/release
+cp /usr/bin/true target/release/edgeforager"#,
+    )?;
+    let success = install()?;
+    assert!(success.status.success(), "{success:?}");
+    assert!(
+        root.join(".local/share/edgeforager-live/edgeforager")
+            .is_file()
+    );
+    assert!(!root.join("wrong-cargo").exists());
+    Ok(())
+}

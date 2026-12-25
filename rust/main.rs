@@ -62,6 +62,8 @@ fn main() -> Result<()> {
             #[arg(long)]
             symbol: Option<String>,
         },
+        #[command(flatten)]
+        Maintenance(crate::live::Maintenance),
         /// Guided live quote analysis through your OpenClaw models
         Live(live::Live),
         /// Public market data, topic snapshots and MCP (optional)
@@ -79,6 +81,7 @@ fn main() -> Result<()> {
                 live::Live::for_setup(no_starter, symbol).run()
             }
         }
+        Command::Maintenance(command) => command.run(),
         Command::Live(args) => args.run(),
         Command::Sources(args) => args.run(),
     }
