@@ -4,27 +4,17 @@ use super::{ACCENT, GOLD, RESET};
 use anstream::{AutoStream, ColorChoice, eprintln};
 use std::io::{self, IsTerminal};
 
-const PORTRAIT: [&[u8; 22]; 20] = [
-    b"      vvvvv           ",
-    b"     vwwwwwv          ",
-    b"     vlv  wlv         ",
-    b"      v  vlwv         ",
-    b"     vlllwlwwwv       ",
-    b"   vlwwwwwwwwwwv      ",
-    b"  vlwwwwwwwwwwwwv     ",
-    b" vlwwwwwwwwwwwwwwv    ",
-    b" vlwwwwww..www..wv    ",
-    b" vlwwwwww..www..wv    ",
-    b" vllwwwppwwwwwppwv  vv",
-    b"  vllwwwww.ww.wwv vwwv",
-    b"   vllllwww..wwvvwwwlv",
-    b"    vvvllllllvlwwwlv  ",
-    b"     vlwwwwlllwwvv    ",
-    b"    vlwwwwwlwwlv      ",
-    b"    vllwwllwllv       ",
-    b"     vllllllv   vv    ",
-    b"      vvllllvvvvwv    ",
-    b"        vvvvvvvv      ",
+const PORTRAIT: [&[u8; 12]; 10] = [
+    b"    vvv     ",
+    b"   vl wv    ",
+    b"    vwl     ",
+    b"  vlwwwwwv  ",
+    b" vlww.ww.wv ",
+    b"vlwww.ww.wwv",
+    b"vlwwwwwwwwwv",
+    b" vlwp.ww.pv ",
+    b"  vlww..wv  ",
+    b"    vvvv    ",
 ];
 
 fn color(pixel: u8) -> u8 {
@@ -70,15 +60,15 @@ pub(super) fn welcome() {
         eprintln!();
         for (i, line) in rows().enumerate() {
             let caption = match i {
-                1 => &title,
-                3 => &greeting,
-                4 => "Let’s set up your watch together.",
-                6 => "Enter   Accept the default",
-                7 => "q       Quit without saving",
+                0 => &title,
+                1 => &greeting,
+                3 => "Enter   Accept the default",
+                4 => "q       Quit without saving",
                 _ => "",
             };
             eprintln!("  {line}   {caption}");
         }
+        eprintln!();
     } else {
         eprintln!("\n  {title}\n  {greeting} Let’s set up your watch together.");
         eprintln!("  Press Enter for the default or q to quit without saving.\n");
@@ -91,12 +81,13 @@ mod tests {
 
     #[test]
     fn portrait_renders_every_pixel_and_resets_before_captions() {
+        assert_eq!(rows().count(), 5);
         for line in rows() {
             assert_eq!(
                 line.chars()
                     .filter(|c| matches!(c, ' ' | '▀' | '▄'))
                     .count(),
-                22
+                12
             );
             assert!(line.trim_end().ends_with(RESET));
         }
