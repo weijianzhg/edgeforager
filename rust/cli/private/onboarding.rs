@@ -1,7 +1,7 @@
 //! Interactive analyst setup. OpenClaw runs inside OpenShell and uses the
 //! analyst catalog. Host OpenClaw routes belong to the separate quote monitor.
 use super::{Setup, analyst, decisions, plan, split};
-use crate::wizard::{ACCENT, GREEN, RESET, SetupCancelled, ask, hint, status, step};
+use crate::wizard::{ACCENT, GOLD, GREEN, RESET, SetupCancelled, ask, hint, status, step, tip};
 use anstream::{eprintln, println};
 use anyhow::{Result, bail};
 use serde_json::Value;
@@ -124,6 +124,7 @@ pub(super) fn choose_model(preferred: Option<&str>) -> Result<Option<String>> {
         }
         if choices.is_empty() {
             status("No local chat models found.");
+            tip("Press s to finish setup and add a model later.");
         }
         for (i, (id, kind)) in choices.iter().enumerate() {
             let note = if failed.as_deref() == Some(*id) {
@@ -185,7 +186,7 @@ pub(super) fn choose_model(preferred: Option<&str>) -> Result<Option<String>> {
             if analyst::check_endpoint(id).is_err() {
                 failed = Some(id.to_owned());
                 hint("Can't verify that model. Check the server, alias and access key.");
-                status("Select it again to retry, or choose another model.");
+                tip("Your market choices are still here. Retry or pick another model.");
                 continue;
             }
             status("Local server confirmed the model ID.");
@@ -240,7 +241,7 @@ pub(super) fn review(
 pub(super) fn finish(prices_only: bool, model: Option<&str>, hosted: bool) {
     println!(
         "  │
-  {GREEN}╰─ ✓ Setup complete{RESET}
+  {GREEN}╰─ ✓ Setup complete{RESET}   {GOLD}✦ Mo{RESET}  See you in the dashboard!
 
   {ACCENT}Next steps{RESET}"
     );

@@ -1,5 +1,5 @@
 use super::*;
-use crate::wizard::{self, status, step};
+use crate::wizard::{self, step};
 use crate::{
     analyst, collection, dashboard, decisions, plan::MARKETS, profile, save_json, scan, state,
     verify,
@@ -204,8 +204,7 @@ fn setup(mut a: Setup) -> Result<()> {
         || a.usdc_balance.is_some()
         || a.weth_balance.is_some();
     if !a.non_interactive {
-        wizard::header("Private analyst");
-        status("Press Enter for the default or q to quit without saving.");
+        wizard::header();
         step(1, "Choose what to watch");
     }
     let starter = !a.no_starter
@@ -225,7 +224,7 @@ fn setup(mut a: Setup) -> Result<()> {
             p["active_chat_model"] = V::Null;
         }
         if prices_only {
-            status("This watch runs without a model. No download or API key needed.");
+            wizard::tip("This watch runs without a model. No API key needed.");
         } else {
             let preferred = a
                 .model

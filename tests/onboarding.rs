@@ -53,6 +53,7 @@ fn installed_setup_creates_a_model_free_watch_and_keeps_cancelled_edits_private(
     let stderr = String::from_utf8(out.stderr)?;
     for label in [
         "Private analyst",
+        "Mo, your scout",
         "1 of 3",
         "2 of 3",
         "3 of 3",
@@ -61,8 +62,9 @@ fn installed_setup_creates_a_model_free_watch_and_keeps_cancelled_edits_private(
     ] {
         assert!(stderr.contains(label), "{stderr}");
     }
-    assert!(!stderr.contains("Model number") && !stderr.contains('\x1b'));
+    assert!(!stderr.contains("Model number") && !stderr.contains(['\x1b', '▀', '▄']));
     let stdout = String::from_utf8(out.stdout)?;
+    assert!(stdout.contains("See you in the dashboard!"));
     assert!(stdout.contains("edgeforager dashboard") && stdout.contains("Start research"));
     let p = read(profile.join("profile.json"))?;
     assert_eq!(p["active_chat_model"], Value::Null);
@@ -153,6 +155,7 @@ fn server_alias_mismatch_can_be_retried_without_requesting_inference() -> Result
         stderr.contains("Can't verify") && stderr.contains("confirmed the model ID"),
         "{stderr}"
     );
+    assert!(stderr.contains("Your market choices are still here"));
     assert!(!stderr.contains("secret-fixture"));
     assert_eq!(stderr.matches("Stock and ETF tickers").count(), 1);
     assert_eq!(

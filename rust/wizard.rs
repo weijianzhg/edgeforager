@@ -1,4 +1,5 @@
 //! Terminal controls for analyst setup.
+mod mo;
 use crate::{starter, system};
 use anstream::eprintln;
 use anyhow::{Result, bail};
@@ -42,15 +43,18 @@ pub fn ask(label: &str) -> Result<String> {
     Ok(line.trim().to_owned())
 }
 
-pub fn header(title: &str) -> system::HardwareProfile {
-    eprintln!("\n  {ACCENT}╭─ EdgeForager{RESET}  /  {title}");
+pub fn header() {
+    mo::welcome();
     let hardware = system::detect();
-    status(&format!(
-        "{}  ·  {}",
+    eprintln!(
+        "  {ACCENT}╭─{RESET} {}  ·  {}",
         hardware.platform_label(),
         hardware.hardware_summary()
-    ));
-    hardware
+    );
+}
+
+pub fn tip(text: &str) {
+    eprintln!("  │  {GOLD}✦ Mo{RESET}  {text}");
 }
 
 pub fn watch_prompt() -> Result<bool> {
