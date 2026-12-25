@@ -1,43 +1,39 @@
-//! Mo and the spark from src/assets/mo-solo.png, drawn with two pixels per
+//! Mo from src/assets/mo-solo.png, drawn with two pixels per
 //! terminal cell. No image protocol, cursor movement or external asset needed.
 use super::{ACCENT, GOLD, RESET};
 use anstream::{AutoStream, ColorChoice, eprintln};
 use std::io::{self, IsTerminal};
 
 const PORTRAIT: [&[u8; 22]; 20] = [
-    b"              ++++    ",
-    b"          ++++...+#   ",
-    b"      ++++.......+#   ",
-    b"  ++++..www.......+#  ",
-    b"  +....w..wl...*..+#  ",
-    b" #+.......w........+# ",
-    b" #.+...lwwwww......+# ",
-    b"#:.+..lwwwwwww...y..+#",
-    b"#:.+.lwww.ww.w..ywy.+#",
-    b" #:.+lwww.ww.w...y..+#",
-    b" #:.+llwpwwwwp..ww..+#",
-    b" #:.+.llw.ww.wllw...+#",
-    b"  #:.+.llw..ll....+++ ",
-    b"  #:.+.lwwll..++++:#  ",
-    b"  #:.+.ll..+++::::#   ",
-    b"   #:.+lll+::::###    ",
-    b"   #:.++++::###       ",
-    b"    #:+::###          ",
-    b"    #:+##             ",
-    b"     ##               ",
+    b"      vvvvv           ",
+    b"     vwwwwwv          ",
+    b"     vlv  wlv         ",
+    b"      v  vlwv         ",
+    b"     vlllwlwwwv       ",
+    b"   vlwwwwwwwwwwv      ",
+    b"  vlwwwwwwwwwwwwv     ",
+    b" vlwwwwwwwwwwwwwwv    ",
+    b" vlwwwwww..www..wv    ",
+    b" vlwwwwww..www..wv    ",
+    b" vllwwwppwwwwwppwv  vv",
+    b"  vllwwwww.ww.wwv vwwv",
+    b"   vllllwww..wwvvwwwlv",
+    b"    vvvllllllvlwwwlv  ",
+    b"     vlwwwwlllwwvv    ",
+    b"    vlwwwwwlwwlv      ",
+    b"    vllwwllwllv       ",
+    b"     vllllllv   vv    ",
+    b"      vvllllvvvvwv    ",
+    b"        vvvvvvvv      ",
 ];
 
 fn color(pixel: u8) -> u8 {
     match pixel {
-        b'+' => 122, // mint
-        b'#' => 37,  // glass rim
-        b':' => 61,
-        b'.' => 17,
-        b'w' => 231,
+        b'v' => 99,  // violet outline
         b'l' => 183, // lilac
-        b'y' => 221,
-        b'*' => 159,
+        b'w' => 231,
         b'p' => 218,
+        b'.' => 17,
         _ => unreachable!(),
     }
 }

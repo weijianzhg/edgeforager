@@ -13,7 +13,7 @@ The dashboard checks local activity while the tab is visible. It respects reduce
 
 ## Terminal setup
 
-Run `edgeforager setup` to meet Mo. In a 256-color or true-color terminal, Mo points to a golden spark beside the keyboard shortcuts. Set `NO_COLOR=1` for a text greeting. Scripted setup with `--non-interactive` skips the greeting and tips.
+Run `edgeforager setup` to meet Mo. In a 256-color or true-color terminal, Mo appears beside the keyboard shortcuts. Set `NO_COLOR=1` for a text greeting. Scripted setup with `--non-interactive` skips the greeting and tips.
 
 ## Artwork
 
