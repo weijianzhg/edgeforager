@@ -17,7 +17,7 @@ node --test tests/*.test.cjs
 ./edgeforager --help
 ```
 
-[Linux CI](.github/workflows/ci.yml) runs on every pull request to `main`. The independent [mac-analyst check](.github/workflows/macos.yml) uses Apple silicon for changes to platform code, dependencies, installers, sandbox policies or workflows. Other PRs skip the Mac job. Relevant pushes to `main` run the full suite in the background, with newer runs replacing older ones.
+[Linux CI](.github/workflows/ci.yml) runs on every pull request to `main`. The required `rust` check combines the Linux test result with [native Apple silicon tests](.github/workflows/macos.yml) for changes to platform code, dependencies, installers, sandbox policies or workflows. Other PRs skip the Mac job. Relevant pushes to `main` run the full suite in the background, with newer runs replacing older ones.
 
 On Apple silicon, check the default build with `cargo test --locked --all-targets`. Then [build the analyst](docs/macos.md#install-the-analyst-from-source) and test the full package. The Linux worker stays inside the Mac executable. The tests use simulated OpenShell and Telegram services.
 

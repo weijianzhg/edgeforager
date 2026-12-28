@@ -29,7 +29,7 @@ jobs:
           cargo test --locked --manifest-path deploy/ec2/launcher/Cargo.toml
           ./deploy/ec2/package-launcher.sh
 
-  rust:
+  linux:
     timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
@@ -91,3 +91,57 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+  scope:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.changes.outputs.mac }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check the full PR against the base of its merge commit
+        id: changes
+        run: |
+          # Check both sides of renames and catch new platform code in shared files.
+          if git diff --quiet --no-renames HEAD^ HEAD -- \
+              Cargo.toml Cargo.lock build.rs .cargo/ 'rust-toolchain*' edgeforager install.sh setup.sh \
+              deploy/macos-analyst.sh deploy/openshell.sh deploy/release/ policies/ \
+              .github/workflows/ rust/main.rs rust/system.rs rust/doctor.rs rust/recovery.rs \
+              rust/analyst.rs rust/analyst/{guest,resources,sandbox}.rs rust/cli/private.rs \
+              rust/live/{autostart,maintenance}.rs rust/decisions/telegram.rs \
+              tests/{analyst,doctor,live}.rs tests/common/ && \
+            git diff --quiet --no-renames -G 'macos|macOS|darwin|aarch64|target_os|target_arch|analyst_host|EDGEFORAGER_GUEST_BIN|launchctl' \
+              HEAD^ HEAD -- rust/ tests/; then
+            echo 'mac=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'mac=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  mac:
+    needs: scope
+    if: needs.scope.outputs.mac == 'true'
+    uses: ./.github/workflows/macos.yml
+
+  # Branch protection requires "rust". Check results even if a dependency failed
+  # or was skipped. On main, macOS runs independently of this workflow.
+  rust:
+    needs: [linux, scope, mac]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require Linux and any applicable native Mac tests
+        env:
+          MAC_REQUIRED: ${{ needs.scope.outputs.mac }}
+        run: |
+          test "${{ needs.linux.result }}" = success
+          if [[ "${{ github.event_name }}" == pull_request ]]; then
+            test "${{ needs.scope.result }}" = success
+            if [[ "$MAC_REQUIRED" != false ]]; then
+              test "${{ needs.mac.result }}" = success
+            fi
+          fi
