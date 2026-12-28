@@ -1123,6 +1123,53 @@ fn connectors_broad_provider_coverage() -> Result<()> {
 }
 
 #[test]
+fn yahoo_get_history_rejects_an_invalid_period_without_a_request() -> Result<()> {
+    let http = MockHttp::panic_on_call();
+    let mut bad = Map::new();
+    bad.insert("period".into(), json!("banana"));
+    let err = research::call_action(http.as_ref(), "yahoo", "get_history", &bad)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("period") && err.contains("3mo"), "{err}");
+    assert!(http.recorded_calls().is_empty());
+
+    let http = MockHttp::new(|url, _opts| {
+        assert!(url.contains("query1.finance.yahoo.com"), "{url}");
+        Ok(serde_json::to_vec(&json!({
+            "chart": {"result": [{
+                "meta": {"symbol": "SPY", "currency": "USD"},
+                "timestamp": [1000],
+                "indicators": {"quote": [{"close": [42]}]}
+            }]}
+        }))?)
+    });
+    for (params, range) in [
+        (Map::new(), "range=3mo"),
+        (
+            Map::from_iter([("period".to_owned(), json!(""))]),
+            "range=3mo",
+        ),
+        (
+            Map::from_iter([("period".to_owned(), json!("3mo"))]),
+            "range=3mo",
+        ),
+        (
+            Map::from_iter([("period".to_owned(), json!("1y"))]),
+            "range=1y",
+        ),
+    ] {
+        let out = research::call_action(http.as_ref(), "yahoo", "get_history", &params)?;
+        assert_eq!(out["symbol"], json!("SPY"));
+        assert!(
+            http.recorded_calls().last().unwrap().contains(range),
+            "{:?}",
+            http.recorded_calls()
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn signal_accepts_powershell_json_files_and_rejects_ambiguous_params() -> Result<()> {
     use clap::Parser;
     #[derive(Parser)]
