@@ -81,6 +81,15 @@ pub fn validate(plugins: &[Plugin]) -> Result<()> {
             "That action is unavailable for scheduled scans."
         );
         core::validate_params(def, &plugin.params)?;
+        if def.full_name == "yahoo.get_history" {
+            // Reject before saving (creation and editing both validate here),
+            // so an invalid period never reaches the saved request preview.
+            // An omitted period keeps the 3mo default.
+            if let Some(period) = plugin.params.get("period") {
+                let period = period.as_str().unwrap_or_default();
+                super::securities::validate_yahoo_period(period)?;
+            }
+        }
         if def.full_name == "kalshi.get_candlesticks" {
             ensure!(
                 plugin.params["start_ts"].as_i64() < plugin.params["end_ts"].as_i64(),
@@ -351,6 +360,26 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn yahoo_history_period_is_validated_before_saving() {
+        let yahoo = |params: V| -> Plugin {
+            serde_json::from_value(json!({
+                "provider": "yahoo", "action": "get_history", "params": params
+            }))
+            .unwrap()
+        };
+        // Creation and editing both save through this validation (plan::Settings
+        // and plan::Plan), so an invalid period never reaches the preview.
+        let err = validate(&[yahoo(json!({"symbol": "SPY", "period": "banana"}))])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("period") && err.contains("3mo"), "{err}");
+        assert!(validate(&[yahoo(json!({"symbol": "SPY", "period": "3mo"}))]).is_ok());
+        // Blank in the dashboard is omitted, which keeps the 3mo default.
+        assert!(validate(&[yahoo(json!({"symbol": "SPY"}))]).is_ok());
+        assert!(validate(&[yahoo(json!({}))]).is_ok());
     }
 
     #[test]

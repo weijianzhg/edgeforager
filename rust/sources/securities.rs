@@ -12,12 +12,29 @@ use std::{collections::BTreeMap, sync::OnceLock};
 
 const SEC_UA: &str = "EdgeForager/0.3 (support@tunedtensor.com)";
 
+/// Ranges Yahoo's chart endpoint accepts for `range`. Anything else is a
+/// user typo, not a period to forward or silently replace with the default.
+pub(super) const YAHOO_PERIODS: &[&str] = &[
+    "1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max",
+];
+
+pub(super) fn validate_yahoo_period(period: &str) -> Result<()> {
+    ensure!(
+        YAHOO_PERIODS.contains(&period),
+        "Invalid period {period:?} for yahoo.get_history: use one of {} \
+         (for example 3mo), or leave period blank for the 3mo default",
+        YAHOO_PERIODS.join(", ")
+    );
+    Ok(())
+}
+
 pub fn yahoo_history_raw(
     http: &dyn Http,
     symbol: &str,
     period: &str,
     interval: &str,
 ) -> Result<(String, String, BTreeMap<String, f64>)> {
+    validate_yahoo_period(period)?;
     let opts = RequestOpts {
         query: vec![
             ("range".into(), period.into()),
@@ -60,7 +77,12 @@ pub fn yahoo_history_raw(
 
 fn yahoo_get_history(http: &dyn Http, p: &Map<String, V>) -> Result<V> {
     let symbol = arg_str(p, "symbol", "SPY")?;
-    let period = arg_str(p, "period", "3mo")?;
+    // Blank means the provider default, as in the dashboard; a non-blank
+    // period is validated in yahoo_history_raw and never substituted.
+    let period = match arg_str(p, "period", "3mo")? {
+        "" => "3mo",
+        period => period,
+    };
     let interval = arg_str(p, "interval", "1d")?;
     let (sym, currency, prices) = yahoo_history_raw(http, symbol, period, interval)?;
     Ok(json!({
