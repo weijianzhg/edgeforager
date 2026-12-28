@@ -462,25 +462,3 @@ fn base_series_and_comparisons_recover_previously_missing_midpoints() {
     assert_eq!(comparison["instruments"][id]["ret_full_pct"], 1.);
     assert_eq!(stored(), None);
 }
-
-#[test]
-fn non_linux_reqwest_enables_json_for_blocking_responses() {
-    // Linux builds get reqwest/json from the Linux target section, so a Linux
-    // compile cannot show this. Guard the non-Linux section directly, since that
-    // is where the default macOS build resolves reqwest.
-    let manifest =
-        fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
-    let section = manifest
-        .split("[target.'cfg(not(target_os = \"linux\"))'.dependencies]")
-        .nth(1)
-        .and_then(|rest| rest.split("\n[").next())
-        .expect("non-Linux dependency section");
-    let reqwest_line = section
-        .lines()
-        .find(|line| line.starts_with("reqwest"))
-        .expect("reqwest in non-Linux dependency section");
-    assert!(
-        reqwest_line.contains("\"json\""),
-        "non-Linux reqwest lacks json feature needed by blocking Response::json: {reqwest_line}"
-    );
-}

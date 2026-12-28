@@ -50,6 +50,13 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
     assert!(!path.join(dest).join(&exe).exists());
     fs::copy(binary, path.join(&exe))?;
     let installed = launch(installer).output()?;
+    if cfg!(all(unix, not(analyst_host))) {
+        // Builds without alerts commands must be refused before anything is copied.
+        assert!(!installed.status.success(), "{installed:?}");
+        assert!(String::from_utf8_lossy(&installed.stderr).contains("Cannot run this build"));
+        assert!(!path.join(dest).join(&exe).exists());
+        return Ok(());
+    }
     assert!(installed.status.success(), "{installed:?}");
     assert!(!String::from_utf8_lossy(&installed.stderr).contains("OpenClaw"));
     assert!(!path.join("live-session.json").exists());
@@ -499,6 +506,13 @@ fn maintenance_only_manages_the_installed_copy() -> anyhow::Result<()> {
         assert!(!legacy.is_symlink() && !exe.exists());
         fs::copy(source, &package)?;
         let out = launch(&installer).arg("--upgrade").output()?;
+        if !cfg!(analyst_host) {
+            // Builds without alerts commands must be refused before the installed copy changes.
+            assert!(!out.status.success(), "{out:?}");
+            assert!(String::from_utf8_lossy(&out.stderr).contains("Cannot run this build"));
+            assert!(!legacy.is_symlink() && legacy.exists());
+            return Ok(());
+        }
         assert!(out.status.success(), "{out:?}");
         assert!(legacy.is_symlink());
         assert_eq!(legacy.canonicalize()?, exe.canonicalize()?);

@@ -60,6 +60,26 @@ jobs:
           target/debug/edgeforager alerts pair --help
           target/debug/edgeforager alerts test --help
 
+  mac-default:
+    needs: launcher
+    if: needs.launcher.outputs.mac == 'true'
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Rust toolchain
+        run: rustup update stable --no-self-update && rustup default stable
+      - name: Test the default Apple silicon build without analyst features
+        run: cargo test --locked --all-targets
+      - name: Replay the #84 sample through the default build
+        run: |
+          cargo build --locked --bin edgeforager
+          target/debug/edgeforager backtest --idea config/ideas/small-gap.json \
+            --holdout-from 2026-12-05T00:45:00Z --as-of 2026-12-05T00:47:00Z \
+            | jq -e '.strategy.signals == 1 and .strategy.observed == 1'
+
   rust:
     timeout-minutes: 20
     runs-on: ubuntu-24.04
