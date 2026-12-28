@@ -26,6 +26,9 @@ pub struct EvalArgs {
     /// Target mandate count for hourly scaling projection
     #[arg(long, default_value_t = 100, value_parser = clap::value_parser!(u32).range(1..=10000))]
     pub scale: u32,
+    /// Optional cooldown pause (seconds) between live LLM cases to avoid thermal aborts
+    #[arg(long, default_value_t = 0)]
+    pub cooldown_s: u64,
     /// Save structured JSON report as a baseline
     #[arg(long)]
     pub save_baseline: Option<PathBuf>,
@@ -49,6 +52,8 @@ pub struct LiveWorkerArgs {
     pub model: String,
     #[arg(long)]
     pub scale: u32,
+    #[arg(long, default_value_t = 0)]
+    pub cooldown_s: u64,
 }
 
 fn round1(x: f64) -> f64 {
@@ -752,6 +757,8 @@ pub fn run(args: EvalArgs) -> Result<()> {
             &model,
             "--scale",
             &args.scale.to_string(),
+            "--cooldown-s",
+            &args.cooldown_s.to_string(),
         ]);
         if let Some(id) = &args.case {
             cmd.args(["--case", id]);
@@ -801,11 +808,14 @@ pub fn run(args: EvalArgs) -> Result<()> {
 pub fn run_live_worker(args: LiveWorkerArgs) -> Result<()> {
     let start = Instant::now();
     let ds = dataset::load(args.dataset.as_deref(), &args.suite, args.case.as_deref())?;
-    fs::create_dir_all(state())?;
+    fs::create_dir_all(state().join("staged"))?;
     let manager = Analyst::new(&args.model, None)?;
     let mut results = Vec::new();
     let total = ds.cases.len();
     for (idx, c) in ds.cases.iter().enumerate() {
+        if idx > 0 && args.cooldown_s > 0 && c.kind != "monitor_case" {
+            std::thread::sleep(std::time::Duration::from_secs(args.cooldown_s));
+        }
         eprintln!(
             "[benchmark live] ({}/{}) {} ({})...",
             idx + 1,
@@ -813,11 +823,29 @@ pub fn run_live_worker(args: LiveWorkerArgs) -> Result<()> {
             c.id,
             c.kind
         );
-        let r = match c.kind.as_str() {
-            "monitor_case" => evaluate_monitor_case(c),
-            "research_case" => run_live_research_case(c, &manager)?,
-            "verifier_fault_case" => run_live_fault_case(c, &manager)?,
-            other => anyhow::bail!("Unknown case kind '{other}' in {}", c.id),
+        let case_start = Instant::now();
+        let outcome = match c.kind.as_str() {
+            "monitor_case" => Ok(evaluate_monitor_case(c)),
+            "research_case" => run_live_research_case(c, &manager),
+            "verifier_fault_case" => run_live_fault_case(c, &manager),
+            other => Err(anyhow::anyhow!("Unknown case kind '{other}' in {}", c.id)),
+        };
+        let r = match outcome {
+            Ok(v) => v,
+            Err(err) => json!({
+                "id": c.id,
+                "suite": c.suite,
+                "kind": c.kind,
+                "category": c.category,
+                "status": "ERROR",
+                "gold": c.gold.verdict,
+                "actual": "ERROR",
+                "passed": false,
+                "llm_calls": 0,
+                "duration_ms": case_start.elapsed().as_millis() as u64,
+                "why": format!("{err:#}"),
+                "why_it_matters_to_user": c.why_it_matters_to_user,
+            }),
         };
         eprintln!(
             "[benchmark live] ({}/{}) {} -> {} ({}ms)",
