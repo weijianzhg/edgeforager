@@ -6,6 +6,7 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 - Try the [offline demo](README.md#try-the-offline-demo), check your setup with `doctor` and preview a watch with `watch --dry-run`.
 - Inspect the [status, decision history and differences between investigations](docs/history.md) from the terminal.
+- Measure local research quality, swarm verification and scaling efficiency with the [local benchmark suite](docs/benchmark.md) (`benchmark inspect`, `benchmark eval` and `benchmark audit`).
 - [Search and preview research templates](docs/mandates.md) locally. Installed mandates start paused.
 - [Back up a profile](docs/recovery.md) and recover it in a new directory without replacing the working copy.
 - Prepare [Homebrew and Debian packages](docs/packages.md) alongside the standalone installers. Older releases retain their original assets.

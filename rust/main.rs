@@ -4,6 +4,8 @@ mod activity;
 mod analyst;
 mod base;
 #[cfg(analyst_host)]
+mod benchmark;
+#[cfg(analyst_host)]
 mod bundle;
 mod cli;
 #[cfg(analyst_host)]

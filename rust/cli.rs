@@ -56,6 +56,9 @@ enum Cmd {
     #[cfg(analyst_host)]
     #[command(flatten)]
     Insights(crate::insights::Commands),
+    /// Score active mandates on reliability, data use, swarm use and scaling efficiency
+    #[cfg(analyst_host)]
+    Benchmark(crate::benchmark::Args),
     #[cfg(analyst_host)]
     #[command(flatten)]
     Recovery(crate::recovery::Commands),
@@ -283,6 +286,8 @@ fn shared(command: Cmd) -> Result<()> {
     match command {
         #[cfg(analyst_host)]
         Cmd::Insights(command) => return command.run(),
+        #[cfg(analyst_host)]
+        Cmd::Benchmark(args) => return crate::benchmark::run(args),
         #[cfg(analyst_host)]
         Cmd::Recovery(command) => return command.run(),
         #[cfg(analyst_host)]

@@ -22,7 +22,7 @@ if ! command -v openshell >/dev/null && [[ -x "$HOME/.local/bin/openshell" ]]; t
 fi
 binary="$root/target/release/edgeforager"
 if [[ ! -x "$binary" ]] ||
-   [[ -n "$(find "$root/rust" "$root/mandates" "$root/src/assets" "$root/build.rs" "$root/Cargo.toml" "$root/Cargo.lock" "$root/config/replay" -type f -newer "$binary" -print -quit)" ]]; then
+   [[ -n "$(find "$root/rust" "$root/mandates" "$root/benchmarks" "$root/src/assets" "$root/build.rs" "$root/Cargo.toml" "$root/Cargo.lock" "$root/config/replay" -type f -newer "$binary" -print -quit)" ]]; then
   export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
   command -v cargo >/dev/null || {
     echo "Install Rust and Cargo or run ./install.sh --check --replay. See docs/rust-install.md." >&2
