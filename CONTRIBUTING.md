@@ -17,6 +17,8 @@ node --test tests/*.test.cjs
 ./edgeforager --help
 ```
 
+[Linux CI](.github/workflows/ci.yml) runs on every pull request to `main`. The independent [mac-analyst check](.github/workflows/macos.yml) uses Apple silicon for changes to platform code, dependencies, installers, sandbox policies or workflows. Other PRs skip the Mac job. Relevant pushes to `main` run the full suite in the background, with newer runs replacing older ones.
+
 On Apple silicon, check the default build with `cargo test --locked --all-targets`. Then [build the analyst](docs/macos.md#install-the-analyst-from-source) and test the full package. The Linux worker stays inside the Mac executable. The tests use simulated OpenShell and Telegram services.
 
 ```bash
@@ -88,7 +90,7 @@ EdgeForager’s original code and documentation use the [Apache License 2.0](LIC
 Use [GitHub Releases](https://github.com/weijianzhg/edgeforager/releases) in this repository. Keep CI artifacts for development and EC2 trials.
 
 1. Choose a tested commit on `main`. Check the version in `Cargo.toml` and `Cargo.lock`. Push the matching new `vMAJOR.MINOR.PATCH` tag on that commit.
-2. The [release workflow](.github/workflows/release.yml) builds the analyst for Linux x64, Linux ARM64 and Apple silicon. It tests fresh installs, upgrades and corrupt downloads. A tag creates a **draft** after all checks pass. Pull requests touching release tooling exercise the same packaging without release permissions.
+2. The [release workflow](.github/workflows/release.yml) builds the analyst for Linux x64, Linux ARM64 and Apple silicon. The Apple silicon build runs the full native test suite with the release worker. The workflow also tests fresh installs, upgrades, corrupt downloads and Homebrew installation. A tag creates a **draft** after all checks pass. Pull requests touching release tooling exercise the same packaging without release permissions.
 3. Review the notes, three executables, two Debian packages, `edgeforager.rb`, `install.sh`, `edgeforager-windows.cmd`, `LICENSES.txt` and `SHA256SUMS`. Check the tag and commit. Publish the draft as the latest release only when ready. Fix a published build with a new version.
 
 After publishing, test the [README installation commands](README.md#install-and-get-started) from a clean account without GitHub credentials. Check that the installer selects the right asset and verifies its checksum. Keep setup separate so users can install before configuring OpenClaw.

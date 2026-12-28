@@ -17,18 +17,8 @@ jobs:
   launcher:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      mac: ${{ steps.scope.outputs.mac }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - name: Check for changes to the Mac analyst or installer
-        id: scope
-        run: |
-          if ! git diff --quiet HEAD^ HEAD -- Cargo.toml Cargo.lock build.rs rust/ tests/ mandates/ config/ policies/ edgeforager install.sh setup.sh deploy/macos-analyst.sh deploy/release/macos-worker.sh .github/workflows/ci.yml; then
-            echo 'mac=true' >> "$GITHUB_OUTPUT"
-          fi
       - name: Test and package the Rust EC2 launcher
         run: |
           sudo apt-get update
@@ -38,29 +28,6 @@ jobs:
           cargo fmt --manifest-path deploy/ec2/launcher/Cargo.toml -- --check
           cargo test --locked --manifest-path deploy/ec2/launcher/Cargo.toml
           ./deploy/ec2/package-launcher.sh
-
-  mac-analyst:
-    needs: launcher
-    if: needs.launcher.outputs.mac == 'true'
-    runs-on: macos-15
-    timeout-minutes: 15
-    env:
-      CARGO_PROFILE_DEV_DEBUG: 0
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build the Linux ARM64 sandbox worker locally
-        run: |
-          rustup update stable --no-self-update && rustup default stable
-          bash deploy/release/macos-worker.sh
-      - name: Test default Mac checkout and bundled replay without the analyst feature
-        run: cargo test --locked --all-targets
-      - name: Test native Apple silicon research and Telegram with isolated fixtures
-        run: |
-          export EDGEFORAGER_GUEST_BIN="$PWD/target/aarch64-unknown-linux-gnu/debug/edgeforager"
-          cargo test --locked --features macos-analyst --bin edgeforager --test analyst --test dashboard --test event_moves --test monitor --test collection --test replay --test onboarding
-          cargo test --locked --features macos-analyst --test live --test doctor --test demo --test insights --test templates --test recovery
-          target/debug/edgeforager alerts pair --help
-          target/debug/edgeforager alerts test --help
 
   rust:
     timeout-minutes: 20
