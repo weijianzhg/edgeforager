@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { assess, localReviewer, review } from "../attention/review.mjs";
 import { ruleVersion } from "./rules.ts";
 import { compare } from "./compare.mjs";
 import { completedBars } from "./market-data.mjs";
-import { observations, reviewMarket } from "./review.mjs";
+import { assess, localReviewer, observations, review, reviewMarket } from "./review.mjs";
 
 const evidence = {
   rows: {

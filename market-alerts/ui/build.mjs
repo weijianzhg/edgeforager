@@ -18,7 +18,7 @@ await build({
   outfile: out + "market.js",
 });
 await build({
-  entryPoints: ["../../attention/host.mjs"],
+  entryPoints: ["../host.mjs"],
   bundle: true,
   platform: "node",
   format: "cjs",

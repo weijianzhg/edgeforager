@@ -3,9 +3,8 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import starter from "../mandates/market-insights.json" with { type: "json" };
 import { previewTemplate } from "./cli.mjs";
-import { localReviewer, references, review } from "../attention/review.mjs";
 import { market, step, validate } from "./market-data.mjs";
-import { episodes, observations, subjects } from "./review.mjs";
+import { episodes, localReviewer, observations, references, review, subjects } from "./review.mjs";
 import { evaluate, ruleVersion } from "./rules.ts";
 import { liveRows } from "./ui/monitor.ts";
 
