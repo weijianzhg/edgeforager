@@ -4,23 +4,26 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+## 0.7.0 · Draft
+
 ### Added
 
-- Market Insights explains price changes, volume comparisons and hourly correlations in AI alerts and Watch. Open **Why & evidence** to see each baseline and how to interpret the reading.
+- Run `edgeforager demo` to [explore 22 simulated markets](README.md#try-the-offline-demo). Follow a price move from the chart to the alert and open **Why & evidence** to check the numbers. Switch to **Live** with an enabled Market Insights watch.
+- Fresh setup offers two starters. Polymarket and Kalshi check prices every ten minutes without a model. Market Insights uses your configured chat model every five minutes. Skip model selection to leave Market Insights paused.
+- [Compare AI alerts, Watch and Rules](docs/mandates.md#mandate-guided-market-insights-review) on the same readings. See the price windows, both volume baselines and changes in hourly return correlation. Replay a saved day against the rules.
+- **Findings → For review** includes the past 24 hours of alerts from both watches. [Telegram messages](docs/telegram.md#market-insights-delivery) identify the mandate. Market Insights delivery is opt-in.
 
-- [Mandate-guided Market Insights review](docs/mandates.md#mandate-guided-market-insights-review) uses your profile's configured chat model to prioritize and review findings against the mandate. Compare AI alerts, quiet watch items and rules in live Market Insights while keeping Polymarket and Kalshi price alerts model-free.
+### Changed and fixed
 
-- Fresh setup offers Market Insights every five minutes alongside the ten-minute Polymarket and Kalshi watch. `edgeforager demo` opens the [simulated dashboard](README.md#try-the-offline-demo). Select **Live** to view readings from your enabled Market Insights mandate.
+- Pause a built-in mandate or make an editable copy. Watches due together can share one public snapshot while keeping separate schedules, comparison points and alert histories.
+- Scheduled mixed-market scans identify scheduled closures and rank open instruments. Missing or invalid target quotes and stale open-market prices still block analysis.
+- Read timestamp-aligned volume with `yahoo.get_history` or [backfill completed five-minute bars](docs/operations.md#five-minute-price-and-volume-history). Five-minute volume survives a quote or longer bar at the same timestamp.
+- The private analyst can check local history and test competing explanations over multiple steps. The Agent map shows each active reviewer's position in the team.
+- Updated the analyst, verifier, WSL image and full EC2 setup to OpenClaw 2026.12.22. On WSL, [refresh the image](docs/wsl.md#verify-the-sandbox-and-run) before scanning.
 
-### Changed
+[Full release notes and upgrade instructions](deploy/release/notes/v0.7.0.md)
 
-- Scheduled mixed-market scans now rank open instruments while clearly identifying scheduled closures. Missing, invalid or stale open-market prices still block analysis.
-- Request timestamp-aligned volume with `yahoo.get_history` or import completed five-minute bars with [warehouse backfill](docs/operations.md#five-minute-price-and-volume-history).
-
-- The Agent map shows the active reviewer's position and team size, such as “Verification agent 2 of 3”, even in Working only.
-- Update the analyst, verifier, WSL image and full EC2 setup to OpenClaw 2026.12.22. On WSL, rerun [the image setup](docs/wsl.md#verify-the-sandbox-and-run) before scanning.
-
-## 0.6.0 · Draft
+## [0.6.0](https://github.com/weijianzhg/edgeforager/releases/tag/v0.6.0) · 2026-12-28
 
 ### Added
 
