@@ -656,22 +656,24 @@ mod tests {
     }
     #[test]
     fn pairing_link_requires_a_unique_private_sender_and_exact_nonce() {
-        let msg = |id: u64| json!({"message":{"chat":{"type":"private","id":id},"from":{"id":id,"is_bot":false},"text":"/start fresh"}});
+        let fresh = Uuid::new_v4().simple().to_string();
+        let old = Uuid::new_v4().simple().to_string();
+        let msg = |id: u64| json!({"message":{"chat":{"type":"private","id":id},"from":{"id":id,"is_bot":false},"text":format!("/start {fresh}")}});
         let one = msg(123456);
-        assert_eq!(linked_owner(&json!([one]), "fresh").unwrap(), "123456");
-        assert!(linked_owner(&json!([one]), "old").is_err());
-        assert!(linked_owner(&json!([one, msg(654321)]), "fresh").is_err());
+        assert_eq!(linked_owner(&json!([one]), &fresh).unwrap(), "123456");
+        assert!(linked_owner(&json!([one]), &old).is_err());
+        assert!(linked_owner(&json!([one, msg(654321)]), &fresh).is_err());
         for (key, value) in [
             ("chat", json!({"id":123456,"type":"group"})),
             ("from", json!({"id":123456,"is_bot":true})),
             ("from", json!({"id":654321,"is_bot":false})),
             ("forward_origin", json!({})),
             ("via_bot", json!({})),
-            ("text", json!("/start fresh-more")),
+            ("text", json!(format!("/start {fresh}-more"))),
         ] {
             let mut bad = one.clone();
             bad["message"][key] = value;
-            assert!(linked_owner(&json!([bad]), "fresh").is_err());
+            assert!(linked_owner(&json!([bad]), &fresh).is_err());
         }
     }
 
