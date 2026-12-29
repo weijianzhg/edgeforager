@@ -271,6 +271,25 @@ impl Study {
     }
 }
 
+// Review calls share the model with other analyst tasks. Request a direct
+// answer for this turn only, leaving the server's reasoning defaults intact.
+fn market_review_request(spec: &V, system: &str, user: &str) -> V {
+    let mut request = json!({
+        "messages":[{"role":"system","content":system},{"role":"user","content":user}],
+        "stream":false,"temperature":0,"seed":42,
+        "max_tokens":spec["max_tokens"].as_u64().filter(|&n| n > 0).unwrap_or(2048),
+        "response_format":{"type":"json_object"}
+    });
+    if spec["backend"] == "llama-server" {
+        request["chat_template_kwargs"] = json!({"enable_thinking":false});
+        request["reasoning_effort"] = json!("none");
+        // Templates that still start a reasoning block need room to close
+        // it. A zero budget can make Inkling repeat empty blocks.
+        request["reasoning_budget_tokens"] = json!(128);
+    }
+    request
+}
+
 /// Keep the selected backend warm across watch cycles. Each turn still
 /// gets its own disposable sandbox, profile, session and private files.
 pub struct Analyst(Model, std::cell::RefCell<Option<(String, V)>>);
@@ -344,11 +363,7 @@ impl Analyst {
     pub(crate) fn review_json(&self, system: &str, input: &V) -> Result<V> {
         let user = serde_json::to_string(input)?;
         ensure!(user.len() <= 52_000, "Oversized review input");
-        let request = json!({
-            "messages":[{"role":"system","content":system},{"role":"user","content":user}],
-            "stream":false,"temperature":0,"seed":42,"max_tokens":320,
-            "response_format":{"type":"json_object"}
-        });
+        let request = market_review_request(&self.0.spec, system, &user);
         let (_, raw) = self.0.chat(request, Duration::from_secs(60))?;
         let response: V = serde_json::from_slice(&raw)?;
         ensure!(
@@ -502,6 +517,36 @@ ESCALATE_TO_ANALYST asks you to decide. Return one JSON research card citing the
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn market_reviews_use_model_limits_and_request_direct_local_answers() {
+        let catalog: V = serde_json::from_str(include_str!("../config/models.json")).unwrap();
+        for id in [
+            catalog["default_chat_model"].as_str().unwrap(),
+            "qwen4-35b-a3b",
+        ] {
+            let spec = &catalog["models"][id];
+            let request = market_review_request(spec, "review", "data");
+            assert_eq!(request["max_tokens"], spec["max_tokens"]);
+            assert!(request["max_tokens"].as_u64().unwrap() > 320);
+            assert_eq!(request["chat_template_kwargs"]["enable_thinking"], false);
+            assert_eq!(request["reasoning_effort"], "none");
+            assert_eq!(request["reasoning_budget_tokens"], 128);
+            assert_eq!(request["response_format"]["type"], "json_object");
+        }
+        for backend in ["bedrock", "external-openai"] {
+            let spec = json!({"backend":backend, "max_tokens":1024});
+            let request = market_review_request(&spec, "review", "data");
+            assert_eq!(request["max_tokens"], 1024);
+            for key in [
+                "chat_template_kwargs",
+                "reasoning_effort",
+                "reasoning_budget_tokens",
+            ] {
+                assert!(request.get(key).is_none());
+            }
+        }
+    }
+
     #[test]
     fn only_one_provider_and_no_secrets_in_guest_configuration() {
         let spec = json!({"alias":"test","display_name":"operator","context_window":20480,"api_key":"must-not-leak","model_path":"/private/model","region":"hidden"});

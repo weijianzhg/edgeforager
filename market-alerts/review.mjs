@@ -33,7 +33,11 @@ export function localReviewer(model, url = "http://127.0.0.1:18291/v1/chat/compl
         model,
         temperature: 0,
         seed: 42,
-        max_tokens: 320,
+        // Match the bundled local models and the live Market Insights request.
+        max_tokens: 2048,
+        chat_template_kwargs: { enable_thinking: false },
+        reasoning_effort: "none",
+        reasoning_budget_tokens: 128,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: system },

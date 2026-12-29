@@ -73,6 +73,26 @@ test("invalid replies cannot invent a finding or use non-loopback endpoints", as
     assert.throws(() => localReviewer("x", url), /loopback/);
 });
 
+test("local replay gives citations room and rejects a cut-off reply even with valid JSON", async (t) => {
+  const ask = localReviewer("test");
+  const draft = { alert: [["station.wind"]], watch: [] };
+  let finish = "stop";
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(body.max_tokens, 2048);
+    assert.equal(body.chat_template_kwargs.enable_thinking, false);
+    assert.equal(body.reasoning_effort, "none");
+    assert.equal(body.reasoning_budget_tokens, 128);
+    assert.equal(body.response_format.type, "json_object");
+    return Response.json({
+      choices: [{ finish_reason: finish, message: { content: JSON.stringify(draft) } }],
+    });
+  });
+  assert.deepEqual(await ask("Review", evidence), draft);
+  finish = "length";
+  await assert.rejects(ask("Review", evidence), /Incomplete local review/);
+});
+
 test("embedded worker prepares and applies reviews offline without network access", async () => {
   const worker = fileURLToPath(new URL("../rust/decisions/market-notes.cjs", import.meta.url));
   function run(input) {
