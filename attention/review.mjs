@@ -7,10 +7,14 @@ const check = `You are a separate verifier. Examine each proposed interrupt agai
 export function localReviewer(model, url = "http://127.0.0.1:18291/v1/chat/completions") {
   const endpoint = new URL(url);
   if (
-    !model?.trim() ||
+    typeof model !== "string" ||
+    !model.trim() ||
+    /[\p{C}]/u.test(model) ||
     model.length > 160 ||
     endpoint.protocol !== "http:" ||
     !["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname) ||
+    endpoint.search ||
+    endpoint.hash ||
     endpoint.username ||
     endpoint.password
   )
@@ -61,7 +65,12 @@ export function references(rows) {
 
 export async function review(mandate, evidence, ask) {
   const facts = references(evidence.rows);
-  if (!mandate?.trim() || mandate.length > 4096 || JSON.stringify(evidence).length > 48000)
+  if (
+    typeof mandate !== "string" ||
+    !mandate.trim() ||
+    Buffer.byteLength(mandate) > 4096 ||
+    JSON.stringify(evidence).length > 48000
+  )
     throw Error("Invalid mandate or oversized review");
   if (!facts.size) return { alert: [], watch: [], rejected: [] };
   const input = { mandate, evidence };

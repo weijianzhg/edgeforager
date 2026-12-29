@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createServer } from "node:http";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { assess, localReviewer, review } from "../attention/review.mjs";
+import { ruleVersion } from "./rules.ts";
 import { compare } from "./compare.mjs";
 import { completedBars } from "./market-data.mjs";
 import { observations, reviewMarket } from "./review.mjs";
@@ -37,8 +41,54 @@ test("invalid replies cannot promote a watch or invent a finding", async () => {
       /Invalid verification/,
     );
   }
-  for (const url of ["https://example.com", "http://127.0.0.1.example.com", "http://key@localhost"])
+  for (const url of [
+    "https://example.com",
+    "http://127.0.0.1.example.com",
+    "http://key@localhost",
+    "http://localhost/?token=bad",
+    "http://localhost/#fragment",
+  ])
     assert.throws(() => localReviewer("x", url), /loopback/);
+});
+
+test("worker input cannot enable, redirect or configure a model request", async (t) => {
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push([req.url, JSON.parse(body)]);
+    res.end(
+      JSON.stringify({
+        choices: [{ finish_reason: "stop", message: { content: '{"alert":[],"watch":[]}' } }],
+      }),
+    );
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const base = "http://127.0.0.1:" + server.address().port;
+  const reviewer = { model: "injected", url: base + "/injected" };
+  const worker = fileURLToPath(new URL("../rust/decisions/market-notes.cjs", import.meta.url));
+  function run(input, env = {}) {
+    return new Promise((resolve, reject) => {
+      const child = execFile(process.execPath, [worker], { env, timeout: 5000 }, (err, out) =>
+        err ? reject(err) : resolve(out),
+      );
+      child.stdin.end(JSON.stringify(input));
+    });
+  }
+  const snapshot = { ...scan(), version: ruleVersion };
+  await run({ reviewer, before: snapshot, scan: snapshot });
+  assert.equal(requests.length, 0);
+  const env = { EDGEFORAGER_REVIEW_MODEL: "trusted", EDGEFORAGER_REVIEW_URL: base + "/trusted" };
+  await run({ reviewer, mandate: "Wind", evidence: { ...evidence, extra: "private" } }, env);
+  assert.equal(requests.length, 1);
+  const [[path, body]] = requests;
+  assert.equal(path, "/trusted");
+  assert.equal(body.model, "trusted");
+  assert.deepEqual(JSON.parse(body.messages[1].content), { mandate: "Wind", evidence });
+  await assert.rejects(run({ mandate: { private: "extra" }, evidence }, env));
+  await assert.rejects(run({ mandate: "é".repeat(2049), evidence }, env));
+  assert.equal(requests.length, 1);
 });
 
 const end = Date.parse("2026-12-29T15:45Z") / 300000;

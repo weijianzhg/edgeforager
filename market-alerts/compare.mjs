@@ -1,6 +1,8 @@
 // Read-only replay. Compare findings before notification cooldown or routing.
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import starter from "../mandates/market-insights.json" with { type: "json" };
+import { previewTemplate } from "./cli.mjs";
 import { localReviewer, references, review } from "../attention/review.mjs";
 import { market, step, validate } from "./market-data.mjs";
 import { episodes, observations, subjects } from "./review.mjs";
@@ -79,8 +81,7 @@ if (import.meta.main) {
     options: { replay: string, mandate: string, model: string, url: string },
   });
   if (!o.replay) throw Error("Provide --replay SNAPSHOT and --model NAME");
-  const json = async (file) => JSON.parse(await readFile(file, "utf8"));
-  const scan = await json(o.replay);
+  const scan = JSON.parse(await readFile(o.replay, "utf8"));
   if (
     scan.version !== ruleVersion ||
     !Number.isSafeInteger(scan.end) ||
@@ -92,7 +93,7 @@ if (import.meta.main) {
   if (!markets.length || new Set(markets.map((m) => m.id)).size !== markets.length)
     throw Error("Choose distinct symbols");
   validate(scan.rows, markets, scan.end);
-  const m = await json(o.mandate ?? new URL("../mandates/market-insights.json", import.meta.url));
+  const m = o.mandate === undefined ? starter : await previewTemplate(o.mandate);
   const mandate = [m.question, m.method, m.invalidation].join("\n\n");
   const ask = localReviewer(
     o.model ?? process.env.EDGEFORAGER_REVIEW_MODEL,

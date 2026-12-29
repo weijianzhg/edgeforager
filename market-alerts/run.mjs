@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Run a quotes mandate or reproduce a frozen window without a server or model.
-import { execFile } from "node:child_process";
+import { cli, previewTemplate } from "./cli.mjs";
 import { readFile, writeFile, rename } from "node:fs/promises";
-import { parseArgs, promisify } from "node:util";
+import { parseArgs } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import { evaluate, ruleVersion, sourceSymbol } from "./rules.ts";
 import { completedBars, market, step, validate } from "./market-data.mjs";
@@ -36,12 +36,6 @@ if (
   throw Error(usage);
 const generate = opt.model && explainer(opt.url || "http://127.0.0.1:18291/v1/chat/completions", opt.model);
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
-const cli = async (...args) =>
-  JSON.parse(
-    (await promisify(execFile)(process.env.EDGEFORAGER_BIN || "edgeforager", args, { timeout: 15000 }))
-      .stdout,
-  );
-
 async function plan() {
   if (opt.replay) {
     const { end, rows, universe, intervalSeconds, version } = await json(opt.replay);
@@ -62,9 +56,8 @@ async function plan() {
     feeds = entry.settings;
     intervalSeconds = feeds.interval;
   } else {
-    const { template } = await cli("mandates", "preview", opt.mandate, "--json");
+    const template = await previewTemplate(opt.mandate);
     feeds = template.feeds;
-    if (feeds.kind !== "quotes") throw Error("Choose a quotes mandate");
     intervalSeconds = template.interval_seconds;
   }
   return { universe: [...(feeds.commodities ?? []), ...(feeds.stocks ?? [])], intervalSeconds, paused };

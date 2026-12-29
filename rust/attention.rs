@@ -10,15 +10,30 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-pub(crate) fn run(request: &Value) -> Result<Value> {
+pub(crate) fn changes(before: &Value, scan: &Value) -> Result<Value> {
+    run(&json!({"before":before,"scan":scan}), false)
+}
+
+fn run(request: &Value, review: bool) -> Result<Value> {
     let mut input = tempfile::tempfile()?;
     serde_json::to_writer(&mut input, request)?;
     input.flush()?;
     input.rewind()?;
     let mut output = tempfile::tempfile()?;
-    let mut child = Command::new("node")
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+    // Only the watcher can enable local review. Keep the destination and
+    // model separate from the JSON exchanged with the worker.
+    let mut node = Command::new("node");
+    node.env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default());
+    if review {
+        let model =
+            std::env::var("EDGEFORAGER_REVIEW_MODEL").context("Missing local review model")?;
+        node.env("EDGEFORAGER_REVIEW_MODEL", model);
+        if let Some(url) = std::env::var_os("EDGEFORAGER_REVIEW_URL") {
+            node.env("EDGEFORAGER_REVIEW_URL", url);
+        }
+    }
+    let mut child = node
         .args([
             "--input-type=commonjs",
             "--eval",
@@ -28,13 +43,8 @@ pub(crate) fn run(request: &Value) -> Result<Value> {
         .stdout(output.try_clone()?)
         .stderr(Stdio::null())
         .spawn()?;
-    let Some(status) =
-        child.wait_timeout(Duration::from_secs(if request["reviewer"].is_object() {
-            100
-        } else {
-            10
-        }))?
-    else {
+    let timeout = Duration::from_secs(if review { 100 } else { 10 });
+    let Some(status) = child.wait_timeout(timeout)? else {
         let _ = child.kill();
         let _ = child.wait();
         anyhow::bail!("Review timeout");
@@ -49,13 +59,12 @@ pub(crate) fn configured() -> bool {
 }
 
 pub(crate) fn assess(mandate: &str, mut request: Value) -> Result<Value> {
-    let model = std::env::var("EDGEFORAGER_REVIEW_MODEL").context("Missing local review model")?;
-    request["reviewer"] = json!({"model":model});
-    if let Ok(url) = std::env::var("EDGEFORAGER_REVIEW_URL") {
-        request["reviewer"]["url"] = json!(url);
-    }
+    ensure!(
+        !mandate.trim().is_empty() && mandate.len() <= 4096,
+        "Invalid review instructions"
+    );
     request["mandate"] = json!(mandate);
-    run(&request)
+    run(&request, true)
 }
 
 // The general adapter names evidence with host-owned keys. It never reads

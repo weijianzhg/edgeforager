@@ -24,7 +24,7 @@ pub(crate) fn notify(
     }
     let result = match reviewed {
         Some(result) => result,
-        None => &crate::attention::run(&json!({"before":before,"scan":scan}))?,
+        None => &crate::attention::changes(before, scan)?,
     };
     let stats = &mut row["market_insights"];
     stats["groups"] = result["total"].clone();

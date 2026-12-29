@@ -51,7 +51,7 @@ export EDGEFORAGER_REVIEW_URL=http://127.0.0.1:18291/v1/chat/completions
 edgeforager watch
 ```
 
-The URL shown is the default. Only loopback HTTP endpoints are accepted. The server receives the mandate and selected feed data, including untrusted provider content. Check its logging and forwarding settings. No model credentials or delivery settings are needed in a mandate. Leave the model variable unset for the existing behavior.
+The URL shown is the default. Use a loopback HTTP endpoint without credentials, query parameters or a fragment. The server receives the mandate and selected feed data, including untrusted provider content. Check its logging and forwarding settings. No model credentials or delivery settings are needed in a mandate. Leave the model variable unset for the existing behavior.
 
 - **Market Insights** reviews fresh completed bars across the watch, including readings below the rule thresholds. Select **Live** and switch between **AI alerts**, **Watch** and **Rules**. [Compare a full day locally](../market-alerts/README.md#compare-mandate-review-with-the-rules).
 - **Prediction prices** reviews moves after the existing price and depth checks. **Research** reviews validated findings before delivery. The reviewer can narrow either set. Existing validation, expiry and delivery settings still apply.

@@ -207,7 +207,8 @@ fn a_prediction_mandate_can_keep_a_qualified_move_on_watch() -> Result<()> {
         &path,
         r#"#!/bin/sh
 input=$(cat)
-case "$input" in *notifications*) exit 2;; esac
+[ "$EDGEFORAGER_REVIEW_MODEL" = local-fixture ] || exit 1
+case "$input" in *notifications*|*local-fixture*|*reviewer*) exit 2;; esac
 case "$input" in *PRIVATE*) ;; *) exit 3;; esac
 case "$input" in *event0*) ;; *) exit 4;; esac
 echo '{"alert":[],"watch":[[{"subject":"event0","field":"pct","value":17.5}]],"reviewed":1,"invalid":0,"rejected":0}'

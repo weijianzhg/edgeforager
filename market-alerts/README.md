@@ -50,7 +50,7 @@ node market-alerts/run.mjs --mandate market-insights --review-history --out day.
 node market-alerts/compare.mjs --replay day.json --model my-local-model
 ```
 
-Use `--mandate path/to/template.json` on both commands for a custom five-minute watch. The snapshot fixes the symbols and times. The second command takes the question, method and invalidation text from the selected template, defaulting to Market Insights. It ignores saved answers, prints a summary and lists the exact references per close. Keep this output and the snapshot private. Sampling settings are fixed, but model results may vary.
+Use `--mandate path/to/template.json` on both commands for a custom five-minute watch. Custom templates are validated by the local `edgeforager mandates preview` command. Set `EDGEFORAGER_BIN` if the executable is outside your path. The default replay uses the bundled template directly. The snapshot fixes the symbols and times. The second command takes the question, method and invalidation text from the selected template, defaulting to Market Insights. It ignores saved answers, prints a summary and lists the exact references per close. Keep this output and the snapshot private. Sampling settings are fixed, but model results may vary.
 
 With review enabled, the collector requests a month of five-minute history for non-crypto instruments. Each retained bar can carry the median volume and sample count from up to 20 earlier dates at that UTC time in the preceding 30 days. The rolling snapshot keeps only one day of bars. This comparison may mix session times around daylight saving changes. No rule blocks a particular trading hour.
 
