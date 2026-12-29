@@ -283,7 +283,7 @@ pub fn suggest(q: &str, s: &Settings, hints: &V) -> Result<V> {
     if s.market_insights() {
         s.plan("", true)?;
         let needs = Needs { extras: s.extras.clone(),
-            checks: vec!["Market Insights uses fixed alert rules for the selected symbols. Open the dashboard to inspect the readings.".into()],
+            checks: vec!["Market Insights uses your configured chat model to select alerts from completed bars. Open the dashboard to inspect the readings.".into()],
             ..Default::default() };
         return Ok(json!({"needs":needs,"changed":false,"settings":s,"semantic":false}));
     }

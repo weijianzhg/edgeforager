@@ -322,6 +322,9 @@ impl Settings {
         }
         feeds(&self.event_ids, self.event_limit, &self.topics, &self.rss)
     }
+    pub(crate) fn model_free(&self) -> bool {
+        self.markets.is_empty() || self.extras.iter().any(|e| e == "event-moves")
+    }
     pub fn market_insights(&self) -> bool {
         self.extras.iter().any(|e| e == "market-insights")
     }

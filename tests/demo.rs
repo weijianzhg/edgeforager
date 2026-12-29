@@ -94,7 +94,7 @@ fn demo_starts_simulated_and_only_serves_the_enabled_watch() -> Result<()> {
     let home = dir.path();
     assert!(
         common::cli_command(home)
-            .args(["setup", "--non-interactive"])
+            .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
             .output()?
             .status
             .success()

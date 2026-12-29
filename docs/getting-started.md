@@ -37,7 +37,7 @@ edgeforager setup
 edgeforager dashboard
 ```
 
-Press Enter to accept both starter watches and again to save. In [Findings](http://127.0.0.1:18895/), choose **Start research**. Open **Market Insights** and select **Live** for five-minute readings. Look in **Alerts** for the ten-minute Polymarket and Kalshi checks. Both watches work without model weights. For an existing profile, see the [manual setup instructions](operations.md#prediction-market-price-alerts).
+Accept both starter watches, choose a chat model for Market Insights and press Enter to save. Press **s** at model selection to start with Polymarket and Kalshi alone. In [Findings](http://127.0.0.1:18895/), choose **Start research**. Open **Market Insights** and select **Live** for five-minute readings. Look in **Findings → For review** for the last 24 hours of alerts. Polymarket and Kalshi check prices every ten minutes without a model. For an existing profile, see the [manual setup instructions](operations.md#prediction-market-price-alerts).
 
 ## From live quotes to a research card
 

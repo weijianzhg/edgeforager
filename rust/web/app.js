@@ -234,8 +234,10 @@ function hostedCommands() {
     out.textContent = "Enter your AWS region to see the probe and scan commands.";
     return;
   }
+  const scan = roster.some(m => m.enabled && m.settings.extras.includes("market-insights"))
+    ? "watch --cycles 1" : "run --live --model " + currentModel;
   out.append(commandButton("Test model", "models probe " + currentModel + " --bedrock-region " + region),
-    commandButton("Run one scan", "run --live --model " + currentModel + " --bedrock-region " + region));
+    commandButton("Run one scan", scan + " --bedrock-region " + region));
 }
 $("aws-region").oninput = hostedCommands;
 const refreshQuotes = $("refresh-quotes");
@@ -349,7 +351,7 @@ function findingOptions(data) {
   ranked = {
     html: data.html, count: data.count, preview: data.activity.preview, readings,
     savedReview: data.saved_review,
-    badge: data.saved_review ? data.filters.reviews + " for review" : data.count,
+    badge: !data.count && data.filters.reviews ? data.filters.reviews + " for review" : data.count,
     welcome: data.activity.preview || (!data.count && (!hasResults || !hasProfile || needsModel || hosted)),
   };
   const selectedId = findingMandate.value;
@@ -396,10 +398,10 @@ async function loadFindings(page = 1) {
       status.textContent = !data.count ? "No current ranked findings" :
         roster.length > 1 ? "Latest decision per active mandate · Choose a mandate for history" : "";
     } else if (!data.count) {
-      status.textContent = reviews ? "No findings flagged for review." :
+      status.textContent = reviews ? "No alerts in the last 24 hours or saved findings to review." :
         readings ? "Latest readings" : "No findings for this mandate.";
     } else {
-      status.textContent = (reviews ? "Newest first" : "Complete evidence first, then highest score") +
+      status.textContent = (reviews ? "Newest first · Alerts from the last 24 hours and saved reviews" : "Complete evidence first, then highest score") +
         (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
     }
     renderCards(cards, (data.savedReview || "") + readings + data.html);
@@ -541,7 +543,9 @@ function renderAlertMandates() {
       }
       const note = document.createElement("small");
       const stats = runHealth[m.id]?.market_insights;
-      note.textContent = marketTelegram && stats?.sent != null
+      note.textContent = m.enabled && !currentModel ? "Choose a chat model to review Market Insights." :
+        runHealth[m.id]?.attention?.unavailable ? "Model review unavailable · new alerts withheld" :
+        marketTelegram && stats?.sent != null
         ? stats.received + " markets · " + stats.new + " new alerts · " + stats.sent + " messages sent"
         : "Open Market Insights and choose Live to review alerts.";
       detail.append(note);
@@ -1044,7 +1048,9 @@ async function update() {
   currentModel = data.model;
   hasProfile = data.activity.research.configured;
   document.body.dataset.configured = String(hasProfile);
-  needsModel = hasProfile && !currentModel && !movesOnly(data);
+  // A missing Insights model must not block independent price checks.
+  const independent = data.mandates.filter(m => !m.settings.extras.includes("market-insights"));
+  needsModel = hasProfile && !currentModel && !movesOnly({ ...data, mandates: independent });
   if (!savingMandate) {
     marketTelegram = !!data.market_telegram;
     roster = data.mandates;
@@ -1056,7 +1062,7 @@ async function update() {
     else drawMandates();
     const setup = document.body.dataset.cli + " setup";
     $("private-hint").textContent = currentModel ? "Model · " + currentModel :
-      hasProfile ? "Price alerts and provider-only scans run without a model. Use " + setup + " to add one." :
+      hasProfile ? "Polymarket and Kalshi price alerts run without a model. Market Insights needs a model. Use " + setup + " to add one." :
       "Create a profile with " + setup + " first.";
   }
   revision = data.activity.revision;

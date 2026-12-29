@@ -54,7 +54,10 @@ test("a mandate can select non-market evidence, with only cited values surviving
 });
 
 test("invalid replies cannot invent a finding or use non-loopback endpoints", async () => {
-  for (const bad of [{ alert: "nope", watch: [] }, { alert: [], watch: null }]) {
+  for (const bad of [
+    { alert: "nope", watch: [] },
+    { alert: [], watch: null },
+  ]) {
     await assert.rejects(
       review("Wind", evidence, async () => bad),
       /Invalid findings/,
@@ -149,6 +152,7 @@ test("first review and restarts are quiet, fresh confirmed items send once, upda
     select,
   );
   assert.equal(next.items.length, 1);
+  assert.deepEqual(next.alerts, next.items);
   assert.match(next.items[0].line, /DOGE 5m \+0.01%/);
   assert.doesNotMatch(next.items[0].line, /15m/);
   const repeat = await reviewMarket(
@@ -161,12 +165,14 @@ test("first review and restarts are quiet, fresh confirmed items send once, upda
     select,
   );
   assert.equal(update.total, 1);
+  assert.equal(update.alerts[0].t, end + 1);
   assert.equal(update.items.length, 0);
   const quiet = await reviewMarket({ mandate, before: scan(end - 1), scan: scan() }, async () => ({
     alert: [],
     watch: [["DOGE.p15"]],
   }));
   assert.equal(quiet.total, 0);
+  assert.deepEqual(quiet.alerts, []);
   assert.deepEqual((await reviewMarket({ mandate, scan: scan() }, select)).items, []);
 });
 
@@ -188,4 +194,33 @@ test("replay compares consolidated cards on the same instrument and close", () =
   assert.equal(summary.ruleCardsMatched, 1);
   decisions.pop();
   assert.throws(() => compare(s, decisions), /Incomplete/);
+});
+
+test("invalid citation types and reordered duplicates leave valid findings intact", async () => {
+  const result = await review("Wind", evidence, async () => ({
+    alert: [[{ toString: null }], ["station.wind", "station.gust"]],
+    watch: [["station.gust", "station.wind"], ["satellite.cloud"]],
+  }));
+  assert.deepEqual(result, {
+    alert: [["station.wind", "station.gust"]],
+    watch: [["satellite.cloud"]],
+    invalid: 2,
+  });
+});
+
+test("a delayed close can cite an aligned peer without using its newer bar", async () => {
+  const pair = (t) => ({
+    ...scan(),
+    universe: ["DOGE-USD", "BTC-USD"],
+    rows: [scan(t).rows[0], { ...scan().rows[0], id: "BTC" }],
+  });
+  const result = await reviewMarket(
+    { mandate: "Pairs", before: pair(end - 2), scan: pair(end - 1) },
+    async (_, input) => {
+      assert.equal(input.evidence.rows.BTC.price, 100.03);
+      return { alert: [["DOGE.p5", "BTC.price"]], watch: [] };
+    },
+  );
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].t, end - 1);
 });

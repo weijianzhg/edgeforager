@@ -424,10 +424,10 @@ fn summary(limit: usize, act: V) -> Result<V> {
                 }
                 details.push_str("</details>");
             }
-            notices.push_str(&format!(r#"<article class="empty"><div><b>{} · {}</b><p>{} Polymarket and {} Kalshi prices · {} compared · {} qualified · {} below $100 on at least one side · {} books unavailable · {} stale or unverified Kalshi moves · {} messages sent</p><small>{}</small>{details}</div></article>"#,
+            readings.insert(m.id.clone(),V::String(format!(r#"<article class="empty"><div><b>{} · {}</b><p>{} Polymarket and {} Kalshi prices · {} compared · {} qualified · {} below $100 on at least one side · {} books unavailable · {} stale or unverified Kalshi moves · {} messages sent</p><small>{}</small>{details}</div></article>"#,
                 html_escape::encode_text(&m.name),html_escape::encode_text(txt(&run["status"])),
                 count("polymarket"),count("kalshi"),count("compared"),count("triggered"),count("thin"),count("depth_unavailable"),count("unverified_trades"),count("sent"),
-                html_escape::encode_text(txt(&run["time"]))));
+                html_escape::encode_text(txt(&run["time"])))));
             continue;
         }
         let recent = cards
@@ -539,7 +539,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .collect::<String>();
     html.push_str(&notices);
     // Keep historical reviews separate from current decisions, counts and live leads.
-    let (filters, latest_review) = filters::overview(&state())?;
+    let (filters, latest_review) = filters::overview(&state(), &roster)?;
     let saved_review = if cards.is_empty() {
         latest_review
             .and_then(|id| reports::saved_card(&state(), &id))
@@ -876,7 +876,12 @@ fn route(
         "/mo.json" => Reply::dynamic(json_type, serde_json::to_vec(&activity()?)?),
         p if p.starts_with("/api/findings?") => Reply::dynamic(
             json_type,
-            filters::page(&state(), &p["/api/findings?".len()..], limit)?,
+            filters::page(
+                &state(),
+                &p["/api/findings?".len()..],
+                limit,
+                &crate::mandates::load()?,
+            )?,
         ),
         "/api/feed-catalog" => Reply::dynamic(
             json_type,

@@ -297,7 +297,10 @@ fn stock_benchmarks_are_bounded_and_legacy_plans_stay_stable() {
 fn watch_preview_uses_enabled_public_plans_even_while_stopped() {
     let dir = tempfile::tempdir().unwrap();
     let h = dir.path();
-    ok(h, &["setup", "--non-interactive"]);
+    ok(
+        h,
+        &["setup", "--non-interactive", "--model", "inkling-2-mini"],
+    );
     let path = h.join("mandates.json");
     let mut roster: V = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     roster[0]["name"] = json!("PRIVATE NAME");

@@ -78,7 +78,7 @@ pub fn watch_prompt() -> Result<bool> {
     status("Market Insights  ·  22 Yahoo Finance symbols every 5 minutes");
     status("Polymarket and Kalshi  ·  every 10 minutes with Google News");
     status(
-        "Scans can make hundreds of public requests. Polymarket and Kalshi runs without a model; Market Insights uses your configured chat model. Neither trades.",
+        "Scans can make hundreds of public requests. Polymarket and Kalshi run without a model. Market Insights uses your configured chat model. Neither trades.",
     );
     loop {
         let reply = ask("Enable both watches? [Y/n]")?;

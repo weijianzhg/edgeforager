@@ -173,7 +173,7 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
                 <small>
                   {s.kind === "Watch"
                     ? "On watch · no notification"
-                    : "A second review confirmed the interruption"}{" "}
+                    : "Model selection · Cited values checked against the scan"}{" "}
                   · {alertTime(s.t)} UTC
                 </small>
               </div>
@@ -312,8 +312,8 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
               <>
                 <h3>How the mandate guides review</h3>
                 <p>
-                  The local model selects evidence for your mandate from all available readings. Watch items
-                  stay quiet. Volume comparisons use prior sessions at the same UTC time when available.
+                  Your configured model selects evidence for your mandate from all available readings. Watch
+                  items stay quiet. Volume comparisons use prior sessions at the same UTC time when available.
                 </p>
               </>
             )}
@@ -351,9 +351,11 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
             </p>
             <h3>{local ? "Verification and priority" : "AI review"}</h3>
             <p>
-              {local
-                ? "Code recalculates the numbers from the source bars. Priority puts the last 15 minutes first, then orders alerts by age in hours and strength relative to their thresholds. Corroborated price moves get double weight. Each group keeps its highest score. The dashboard explains each alert from the verified readings without calling a model. These checks use one data provider."
-                : "The same rules as a live scan recompute prices, volume ratios, spreads and correlations from simulated readings, then group and rank the alerts. The explanations were generated locally with Qwen4 35B and edited for accuracy. No model or internet connection is needed for this replay."}
+              {detail.ai
+                ? "The model ranks findings for each close. Code checks each citation and supplies its value from the scan. Priority shows the highest-ranked findings first, newest first within each rank. These checks use one data provider and cannot establish the cause of a move."
+                : local
+                  ? "Code recalculates the numbers from the source bars. Priority puts the last 15 minutes first, then orders alerts by age in hours and strength relative to their thresholds. Corroborated price moves get double weight. Each group keeps its highest score. The dashboard explains each alert from the verified readings without calling a model. These checks use one data provider."
+                  : "The same rules as a live scan recompute prices, volume ratios, spreads and correlations from simulated readings, then group and rank the alerts. The explanations were generated locally with Qwen4 35B and edited for accuracy. No model or internet connection is needed for this replay."}
             </p>
             <h3>Trading hours</h3>
             <p>

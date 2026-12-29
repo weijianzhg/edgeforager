@@ -161,7 +161,7 @@ Omit `--cycles 5` to keep scanning until interrupted. One watcher runs per data 
 
 ### Prediction market price alerts
 
-On a fresh analyst profile, `setup` offers two enabled watches. Polymarket and Kalshi checks contracts with related news every ten minutes. [Market Insights](../market-alerts/README.md) collects five-minute bars for 22 symbols. **Start research** runs both. The CLI’s main research mandate starts paused. Use `watch --cycles 1` to sample the enabled roster once. Single-plan commands such as `collect` and `run --live` still use the main collection.
+On a fresh analyst profile, `setup` offers two starter watches. Polymarket and Kalshi checks contracts with related news every ten minutes. [Market Insights](../market-alerts/README.md) collects five-minute bars for 22 symbols. Choose a chat model during setup to run both with **Start research**. Skipping model selection leaves Market Insights paused. The CLI’s main research mandate starts paused. Use `watch --cycles 1` to sample the enabled roster once. Single-plan commands such as `collect` and `run --live` still use the main collection.
 
 Answer **no** or pass `--no-starter` to skip both starters. Unattended setup includes them unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. Under **Mandates**, you can pause or re-enable either built-in. Its name, instructions, feeds and schedule are fixed. Choose **Make a copy** to create an editable, paused mandate with the same settings. Editing instructions alone leaves fixed alert rules unchanged.
 

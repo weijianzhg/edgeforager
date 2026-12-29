@@ -254,7 +254,11 @@ pub(super) fn finish(starter: bool, prices_only: bool, model: Option<&str>, host
         marker("✓"),
         marker("✦")
     );
-    if !prices_only && model.is_none() {
+    if starter && model.is_none() {
+        println!(
+            "  Polymarket and Kalshi are ready. To use Market Insights, choose a model with edgeforager setup, then enable it under Mandates."
+        );
+    } else if !prices_only && model.is_none() {
         println!("  Add a model before starting research with edgeforager setup.");
     } else if !prices_only && hosted {
         println!("  Choose your AWS region in Findings before running a paid scan.");

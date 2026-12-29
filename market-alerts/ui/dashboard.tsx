@@ -132,7 +132,7 @@ function Card({ s, show }: { s: Signal; show: () => void }) {
           </span>
         ))}
       </div>
-      <button className="alert" onClick={show}>
+      <button className={s.attention ? "alert reviewed" : "alert"} onClick={show}>
         <span className="meta">
           <i />
           {s.kind}
@@ -143,7 +143,9 @@ function Card({ s, show }: { s: Signal; show: () => void }) {
         <strong>{title}</strong>
         <span className="summary">{summary}</span>
         <span className="evidence">
-          <ShieldCheck size={15} /> {s.kind === "Watch" ? "On watch" : "Verified"} <span className="grow" />
+          <ShieldCheck size={15} />{" "}
+          {s.kind === "Watch" ? "On watch" : s.attention ? "Values checked" : "Verified"}{" "}
+          <span className="grow" />
           {"Why & evidence"} <ArrowRight size={14} />
         </span>
       </button>
@@ -249,9 +251,9 @@ function useLocalSnapshot(local: boolean) {
           setScan(snapshot);
           setMessage(
             snapshot.attention?.pending
-              ? "Waiting for local review."
+              ? "Waiting for model review."
               : snapshot.attention?.unavailable
-                ? "Local review unavailable. Alerts are withheld. Rules remain available."
+                ? "Model review unavailable. New alerts are withheld. Rules remain available."
                 : now - snapshot.end > Math.max(2, snapshot.intervalSeconds / 300 + 1)
                   ? "Scan delayed. Check the times on individual readings."
                   : "",
@@ -479,7 +481,7 @@ function MarketView({
             })}
           </aside>
           {visible.length ? <Connections rows={rows} signals={visible} /> : <ObservedPairs rows={rows} />}
-          <section className="feed" aria-label="Verified alerts">
+          <section className="feed" aria-label={ai ? view : "Verified alerts"}>
             {visible.map((s) => (
               <Card
                 key={s.key}

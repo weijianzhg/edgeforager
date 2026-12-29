@@ -37,7 +37,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     let home = dir.path();
     let run_setup = || {
         cli_command(home)
-            .args(["setup", "--non-interactive"])
+            .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
             .output()
     };
     assert!(run_setup()?.status.success());

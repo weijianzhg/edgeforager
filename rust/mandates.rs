@@ -128,16 +128,18 @@ pub fn load() -> Result<Vec<Mandate>> {
 }
 pub(crate) fn is_prices_only(roster: &[Mandate]) -> bool {
     let mut active = roster.iter().filter(|m| m.enabled).peekable();
-    active.peek().is_some()
-        && active.all(|m| {
-            m.settings.markets.is_empty()
-                || m.settings.extras.iter().any(|e| e == "event-moves")
-                || m.settings.market_insights()
-        })
+    active.peek().is_some() && active.all(|m| m.settings.model_free())
 }
 
-pub fn prices_only() -> Result<bool> {
-    Ok(is_prices_only(&load()?))
+// Market Insights needs a model for each review, but can record a missing
+// model per mandate without preventing independent price checks from running.
+pub fn requires_model_at_start() -> Result<bool> {
+    let roster = load()?;
+    let independent = roster.iter().any(|m| m.enabled && m.settings.model_free());
+    Ok(!independent
+        || roster
+            .iter()
+            .any(|m| m.enabled && !m.settings.model_free() && !m.settings.market_insights()))
 }
 
 /// Recheck before starting an enqueued analysis and again before delivery.
@@ -365,6 +367,8 @@ mod tests {
         assert!(!is_prices_only(&[]));
         assert!(!is_prices_only(std::slice::from_ref(&paused_moves)));
         assert!(is_prices_only(&[paused_other, moves.clone()]));
+        let insights = crate::templates::market_starter(1).unwrap();
+        assert!(!is_prices_only(&[insights, moves.clone()]));
         assert!(!is_prices_only(&[active_other, moves]));
     }
 

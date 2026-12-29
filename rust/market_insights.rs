@@ -94,8 +94,10 @@ fn review_path(m: &Mandate) -> std::path::PathBuf {
         .join(format!("{}.json", digest(&m.id)))
 }
 
-fn saved_review(m: &Mandate) -> Option<Value> {
-    let saved = read_json(review_path(m)).ok()?;
+pub(crate) fn saved_review(m: &Mandate) -> Option<Value> {
+    let path = review_path(m);
+    let (saved, _) =
+        crate::dashboard::reports::document(path.parent()?, path.file_name()?.to_str()?)?;
     (saved["revision"] == m.revision() && saved["epoch"] == crate::control::epoch())
         .then_some(saved)
 }
@@ -107,19 +109,15 @@ pub(crate) struct Shared {
 
 impl Shared {
     // One commit per successful public capture, regardless of watch count.
-    pub fn save(due: &[Option<Mandate>], snapshot: &Value, notify: bool) -> Result<Self> {
+    pub fn save(due: &[Option<Mandate>], snapshot: &Value, review: bool) -> Result<Self> {
         let mut cache = snapshots::Batch::default();
         let mut previous = HashMap::new();
         let mut active = vec![];
-        let review = notify;
-        let notify = notify && telegram_enabled(&crate::profile()?["notifications"]);
         for m in due.iter().flatten() {
             if crate::mandates::current(&m.id, &m.revision())?.is_none() {
                 continue;
             }
-            if (notify || review)
-                && let Some(old) = cache.load(m)?.or_else(|| legacy(m).map(Arc::new))
-            {
+            if review && let Some(old) = cache.load(m)?.or_else(|| legacy(m).map(Arc::new)) {
                 previous.insert(m.id.clone(), old);
             }
             active.push(m);
@@ -143,7 +141,7 @@ impl Shared {
         &self,
         m: &Mandate,
         snapshot: &Value,
-        analyst: Option<&crate::analyst::Analyst>,
+        analyst: Result<&crate::analyst::Analyst, &'static str>,
     ) -> Result<Value> {
         let count = crate::rows(&snapshot["rows"]).len();
         let requested = crate::rows(&snapshot["universe"]).len();
@@ -161,16 +159,18 @@ impl Shared {
             let old = saved_review(m).unwrap_or_default();
             // Do not notify on the first review, after a pause, or after a
             // failed review. A fresh baseline is needed even with old quotes.
-            let prior = previous.filter(|s| old["end"] == s["end"] && old["scans"].is_array());
+            let prior = previous.filter(|s| {
+                old["unavailable"] != true && old["end"] == s["end"] && old["scans"].is_array()
+            });
             let result = match analyst {
-                Some(analyst) => crate::attention::review_market(
+                Ok(analyst) => crate::attention::review_market(
                     analyst,
                     &m.question,
                     prior.map(|v| v.as_ref()),
                     snapshot,
                     crate::rows(&old["scans"]),
                 ),
-                None => Err(anyhow::anyhow!("Model required")),
+                Err(status) => Err(anyhow::anyhow!(status)),
             };
             if epoch != crate::control::epoch()
                 || crate::stopping()
@@ -180,19 +180,30 @@ impl Shared {
             }
             let mut saved = json!({"revision":m.revision(),"epoch":epoch,"end":end});
             if let Ok(result) = result {
+                saved["alerts"] = result["alerts"].clone();
                 saved["scans"] = result["scans"].clone();
                 if let Some(last) = crate::rows(&result["scans"]).last() {
                     row["attention"] = crate::attention::summary(last);
                 }
                 reviewed = Some(result);
             } else {
+                // Preserve recent verified history through a temporary outage.
+                for key in ["scans", "alerts"] {
+                    saved[key] = Value::Array(
+                        crate::rows(&old[key])
+                            .iter()
+                            .filter(|row| {
+                                row["t"]
+                                    .as_i64()
+                                    .is_some_and(|t| (end - 287..=end).contains(&t))
+                            })
+                            .cloned()
+                            .collect(),
+                    );
+                }
                 saved["unavailable"] = json!(true);
                 row["attention"] = json!({"unavailable":true});
-                row["status"] = json!(if analyst.is_none() {
-                    "Model required"
-                } else {
-                    "Review unavailable"
-                });
+                row["status"] = json!(analyst.err().unwrap_or("Review unavailable"));
             }
             crate::save_json(review_path(m), &saved)?;
             if reviewed.is_none() {

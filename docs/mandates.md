@@ -50,6 +50,19 @@ Market Insights uses your profile's configured chat model (`active_chat_model`) 
 
 The model ranks findings by citing fields from the scan. Code checks references and supplies the values. This is a judgment call and the reviewer can be wrong. Watch items stay quiet. Invalid citations are discarded. If no model is configured or the model is unavailable, notifications are withheld and a status is surfaced in the run history.
 
+**Findings → For review** shows the last 24 hours of Polymarket and Kalshi price movements and Market Insights AI alerts alongside saved research reviews. Each price move has its own entry, even when Telegram groups several in one message. The mandate filter applies to all three. **Ranked findings** scores research decisions only.
+
+### Compare a frozen day with the rules
+
+From a source checkout with Node 24 or later and `edgeforager` on your path, save a five-minute snapshot. Use the same file for each comparison. Replace `my-local-model` with the model ID served by your local endpoint.
+
+```sh
+node market-alerts/run.mjs --mandate market-insights --review-history --out day.json
+node market-alerts/compare.mjs --replay day.json --model my-local-model
+```
+
+The comparison defaults to `http://127.0.0.1:18291/v1/chat/completions`. Pass `--url` for another loopback endpoint or `--mandate` for a custom quotes template. The replay compares completed bars. Live delivery also depends on arrival time and notification settings. Model selections can vary between runs.
+
 ## Make a local template
 
 Save this as `bank-watch.json` in a directory called `my-mandates`.

@@ -228,6 +228,26 @@ fn movement_watch_uses_private_route_and_distinct_transitions() -> Result<()> {
             && !text.contains("47¢ → 60¢")
             && text.contains("YES 40¢ ($100.00) · NO 61¢ ($122.00)")
     );
+    let dashboard = common::DashboardHarness::spawn(
+        &tmp.path().join(".edgeforager"),
+        std::path::Path::new(""),
+    )?;
+    let summary = dashboard.get_json("/api/summary")?;
+    assert_eq!(summary["filters"]["reviews"], 3);
+    let reviews = dashboard.get_json("/api/findings?reviews=true&mandate=default")?;
+    assert_eq!(reviews["count"], 3);
+    let html = reviews["html"].as_str().unwrap();
+    assert!(html.contains("40¢ → 47¢") && html.contains("Cause unverified"));
+    assert!(!html.contains("PRIVATE") && !html.contains("1234567"));
+    for query in [
+        "reviews=true&mandate=other",
+        "reviews=false&mandate=default",
+    ] {
+        assert_eq!(
+            dashboard.get_json(&format!("/api/findings?{query}"))?["count"],
+            0
+        );
+    }
     Ok(())
 }
 
@@ -455,7 +475,7 @@ fn identical_prices_share_storage_until_a_slower_watch_advances() -> Result<()> 
         Command::new(env!("CARGO_BIN_EXE_edgeforager"))
             .env_clear()
             .env("HOME", tmp.path())
-            .args(["setup", "--non-interactive"])
+            .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
             .output()?
             .status
             .success()

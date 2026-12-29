@@ -215,13 +215,16 @@ export function Connections({ rows, signals }: { rows: Market[]; signals: Signal
       {signals.map((s, i) => {
         const y = 12.5 + i * 25;
         const items = sources(s);
+        // Up to eight cited fields share the alert’s quarter of the canvas.
+        const step = Math.min(5.6, 24 / items.length);
+        const offset = (j: number) => y + (j - (items.length - 1) / 2) * step;
         return (
           <div className="route" key={s.key} style={colour(s)}>
             <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
               {items.map(({ id, label, tint }, j) => {
                 const field = s.attention?.facts[j].field;
                 const legs = field?.startsWith("corr_") ? [id, field.slice(5)] : [id];
-                const to = y * 10 + (j - (items.length - 1) / 2) * 56;
+                const to = offset(j) * 10;
                 return (
                   <g key={label} color={tint}>
                     {legs.filter(Boolean).map((leg) => {
@@ -250,10 +253,11 @@ export function Connections({ rows, signals }: { rows: Market[]; signals: Signal
                 )}
                 <span
                   className={"node" + (id ? "" : " context")}
-                  style={{ top: y + (j - (items.length - 1) / 2) * 5.6 + "%" }}
+                  title={label + " " + value}
+                  style={{ top: offset(j) + "%", maxHeight: Math.min(4.6, step * 0.88) + "%" }}
                 >
                   <Icon size={16} />
-                  {label}
+                  <span>{label}</span>
                   <strong>{value}</strong>
                 </span>
               </div>
@@ -261,7 +265,7 @@ export function Connections({ rows, signals }: { rows: Market[]; signals: Signal
             <span
               className="hub"
               style={{ top: y + "%" }}
-              aria-label={s.kind === "Watch" ? "On watch" : "Verified"}
+              aria-label={s.kind === "Watch" ? "On watch" : s.attention ? "Values checked" : "Verified"}
             >
               <ShieldCheck size={20} />
             </span>

@@ -69,7 +69,7 @@ fn status_only_uses_current_revision_and_existing_locks() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let home = tmp.path();
     let init = cli_command(home)
-        .args(["setup", "--non-interactive"])
+        .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
         .output()?;
     assert!(init.status.success(), "{init:?}");
     let mut roster: V = serde_json::from_slice(&fs::read(home.join("mandates.json"))?)?;

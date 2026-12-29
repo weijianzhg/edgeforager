@@ -228,13 +228,21 @@ fn setup(mut a: Setup) -> Result<()> {
         && (a.non_interactive || wizard::watch_prompt()?);
     let mut s = a.collection.base()?;
     a.collection.apply(&mut s)?;
-    let prices_only = !starter
-        && !s.market_insights()
-        && (s.markets.is_empty() || s.extras.iter().any(|e| e == "event-moves"));
+    if !a.non_interactive && !starter {
+        onboarding::markets(&mut a, &mut s, &p)?;
+    }
+    let prices_only = !starter && s.model_free();
+    // A fresh unattended install may have no weights. Do not silently
+    // enable a model-backed watch with an uninstalled placeholder.
+    if starter
+        && a.non_interactive
+        && a.model.is_none()
+        && analyst::models()?[p["active_chat_model"].as_str().unwrap_or_default()]["installed"]
+            != true
+    {
+        p["active_chat_model"] = V::Null;
+    }
     if !a.non_interactive {
-        if !starter {
-            onboarding::markets(&mut a, &mut s, &p)?;
-        }
         step(2, "Research model");
         if !existing {
             // Keep an explicitly deferred selection empty, including on reload.
@@ -320,8 +328,13 @@ fn setup(mut a: Setup) -> Result<()> {
     if !a.non_interactive {
         onboarding::finish(starter, prices_only, model.as_deref(), hosted);
     } else if starter {
+        let insights = if model.is_some() {
+            "Market Insights runs every 5 minutes using your chat model."
+        } else {
+            "Market Insights is paused. Choose a chat model with edgeforager setup, then enable it under Mandates."
+        };
         println!(
-            "Enabled {} every 10 minutes and Market Insights every 5 minutes. Preview with edgeforager watch --dry-run. Select Start research on the dashboard, then open Market Insights and choose Live. Pause or enable either built-in under Mandates. Make a copy to customize it. Main research starts paused.",
+            "Enabled {} every 10 minutes. {insights} Preview with edgeforager watch --dry-run. Main research starts paused.",
             crate::starter::NAME
         );
     } else {

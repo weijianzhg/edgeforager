@@ -8,7 +8,7 @@
 
 The installer creates a separate WSL 2 distribution called `EdgeForager` with Ubuntu 24.04, systemd, Docker Engine, OpenShell and an `edgeforager` user. Docker Desktop is unnecessary. The [Docker group grants root-level access](https://docs.docker.com/engine/install/linux-postinstall/) inside Ubuntu. OpenShell runs Docker sandboxes sharing the WSL kernel. They provide a different isolation boundary from the Linux microVMs. Use a trusted single-user PC.
 
-The first profile includes two model-free watches, Market Insights and Polymarket and Kalshi. The installer does not download weights or pair Telegram. Close the dashboard before running the installer again. It recognizes its own distribution and preserves the existing profile. To inspect it, run `wsl -d EdgeForager -u edgeforager --cd ~` in PowerShell. Data lives under `~/.edgeforager`. Stop the dashboard and save your work before running `wsl --terminate EdgeForager` to stop that distribution.
+The first profile includes Polymarket and Kalshi price alerts. Market Insights is also installed and stays paused until you choose a chat model in setup and enable it under **Mandates**. The installer does not download weights or pair Telegram. Close the dashboard before running the installer again. It recognizes its own distribution and preserves the existing profile. To inspect it, run `wsl -d EdgeForager -u edgeforager --cd ~` in PowerShell. Data lives under `~/.edgeforager`. Stop the dashboard and save your work before running `wsl --terminate EdgeForager` to stop that distribution.
 
 ### Requirements and limits
 
@@ -85,7 +85,7 @@ After upgrading, rerun `./deploy/wsl.sh` before your next scan. The script build
 
 Repeat the export in every terminal that starts EdgeForager. This option pins a local HTTPS gateway and selects the local image for the analyst and verifier. The collector uses the existing Debian image and public feed allowlist. Start the gateway again with `systemctl --user start openshell-gateway` after WSL stops.
 
-Run `./edgeforager setup`, then `./edgeforager dashboard`. Open [the dashboard](http://127.0.0.1:18895/) in Windows. Both starter watches use public requests without a model. Keep Ubuntu running and the machine awake.
+Run `./edgeforager setup`, then `./edgeforager dashboard`. Open [the dashboard](http://127.0.0.1:18895/) in Windows. Polymarket and Kalshi run without a model. Market Insights uses your configured chat model. Keep Ubuntu running and the machine awake.
 
 For model-backed analysis use [a local model or operator endpoint](private-model.md). The host runs inference outside the sandbox. No sandbox GPU or OpenCL platform is required. With NAT, Windows loopback and Ubuntu loopback are separate. Verify `curl -fsS http://127.0.0.1:11434/v1/models` **inside Ubuntu** before selecting a local Ollama server. Use a server in Ubuntu or a trusted local relay. Keep the endpoint on loopback.
 

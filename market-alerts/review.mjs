@@ -80,8 +80,12 @@ export function parseReview(evidence, draft) {
         continue;
       }
       const refs = [...new Set(item)];
-      const sig = refs.join("\0");
-      if (!refs.length || refs.length > 8 || seen.has(sig) || refs.some((ref) => !facts.has(ref))) {
+      if (!refs.length || refs.length > 8 || refs.some((ref) => !facts.has(ref))) {
+        invalid++;
+        continue;
+      }
+      const sig = [...refs].sort().join("\0");
+      if (seen.has(sig)) {
         invalid++;
         continue;
       }
@@ -281,21 +285,25 @@ export function applyMarket({ before, scan, history = [], responses = {} }) {
       review[list] = [...updated, ...unchanged];
     }
     for (const item of review.alert) {
-      if (subjects(item).some((id) => ids.has(id)) && subjects(item).every((id) => previous.get(id) <= t))
+      // A delayed close can catch up after a peer has already advanced.
+      // observations() cut every series at t. Only the baseline must exist.
+      if (
+        subjects(item).some((id) => ids.has(id)) &&
+        subjects(item).every((id) => Number.isInteger(previous.get(id)))
+      )
         fresh.add(topic(item) + "@" + t);
     }
     saved.set(t, { t, ...review });
   }
   const scans = [...saved.values()].sort((a, b) => a.t - b.t);
   const groups = episodes(scans);
-  const items = groups
-    .filter((g) => fresh.has(g.key) && !oldKeys.has(g.key))
-    .map((g) => ({
-      key: g.key,
-      t: g.t,
-      line: clock(g.t) + " UTC · " + g.facts.map((f) => factText(f).join(" ")).join(" · "),
-    }));
-  return { scans, total: groups.length, items };
+  const alerts = groups.map((g) => ({
+    key: g.key,
+    t: g.t,
+    line: clock(g.t) + " UTC · " + g.facts.map((f) => factText(f).join(" ")).join(" · "),
+  }));
+  const items = alerts.filter((g) => fresh.has(g.key) && !oldKeys.has(g.key));
+  return { scans, alerts, total: groups.length, items };
 }
 
 export async function reviewMarket({ mandate, before, scan, history = [] }, ask) {

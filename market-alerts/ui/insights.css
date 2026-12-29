@@ -300,3 +300,9 @@
 .insights .reviewTabs button {border-radius:7px; padding:6px 11px; font-size:13px; color:#c9c8e4}
 .insights .reviewTabs button[aria-pressed=true] {background:#39325c; color:white}
 .insights .notice {z-index:4}
+
+.insights .node span,.insights .node strong {overflow:hidden;text-overflow:ellipsis}
+.insights .node svg {flex-shrink:0}
+.insights .node strong {max-width:58%;flex-shrink:0}
+.insights .reviewed>strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.insights .reviewed .summary {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}

@@ -57,12 +57,12 @@ Open [Market Insights](http://127.0.0.1:18896/). After eight seconds, gold and s
 
 ### Start a live watch
 
-Live prices come through NVIDIA OpenShell. On [Linux](docs/getting-started.md#prepare-for-analyst-scans) or [Apple silicon](docs/macos.md#prepare-for-local-scans), set up the gateway once. The Windows installer handles this for you. Neither starter watch needs a model or API key.
+Live prices come through NVIDIA OpenShell. On [Linux](docs/getting-started.md#prepare-for-analyst-scans) or [Apple silicon](docs/macos.md#prepare-for-local-scans), set up the gateway once. The Windows installer handles this for you. Polymarket and Kalshi price alerts run without a model. Live Market Insights uses your configured [chat model](docs/private-model.md) and Node 24 or later.
 
-- **Linux or Mac** — Run `edgeforager setup` once and press Enter twice to save both watches. Run `edgeforager dashboard` and leave the terminal open.
+- **Linux or Mac** — Run `edgeforager setup`, accept both watches and choose a chat model. Press **s** to leave Market Insights paused. Run `edgeforager dashboard` and leave the terminal open.
 - **Windows 11** — The installer opens the dashboard with both watches configured.
 
-In [Findings](http://127.0.0.1:18895/), select **Start research**. After the first scan, open **Market Insights** and select [**Live**](market-alerts/README.md#switch-to-live-readings). You can pause either watch under **Mandates**.
+In [Findings](http://127.0.0.1:18895/), select **Start research**. After the first scan, open **Market Insights** and select [**Live**](market-alerts/README.md#switch-to-live-readings). If you skipped model selection, rerun `edgeforager setup` to choose a model and enable Market Insights under **Mandates**.
 
 ### Build from source
 
