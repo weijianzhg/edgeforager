@@ -312,9 +312,8 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
               <>
                 <h3>How the mandate guides review</h3>
                 <p>
-                  The local model selects evidence for your mandate from all available readings. A separate
-                  pass can veto interruptions. Watch items stay quiet. Volume comparisons use prior sessions
-                  at the same UTC time when available.
+                  The local model selects evidence for your mandate from all available readings. Watch items
+                  stay quiet. Volume comparisons use prior sessions at the same UTC time when available.
                 </p>
               </>
             )}

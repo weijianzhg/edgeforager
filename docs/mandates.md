@@ -57,7 +57,7 @@ The URL shown is the default. Use a loopback HTTP endpoint without credentials, 
 - **Prediction prices** reviews moves after the existing price and depth checks. **Research** reviews validated findings before delivery. The reviewer can narrow either set. Existing validation, expiry and delivery settings still apply.
 - **Provider-only mandates** record picks in the local run history. They remain local. Check **Profile settings → Alerts** for the latest evidence references.
 
-The model ranks findings by citing fields from the scan. Code checks references and supplies the values. Another pass by the same model can reject an interruption. This is a judgment call and both passes can be wrong. Watch items stay quiet. Invalid citations are discarded. An unavailable reviewer withholds notifications for that review and surfaces a status in the run history.
+The model ranks findings by citing fields from the scan. Code checks references and supplies the values. This is a judgment call and the reviewer can be wrong. Watch items stay quiet. Invalid citations are discarded. An unavailable reviewer withholds notifications for that review and surfaces a status in the run history.
 
 ## Make a local template
 

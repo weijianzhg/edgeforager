@@ -9,36 +9,57 @@ import { compare } from "./compare.mjs";
 import { completedBars } from "./market-data.mjs";
 import { observations, reviewMarket } from "./review.mjs";
 
-const evidence = { rows: { station: { wind: 11, rain: 0 }, satellite: { cloud: true } } };
-test("a mandate can select non-market evidence, with only cited values surviving verification", async () => {
+const evidence = {
+  rows: {
+    station: { wind: 11, rain: 0, gust: 22 },
+    satellite: { cloud: true, ice: false, fog: false },
+  },
+};
+test("a mandate can select non-market evidence, with only cited values surviving", async () => {
   const ask = async (_, input) => {
     assert.deepEqual(input.evidence, evidence);
-    if (input.proposed) {
-      assert.deepEqual(input.proposed, [["station.wind"], ["station.rain"]]);
-      return { keep: [0], text: "untrusted prose" };
-    }
     return {
-      alert: input.mandate === "Wind" ? [["station.wind"], ["station.rain"], ["station.madeUp"]] : [],
-      watch: [["station.wind"], ["satellite.cloud"]],
+      alert:
+        input.mandate === "Wind"
+          ? [
+              ["station.wind", "station.wind"],
+              ["station.wind", "station.gust", "satellite.cloud", "satellite.ice", "satellite.fog"],
+              ["station.madeUp"],
+            ]
+          : [],
+      watch: [["station.wind"], ["station.wind", "satellite.cloud"]],
+      text: "untrusted prose",
     };
   };
   const result = await assess("Wind", evidence, ask);
   assert.deepEqual(result, {
-    alert: [[{ subject: "station", field: "wind", value: 11 }]],
-    watch: [[{ subject: "satellite", field: "cloud", value: true }]],
-    rejected: 1,
+    alert: [
+      [{ subject: "station", field: "wind", value: 11 }],
+      [
+        { subject: "station", field: "wind", value: 11 },
+        { subject: "station", field: "gust", value: 22 },
+        { subject: "satellite", field: "cloud", value: true },
+        { subject: "satellite", field: "ice", value: false },
+        { subject: "satellite", field: "fog", value: false },
+      ],
+    ],
+    watch: [
+      [
+        { subject: "station", field: "wind", value: 11 },
+        { subject: "satellite", field: "cloud", value: true },
+      ],
+    ],
     invalid: 2,
     reviewed: 2,
   });
   assert.equal((await assess("Rain", evidence, ask)).alert.length, 0);
 });
 
-test("invalid replies cannot promote a watch or invent a finding", async () => {
-  const draft = { alert: [["station.wind"]], watch: [["satellite.cloud"]] };
-  for (const keep of [[0, 0], [1], ["0"], null]) {
+test("invalid replies cannot invent a finding or use non-loopback endpoints", async () => {
+  for (const bad of [{ alert: "nope", watch: [] }, { alert: [], watch: null }]) {
     await assert.rejects(
-      review("Wind", evidence, async (_, v) => (v.proposed ? { keep } : draft)),
-      /Invalid verification/,
+      review("Wind", evidence, async () => bad),
+      /Invalid findings/,
     );
   }
   for (const url of [
@@ -97,7 +118,7 @@ const scan = (t = end) => ({
   universe: ["DOGE-USD"],
   rows: [{ id: "DOGE", bars: Array.from({ length: 5 }, (_, i) => ({ t: t - 4 + i, p: 100 + i / 100 })) }],
 });
-const select = async (_, v) => (v.proposed ? { keep: [0] } : { alert: [["DOGE.p5"]], watch: [["DOGE.p15"]] });
+const select = async () => ({ alert: [["DOGE.p5"]], watch: [["DOGE.p15"]] });
 
 test("review includes small moves, no future observations, no bridging gaps", () => {
   const s = scan();
@@ -151,10 +172,11 @@ test("first review and restarts are quiet, fresh confirmed items send once, upda
   );
   assert.equal(update.total, 1);
   assert.equal(update.items.length, 0);
-  const veto = await reviewMarket({ mandate, before: scan(end - 1), scan: scan() }, (_, v) =>
-    v.proposed ? { keep: [] } : select(_, v),
-  );
-  assert.equal(veto.total, 0);
+  const quiet = await reviewMarket({ mandate, before: scan(end - 1), scan: scan() }, async () => ({
+    alert: [],
+    watch: [["DOGE.p15"]],
+  }));
+  assert.equal(quiet.total, 0);
   assert.deepEqual((await reviewMarket({ mandate, scan: scan() }, select)).items, []);
 });
 
@@ -165,7 +187,6 @@ test("replay compares consolidated cards on the same instrument and close", () =
     end: end - 287 + i,
     alert: i >= 286 ? [["DOGE.p5"]] : [],
     watch: [],
-    rejected: [],
   }));
   const { summary } = compare(s, decisions);
   assert.equal(summary.confirmed, 2);

@@ -43,7 +43,7 @@ fn run(request: &Value, review: bool) -> Result<Value> {
         .stdout(output.try_clone()?)
         .stderr(Stdio::null())
         .spawn()?;
-    let timeout = Duration::from_secs(if review { 100 } else { 10 });
+    let timeout = Duration::from_secs(if review { 60 } else { 10 });
     let Some(status) = child.wait_timeout(timeout)? else {
         let _ = child.kill();
         let _ = child.wait();
@@ -134,7 +134,7 @@ pub(crate) fn summary(review: &Value) -> Value {
             })
             .collect::<Vec<_>>()
     };
-    json!({"alert":refs("alert"),"watch":refs("watch"),"rejected":review["rejected"],"invalid":review["invalid"],"reviewed":review["reviewed"]})
+    json!({"alert":refs("alert"),"watch":refs("watch"),"invalid":review["invalid"],"reviewed":review["reviewed"]})
 }
 
 #[cfg(test)]

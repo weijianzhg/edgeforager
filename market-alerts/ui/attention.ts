@@ -6,7 +6,6 @@ export type ReviewScan = {
   t: number;
   alert: Fact[][];
   watch: Fact[][];
-  rejected: number;
   invalid: number;
   reviewed: number;
 };

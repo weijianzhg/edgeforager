@@ -69,7 +69,6 @@ export function compare(scan, decisions) {
     aiMatched: matched.size,
     watchGroups: watch.length,
     confirmed: count((d) => d.alert.length),
-    vetoed: count((d) => d.rejected.length),
     invalidGroups: count((d) => d.invalid ?? 0),
   };
   return { summary, rules, ai, watch, shared, matched, scans };
