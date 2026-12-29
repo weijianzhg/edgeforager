@@ -45,7 +45,7 @@ Write what warrants an interruption, what to keep watching and what would make t
 
 Market Insights uses your profile's configured chat model (`active_chat_model`) through the same local or hosted model workflow as other research mandates. No separate model environment variable is needed for `edgeforager watch`.
 
-- **Market Insights** reviews fresh completed bars across the watch, including readings below the rule thresholds. Select **Live** and switch between **AI alerts**, **Watch** and **Rules**. [Compare a full day locally](../market-alerts/README.md#compare-mandate-review-with-the-rules).
+- **Market Insights** reviews fresh completed bars across the watch, including readings below the rule thresholds. Select **Live** and switch between **AI alerts**, **Watch** and **Rules**.
 - **Prediction prices (Polymarket and Kalshi)** remain model-free and run on fixed price and depth checks.
 
 The model ranks findings by citing fields from the scan. Code checks references and supplies the values. This is a judgment call and the reviewer can be wrong. Watch items stay quiet. Invalid citations are discarded. If no model is configured or the model is unavailable, notifications are withheld and a status is surfaced in the run history.
