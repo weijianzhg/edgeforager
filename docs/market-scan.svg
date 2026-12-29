@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="624" viewBox="0 0 1200 624" role="img" aria-labelledby="title desc">
+  <title id="title">How EdgeForager checks a model-backed scan</title>
+  <desc id="desc">Only OpenShell A contacts market feeds. The Rust host saves the snapshot and gives OpenClaw in B a copy. For custom questions, C plans checks before analysis. A rules worker and OpenClaw reviewers in C verify the draft. The host routes model requests for B and C to a local model or Amazon Bedrock, repeats the checks and saves the decision.</desc>
+  <defs>
+    <linearGradient id="night" x2="0.9" y2="1">
+      <stop stop-color="#191833"/><stop offset="1" stop-color="#090b19"/>
+    </linearGradient>
+    <linearGradient id="host" x2="1" y2="0">
+      <stop stop-color="#18263f"/><stop offset="1" stop-color="#21203e"/>
+    </linearGradient>
+    <style>
+      text {font-family: "Liberation Sans", Arial, sans-serif; font-size: 22px; fill: #e1e4f4}
+      .heading {font-weight: 700; font-size: 32px; fill: #fff}
+      .label {font-weight: 700; font-size: 18px; letter-spacing: 1.6px}
+      .job {font-size: 27px; font-weight: 700; fill: #fff}
+      .mint {fill: #6ce5c8}
+      .lilac {fill: #c7afff}
+      .gold {fill: #ffd089}
+      .note {font-size: 20px; fill: #bfcae4}
+      .line {fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round}
+    </style>
+    <g id="exchange" class="line">
+      <path d="M-9 1v62m-7-7 7 7 7-7M9 63V1m-7 7 7-7 7 7"/>
+    </g>
+    <g id="arrow" class="line"><path d="M0 0h40m-9-9 9 9-9 9"/></g>
+  </defs>
+
+  <rect width="1200" height="624" rx="22" fill="url(#night)"/>
+  <text x="36" y="55" class="heading">How a market scan works</text>
+  <text x="1164" y="53" text-anchor="end" class="label mint">NVIDIA OPENSHELL  /  THREE ISOLATED WORKSPACES</text>
+
+  <g transform="translate(36 88)">
+    <rect width="360" height="214" rx="16" fill="#102930" stroke="#468c84" stroke-width="2"/>
+    <g class="line" color="#6ce5c8" transform="translate(41 41)">
+      <circle r="17"/><ellipse rx="7" ry="17"/><path d="M-17 0h34"/>
+    </g>
+    <text x="75" y="47" class="label mint">OPENSHELL A</text>
+    <text x="24" y="96" class="job">Collect public data</text>
+    <text x="24" y="136">The collector requests</text>
+    <text x="24" y="165">approved quotes and news</text>
+    <text x="24" y="194">and records gaps and times.</text>
+  </g>
+  <g transform="translate(420 88)">
+    <rect width="360" height="214" rx="16" fill="#241e40" stroke="#8165bd" stroke-width="2"/>
+    <g class="line" color="#c7afff" transform="translate(41 41)">
+      <circle cx="-3" cy="-3" r="13"/><path d="M6 6l11 11M-9 0l4-5 4 3 4-5"/>
+    </g>
+    <text x="75" y="47" class="label lilac">OPENSHELL B</text>
+    <text x="24" y="96" class="job">Investigate the move</text>
+    <text x="24" y="136">An OpenClaw analyst uses</text>
+    <text x="24" y="165">a copy of the snapshot and</text>
+    <text x="24" y="194">cites evidence for its answer.</text>
+  </g>
+  <g transform="translate(804 88)">
+    <rect width="360" height="214" rx="16" fill="#31251f" stroke="#ba8d53" stroke-width="2"/>
+    <g class="line" color="#ffd089" transform="translate(41 41)">
+      <path d="M0-18Q7-13 15-12V0Q15 11 0 18Q-15 11-15 0V-12Q-7-13 0-18ZM-6 0l4 4 8-9"/>
+    </g>
+    <text x="75" y="47" class="label gold">OPENSHELL C</text>
+    <text x="24" y="96" class="job">Verify independently</text>
+    <text x="24" y="136">A worker checks the rules.</text>
+    <text x="24" y="165">OpenClaw reviewers test the</text>
+    <text x="24" y="194">claims against the evidence.</text>
+  </g>
+
+  <use xlink:href="#exchange" x="216" y="303" color="#6ce5c8"/>
+  <use xlink:href="#exchange" x="600" y="303" color="#c7afff"/>
+  <use xlink:href="#exchange" x="984" y="303" color="#ffd089"/>
+  <g text-anchor="end">
+    <text x="179" y="342" class="mint">Snapshot</text>
+    <text x="563" y="342" class="lilac">Draft + sources</text>
+    <text x="947" y="342" class="gold">Review</text>
+  </g>
+  <text x="253" y="342" class="mint">Public plan</text>
+  <text x="637" y="342" class="lilac">Private brief</text>
+  <text x="1021" y="342" class="gold">Draft + facts</text>
+
+  <rect x="36" y="368" width="1128" height="156" rx="16" fill="url(#host)" stroke="#617aaa" stroke-width="2"/>
+  <text x="60" y="407" class="label" style="fill:#a9c9ff">EDGEFORAGER  /  RUST HOST</text>
+  <text x="60" y="450" class="job">Save the original</text>
+  <use xlink:href="#arrow" x="347" y="441" color="#aac5f4"/>
+  <text x="444" y="450" class="job">Apply private limits</text>
+  <use xlink:href="#arrow" x="731" y="441" color="#aac5f4"/>
+  <text x="828" y="450" class="job">Recheck and decide</text>
+  <text x="60" y="496">Models for B and C</text>
+  <text x="271" y="496" class="note">Local inference or Amazon Bedrock, including OpenAI’s GPT-OSS models</text>
+  <path class="line" color="#aac5f4" d="M216 525v44h58m-8-8 8 8-8 8M984 525v44h-58m8-8-8 8 8 8"/>
+  <g class="line" color="#aac5f4" transform="translate(317 569)">
+    <rect x="-16" y="-13" width="32" height="22" rx="3"/><path d="M0 9v6m-8 0H8M-10 2l6-6 6 4 7-7"/>
+  </g>
+  <text x="347" y="577">Local dashboard</text>
+  <g class="line" color="#aac5f4" transform="translate(628 569)">
+    <path d="M-16 0l32-14-7 29-12-9-2 6-2-9-9-3ZM-7 3 7-6-3 6"/>
+  </g>
+  <text x="658" y="577">Optional Telegram alerts</text>
+</svg>

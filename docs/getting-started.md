@@ -97,7 +97,7 @@ In the JSON output, `strategy` should show one signal, one observed follow-up an
 
 ## Analyst commands
 
-Use `edgeforager --help` to check which [commands](../README.md#commands) your package includes. Run `export PATH="$HOME/.local/share/edgeforager:$PATH"` in each terminal. Check `command -v edgeforager` before starting a scan. In a checkout or extracted Ubuntu package you can use `./edgeforager` from the project directory.
+Use `edgeforager --help` to check which [commands](#command-reference) your package includes. Run `export PATH="$HOME/.local/share/edgeforager:$PATH"` in each terminal. Check `command -v edgeforager` before starting a scan. In a checkout or extracted Ubuntu package you can use `./edgeforager` from the project directory.
 
 | Task | Commands and requirements |
 |---|---|
@@ -115,6 +115,29 @@ ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:18895:127.0.0.1:18895 research-host
 ```
 
 Inside the SSH session, open the Linux checkout and follow [the analyst setup](#from-live-quotes-to-a-research-card). Keep the connection open for the [private dashboard](http://127.0.0.1:18895/). The Linux host runs the analyst and stores its profile and research.
+
+### Command reference
+
+These commands describe the current checkout. Packaged releases may differ.
+
+| Command | What it does |
+|---|---|
+| `edgeforager demo` | Explore the interactive market dashboard offline |
+| `edgeforager doctor` | Check the installation and see suggested fixes |
+| `edgeforager status --json` | Inspect watch activity and saved checks |
+| `edgeforager why --last-scan` | [Explain the latest watch check](history.md) |
+| `edgeforager history CRWV` | List saved CoreWeave decisions |
+| `edgeforager diff CRWV` | Compare two [research snapshots](history.md) |
+| `edgeforager mandates search` | Find [research templates](mandates.md) to preview and install paused |
+| `edgeforager backup` | [Save or recover a profile](recovery.md) |
+| `edgeforager watch --dry-run` | Preview enabled watches before contacting market providers |
+| `edgeforager setup` | Create or edit your private profile |
+| `edgeforager dashboard` | Serve the local research dashboard at [127.0.0.1:18895](http://127.0.0.1:18895/) |
+| `edgeforager run` | Analyze one snapshot |
+| `edgeforager watch --cycles 1` | Check all enabled mandates once |
+| `edgeforager watch` | Repeat scans on the saved schedule |
+| `edgeforager alerts pair --qr` | [Pair a private Telegram chat](telegram.md) |
+| `edgeforager alerts test` | Send one test to the paired chat |
 
 ## Collection controls
 
