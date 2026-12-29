@@ -257,6 +257,26 @@ struct View<'a> {
     attention: Option<Value>,
 }
 
+// Quotes are published before the model finishes. Keep earlier decisions
+// visible during that interval without treating the new close as reviewed.
+fn review_view(saved: Option<Value>, end: i64) -> Value {
+    let Some(mut saved) = saved else {
+        return json!({"pending":true});
+    };
+    let Some(last) = saved["end"].as_i64().filter(|&t| t <= end) else {
+        return json!({"pending":true});
+    };
+    let mut scans = saved["scans"].take();
+    if let Some(rows) = scans.as_array_mut() {
+        rows.retain(|r| r["t"].as_i64().is_some_and(|t| t > end - 288 && t <= last));
+    }
+    if last < end {
+        json!({"pending":true,"scans":scans})
+    } else {
+        json!({"scans":scans,"unavailable":saved["unavailable"]==true})
+    }
+}
+
 fn latest(m: &Mandate) -> Result<Vec<u8>> {
     if !crate::control::enabled().unwrap_or(false) {
         return Ok(serde_json::to_vec(&json!({"status":"paused"}))?);
@@ -266,20 +286,31 @@ fn latest(m: &Mandate) -> Result<Vec<u8>> {
     static CACHE: LazyLock<Mutex<snapshots::Batch<Value>>> = LazyLock::new(Mutex::default);
     let saved = CACHE.lock().unwrap_or_else(|e| e.into_inner()).load(m)?;
     if let Some(snapshot) = saved.or_else(|| legacy(m).map(Arc::new))
-        && snapshot["end"]
-            .as_i64()
-            .is_some_and(|end| end > now() / 300 - 288 && end <= now() / 300)
+        && let Some(end) = snapshot["end"].as_i64()
+        && end > now() / 300 - 288
+        && end <= now() / 300
     {
         return Ok(serde_json::to_vec(&View {
             snapshot: &snapshot,
             interval: m.settings.interval,
-            attention: saved_review(m)
-                .filter(|s| snapshot["reviewRequested"] == true && s["end"] == snapshot["end"])
-                .map(|s| json!({"scans":s["scans"],"unavailable":s["unavailable"]==true}))
-                .or_else(|| (snapshot["reviewRequested"] == true).then(|| json!({"pending":true}))),
+            attention: (snapshot["reviewRequested"] == true)
+                .then(|| review_view(saved_review(m), end)),
         })?);
     }
     Ok(serde_json::to_vec(&json!({"status":"waiting"}))?)
+}
+
+#[test]
+fn pending_review_keeps_only_past_day_of_completed_decisions() {
+    let prior = json!({"t":399,"alert":[["price"]],"watch":[["volume"]]});
+    let saved = json!({"end":399,"scans":[{"t":112},prior,{"t":400}],"unavailable":true});
+    assert_eq!(
+        review_view(Some(saved.clone()), 400),
+        json!({"pending":true,"scans":[prior]})
+    );
+    assert_eq!(review_view(Some(saved.clone()), 399)["unavailable"], true);
+    assert_eq!(review_view(Some(saved), 398), json!({"pending":true}));
+    assert_eq!(review_view(None, 400), json!({"pending":true}));
 }
 
 // Only the availability bit crosses into simulated mode. Recheck the mandate
