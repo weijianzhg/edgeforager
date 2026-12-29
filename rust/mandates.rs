@@ -81,7 +81,8 @@ pub fn initialize_starter(mut profile: V, main: &Settings) -> Result<()> {
         settings: starter::settings(main.retention_days),
     };
     example.settings.plan("", true)?;
-    let insights = crate::templates::market_starter(main.retention_days)?;
+    let mut insights = crate::templates::market_starter(main.retention_days)?;
+    insights.enabled = profile["active_chat_model"].is_string();
     profile["mandate_enabled"] = json!(false);
     main.save()?;
     save_json(home().join("profile.json"), &profile)?;

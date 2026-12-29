@@ -111,7 +111,7 @@ impl Shared {
         let mut cache = snapshots::Batch::default();
         let mut previous = HashMap::new();
         let mut active = vec![];
-        let review = notify && crate::attention::configured();
+        let review = notify;
         let notify = notify && telegram_enabled(&crate::profile()?["notifications"]);
         for m in due.iter().flatten() {
             if crate::mandates::current(&m.id, &m.revision())?.is_none() {
@@ -139,7 +139,12 @@ impl Shared {
         Ok(Self { previous, review })
     }
 
-    pub fn report(&self, m: &Mandate, snapshot: &Value) -> Result<Value> {
+    pub fn report(
+        &self,
+        m: &Mandate,
+        snapshot: &Value,
+        analyst: Option<&crate::analyst::Analyst>,
+    ) -> Result<Value> {
         let count = crate::rows(&snapshot["rows"]).len();
         let requested = crate::rows(&snapshot["universe"]).len();
         let mut row = json!({"market_insights":{"received":count,"requested":requested}});
@@ -157,9 +162,16 @@ impl Shared {
             // Do not notify on the first review, after a pause, or after a
             // failed review. A fresh baseline is needed even with old quotes.
             let prior = previous.filter(|s| old["end"] == s["end"] && old["scans"].is_array());
-            let request = json!({"before":prior.map(|v|v.as_ref()),"scan":snapshot,
-                "history":crate::rows(&old["scans"])});
-            let result = crate::attention::assess(&m.question, request);
+            let result = match analyst {
+                Some(analyst) => crate::attention::review_market(
+                    analyst,
+                    &m.question,
+                    prior.map(|v| v.as_ref()),
+                    snapshot,
+                    crate::rows(&old["scans"]),
+                ),
+                None => Err(anyhow::anyhow!("Model required")),
+            };
             if epoch != crate::control::epoch()
                 || crate::stopping()
                 || crate::mandates::current(&m.id, &m.revision())?.is_none()
@@ -176,7 +188,11 @@ impl Shared {
             } else {
                 saved["unavailable"] = json!(true);
                 row["attention"] = json!({"unavailable":true});
-                row["status"] = json!("Review unavailable");
+                row["status"] = json!(if analyst.is_none() {
+                    "Model required"
+                } else {
+                    "Review unavailable"
+                });
             }
             crate::save_json(review_path(m), &saved)?;
             if reviewed.is_none() {

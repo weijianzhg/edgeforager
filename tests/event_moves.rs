@@ -100,12 +100,8 @@ fi
         let news = json!(news);
         let coverage = json!({"topics":5,"missing":missing,"items":5-missing,"retries":missing,
             "request_errors":missing*2,"parse_errors":0,"empty":0,"private":"RAW_ERROR"});
-        let mut cmd = Command::new(&analyst);
-        cmd.env_clear();
-        if dir.join("node").exists() {
-            cmd.env("EDGEFORAGER_REVIEW_MODEL", "local-fixture");
-        }
-        let o = cmd
+        let o = Command::new(&analyst)
+            .env_clear()
             .env("EDGEFORAGER_ROOT", dir.join("no checkout"))
             .env("HOME", &dir)
             .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
@@ -194,33 +190,6 @@ fn kalshi_cpi_suppresses_week_old_price_and_recovers_on_fresh_trades() -> Result
     assert!(text.contains("YES 56¢ → 47¢ · Trades"));
     assert!(text.contains("https://kalshi.com/markets/kxcpi/cpi/kxcpi-27may\n"));
     assert!(!text.contains("https://kalshi.com/markets/kxcpi\n"));
-    Ok(())
-}
-
-#[test]
-fn a_prediction_mandate_can_keep_a_qualified_move_on_watch() -> Result<()> {
-    let (tmp, run) = watcher("instant")?;
-    let path = tmp.path().join("node");
-    // Stub the embedded review host, leaving the watch, depth gates, audit
-    // and notification route intact. No real model or network required.
-    fs::write(
-        &path,
-        r#"#!/bin/sh
-input=$(cat)
-[ "$EDGEFORAGER_REVIEW_MODEL" = local-fixture ] || exit 1
-case "$input" in *notifications*|*local-fixture*|*reviewer*) exit 2;; esac
-case "$input" in *PRIVATE*) ;; *) exit 3;; esac
-case "$input" in *event0*) ;; *) exit 4;; esac
-echo '{"alert":[],"watch":[[{"subject":"event0","field":"pct","value":17.5}]],"reviewed":1,"invalid":0,"rejected":0}'
-"#,
-    )?;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
-    run(110, 400000, 400000)?;
-    let result = run(90, 470000, 340000)?;
-    assert_eq!(result["event_moves"]["triggered"], 1);
-    assert_eq!(result["event_moves"]["selected"], 0);
-    assert_eq!(result["attention"]["watch"], json!([["event0.pct"]]));
-    assert!(!tmp.path().join("outbox").exists());
     Ok(())
 }
 
@@ -390,7 +359,7 @@ fn reminders_omit_news_and_market_details() -> Result<()> {
 }
 
 #[test]
-fn fresh_setup_runs_both_starters_without_a_model() -> Result<()> {
+fn fresh_setup_runs_event_moves_without_a_model_and_pauses_market_insights() -> Result<()> {
     let (tmp, run) = watcher("instant")?;
     let home = tmp.path().join(".edgeforager");
     for file in ["profile.json", "collection.json"] {
@@ -405,32 +374,25 @@ fn fresh_setup_runs_both_starters_without_a_model() -> Result<()> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    setup.stdin.take().unwrap().write_all(b"\n\n")?;
+    setup.stdin.take().unwrap().write_all(b"\ns\n\n")?;
     let setup = setup.wait_with_output()?;
     assert!(setup.status.success(), "{setup:?}");
     let profile: Value = serde_json::from_slice(&fs::read(home.join("profile.json"))?)?;
     assert_eq!(profile["active_chat_model"], Value::Null);
+    let mandates: Vec<Value> = serde_json::from_slice(&fs::read(home.join("mandates.json"))?)?;
+    assert_eq!(mandates[0]["enabled"], true);
+    assert_eq!(mandates[1]["enabled"], false);
     assert_eq!(run(200, 400000, 400000)?["event_moves"]["triggered"], 0);
     let second = run(100, 470000, 470000)?;
     assert_eq!(second["event_moves"]["triggered"], 2);
     assert_eq!(second["event_moves"]["delivery"], json!(["local"]));
     assert!(!tmp.path().join("outbox").exists());
     let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
-    assert_eq!(log.lines().count(), 4);
-    let rows: Vec<Value> = log
-        .lines()
-        .map(serde_json::from_str)
-        .collect::<Result<_, _>>()?;
-    assert_eq!(
-        rows.iter()
-            .filter(|row| row["market_insights"]["received"] == 1)
-            .count(),
-        2
-    );
+    assert_eq!(log.lines().count(), 2);
     let db = rusqlite::Connection::open(home.join("state/watch-snapshots.sqlite3"))?;
     assert_eq!(
         db.query_row("SELECT count(*) FROM snapshots", [], |r| r.get::<_, i64>(0))?,
-        2
+        1
     );
     // Repeated watches must also work on hosts without local model weights.
     let t = chrono::Utc::now().timestamp();

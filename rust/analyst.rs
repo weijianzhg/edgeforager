@@ -341,6 +341,26 @@ impl Analyst {
         *self.1.borrow_mut() = Some((q.to_owned(), hints.clone()));
         Ok(hints)
     }
+    pub(crate) fn review_json(&self, system: &str, input: &V) -> Result<V> {
+        let user = serde_json::to_string(input)?;
+        ensure!(user.len() <= 52_000, "Oversized review input");
+        let request = json!({
+            "messages":[{"role":"system","content":system},{"role":"user","content":user}],
+            "stream":false,"temperature":0,"seed":42,"max_tokens":320,
+            "response_format":{"type":"json_object"}
+        });
+        let (_, raw) = self.0.chat(request, Duration::from_secs(60))?;
+        let response: V = serde_json::from_slice(&raw)?;
+        ensure!(
+            response["choices"][0]["finish_reason"] == "stop",
+            "Incomplete review output"
+        );
+        Ok(serde_json::from_str(
+            response["choices"][0]["message"]["content"]
+                .as_str()
+                .context("No review response")?,
+        )?)
+    }
     pub fn analyze(
         &self,
         input: &V,

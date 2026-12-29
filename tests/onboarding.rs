@@ -48,7 +48,7 @@ fn installed_setup_creates_a_model_free_watch_and_keeps_cancelled_edits_private(
     ] {
         assert!(!profile.join(file).exists());
     }
-    let out = setup(home, "maybe\n\n\n")?;
+    let out = setup(home, "maybe\n\ns\n\n")?;
     assert!(out.status.success(), "{out:?}");
     let stderr = String::from_utf8(out.stderr)?;
     for label in [
@@ -57,12 +57,11 @@ fn installed_setup_creates_a_model_free_watch_and_keeps_cancelled_edits_private(
         "1 of 3",
         "2 of 3",
         "3 of 3",
-        "without a model",
         "Local only",
     ] {
         assert!(stderr.contains(label), "{stderr}");
     }
-    assert!(!stderr.contains("Model number") && !stderr.contains(['\x1b', '▀', '▄']));
+    assert!(stderr.contains("Model number") && !stderr.contains(['\x1b', '▀', '▄']));
     let stdout = String::from_utf8(out.stdout)?;
     assert!(stdout.contains("See you in the dashboard!"));
     assert!(stdout.contains("edgeforager dashboard") && stdout.contains("Start research"));
@@ -78,7 +77,7 @@ fn installed_setup_creates_a_model_free_watch_and_keeps_cancelled_edits_private(
     let second = &mandates[1];
     assert_ne!(second["id"], mandates[0]["id"]);
     assert_eq!(second["name"], template["name"]);
-    assert_eq!(second["enabled"], true);
+    assert_eq!(second["enabled"], false);
     assert_eq!(
         second["settings"]["extras"],
         serde_json::json!(["market-insights"])

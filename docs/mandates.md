@@ -35,29 +35,20 @@ edgeforager dashboard
 
 The question, method and invalidation text become private instructions. Author, licence and example output stay in the template. The example output never goes to the analyst. Your existing model, history retention, working hours and notification settings still apply. Installing a duplicate name fails without replacing the existing research. Edit, pause or remove a copy in the dashboard. Changing its source file has no effect on an installed copy.
 
-Fresh setup offers Market Insights and Polymarket and Kalshi together. To add Market Insights to an older profile, run `edgeforager mandates install market-insights`, enable the copy, then choose **Start research** under **Findings**. Open **Market Insights** and select **Live**.
+Fresh setup offers Polymarket and Kalshi (model-free) alongside Market Insights (which uses your configured chat model; if you skip model selection during setup, Market Insights is installed paused until you add a model). To add Market Insights to an older profile, run `edgeforager mandates install market-insights`, enable the copy, then choose **Start research** under **Findings**. Open **Market Insights** and select **Live**.
 
-Live scans use OpenShell. The starter watches run without a model. Other quote and Base research also need a [model](private-model.md). A hosted model can receive your private instructions and evidence and incur charges. Providers can see public inputs, your IP address and request timing. If FRED is disabled, installation of the inflation example stops. Provider access governs connector actions such as FRED. The built-in Yahoo quote feed operates separately and stays available if you disable the Yahoo connector. Review [provider access](sources.md#choose-data-providers) or select another template.
+Live scans use OpenShell. Polymarket and Kalshi price alerts run without a model. Market Insights, quote and Base research use your configured [model](private-model.md). A hosted model can receive your private instructions and evidence and incur charges. Providers can see public inputs, your IP address and request timing. If FRED is disabled, installation of the inflation example stops. Provider access governs connector actions such as FRED. The built-in Yahoo quote feed operates separately and stays available if you disable the Yahoo connector. Review [provider access](sources.md#choose-data-providers) or select another template.
 
-## Optional local review
+## Mandate-guided Market Insights review
 
 Write what warrants an interruption, what to keep watching and what would make the finding routine. Choose the feeds and scan interval as usual. For example, “Tell me when activity in bank shares stands out against the same time on prior days, with consistent moves across related shares. Keep isolated volume spikes on watch.” Make a copy to change a built-in mandate. Built-in Market Insights instructions follow the installed version.
 
-Enable review once for the watcher process. Use Node 24 or later and a trusted local OpenAI-compatible chat server that supports JSON responses. Replace the model name with the one your server exposes.
-
-```sh
-export EDGEFORAGER_REVIEW_MODEL=my-local-model
-export EDGEFORAGER_REVIEW_URL=http://127.0.0.1:18291/v1/chat/completions
-edgeforager watch
-```
-
-The URL shown is the default. Use a loopback HTTP endpoint without credentials, query parameters or a fragment. The server receives the mandate and selected feed data, including untrusted provider content. Check its logging and forwarding settings. No model credentials or delivery settings are needed in a mandate. Leave the model variable unset for the existing behavior.
+Market Insights uses your profile's configured chat model (`active_chat_model`) through the same local or hosted model workflow as other research mandates. No separate model environment variable is needed for `edgeforager watch`.
 
 - **Market Insights** reviews fresh completed bars across the watch, including readings below the rule thresholds. Select **Live** and switch between **AI alerts**, **Watch** and **Rules**. [Compare a full day locally](../market-alerts/README.md#compare-mandate-review-with-the-rules).
-- **Prediction prices** reviews moves after the existing price and depth checks. **Research** reviews validated findings before delivery. The reviewer can narrow either set. Existing validation, expiry and delivery settings still apply.
-- **Provider-only mandates** record picks in the local run history. They remain local. Check **Profile settings → Alerts** for the latest evidence references.
+- **Prediction prices (Polymarket and Kalshi)** remain model-free and run on fixed price and depth checks.
 
-The model ranks findings by citing fields from the scan. Code checks references and supplies the values. This is a judgment call and the reviewer can be wrong. Watch items stay quiet. Invalid citations are discarded. An unavailable reviewer withholds notifications for that review and surfaces a status in the run history.
+The model ranks findings by citing fields from the scan. Code checks references and supplies the values. This is a judgment call and the reviewer can be wrong. Watch items stay quiet. Invalid citations are discarded. If no model is configured or the model is unavailable, notifications are withheld and a status is surfaced in the run history.
 
 ## Make a local template
 

@@ -1,6 +1,6 @@
-//! Optional private attention review across scheduled mandates. Neither the
-//! prompt nor the local endpoint is part of the public collection plan.
-use crate::{rows, strval};
+//! Mandate-guided Market Insights review using the profile's configured chat model.
+//! The embedded Node worker is strictly offline: Rust owns all model traffic.
+use crate::{analyst::Analyst, rows, strval};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -11,29 +11,18 @@ use std::{
 use wait_timeout::ChildExt;
 
 pub(crate) fn changes(before: &Value, scan: &Value) -> Result<Value> {
-    run(&json!({"before":before,"scan":scan}), false)
+    run(&json!({"before":before,"scan":scan}))
 }
 
-fn run(request: &Value, review: bool) -> Result<Value> {
+fn run(request: &Value) -> Result<Value> {
     let mut input = tempfile::tempfile()?;
     serde_json::to_writer(&mut input, request)?;
     input.flush()?;
     input.rewind()?;
     let mut output = tempfile::tempfile()?;
-    // Only the watcher can enable local review. Keep the destination and
-    // model separate from the JSON exchanged with the worker.
-    let mut node = Command::new("node");
-    node.env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default());
-    if review {
-        let model =
-            std::env::var("EDGEFORAGER_REVIEW_MODEL").context("Missing local review model")?;
-        node.env("EDGEFORAGER_REVIEW_MODEL", model);
-        if let Some(url) = std::env::var_os("EDGEFORAGER_REVIEW_URL") {
-            node.env("EDGEFORAGER_REVIEW_URL", url);
-        }
-    }
-    let mut child = node
+    let mut child = Command::new("node")
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .args([
             "--input-type=commonjs",
             "--eval",
@@ -43,78 +32,47 @@ fn run(request: &Value, review: bool) -> Result<Value> {
         .stdout(output.try_clone()?)
         .stderr(Stdio::null())
         .spawn()?;
-    let timeout = Duration::from_secs(if review { 60 } else { 10 });
-    let Some(status) = child.wait_timeout(timeout)? else {
+    let Some(status) = child.wait_timeout(Duration::from_secs(10))? else {
         let _ = child.kill();
         let _ = child.wait();
-        anyhow::bail!("Review timeout");
+        anyhow::bail!("Review worker timeout");
     };
-    ensure!(status.success(), "Local review failed");
+    ensure!(status.success(), "Review worker failed");
     output.rewind()?;
     Ok(serde_json::from_reader(output)?)
 }
 
-pub(crate) fn configured() -> bool {
-    std::env::var_os("EDGEFORAGER_REVIEW_MODEL").is_some()
-}
-
-pub(crate) fn assess(mandate: &str, mut request: Value) -> Result<Value> {
+pub(crate) fn review_market(
+    analyst: &Analyst,
+    mandate: &str,
+    before: Option<&Value>,
+    scan: &Value,
+    history: &[Value],
+) -> Result<Value> {
     ensure!(
         !mandate.trim().is_empty() && mandate.len() <= 4096,
         "Invalid review instructions"
     );
-    request["mandate"] = json!(mandate);
-    run(&request, true)
-}
-
-// The general adapter names evidence with host-owned keys. It never reads
-// portfolio balances, recipient settings, analyst prose or model credentials.
-pub(crate) fn review_rows(mandate: &str, evidence: Value) -> Value {
-    let request = json!({"evidence":{"asOfUTC":chrono::Utc::now().to_rfc3339(),"rows":evidence}});
-    match assess(mandate, request) {
-        Ok(result) => result,
-        Err(_) => json!({"unavailable":true}),
+    let prepared = run(&json!({"mode":"prepare","before":before,"scan":scan}))?;
+    let prompt = prepared["prompt"]
+        .as_str()
+        .context("Missing review prompt")?;
+    let mut responses = serde_json::Map::new();
+    for item in rows(&prepared["pending"]) {
+        let t = item["t"].as_i64().context("Missing close index")?;
+        let draft = analyst.review_json(
+            prompt,
+            &json!({"mandate":mandate,"evidence":item["evidence"]}),
+        )?;
+        responses.insert(t.to_string(), draft);
     }
-}
-
-pub(crate) fn providers(bundle: &Value) -> Value {
-    let mut evidence = json!({});
-    for (key, plugin) in bundle["supplement"].as_object().into_iter().flatten() {
-        let data = &plugin["data"];
-        if key.starts_with("plugin_") && data["untrusted"] == true && !data["value"].is_null() {
-            evidence[key] = json!({"source":plugin["source"],"reading":data["value"],"truncated":data["truncated"]});
-        }
-    }
-    evidence
-}
-
-pub(crate) fn research(mandate: &str, card: &Value, bundle: &Value) -> Value {
-    let mut evidence = providers(bundle);
-    let top = &card["alpha_metrics"]["ranked_universe"][0];
-    let mut finding = json!({});
-    for key in ["symbol", "price", "change_pct", "venue", "observed_ts"] {
-        if !top[key].is_null() {
-            finding[key] = top[key].clone();
-        }
-    }
-    let n = &card["authoritative_numbers"];
-    if n["mode"] == "base-dex" {
-        for key in ["net_usdc", "net_bps", "route"] {
-            if !n[key].is_null() {
-                finding[key] = n[key].clone();
-            }
-        }
-    }
-    if finding.as_object().is_some_and(|v| !v.is_empty()) {
-        evidence["finding"] = finding;
-    }
-    review_rows(mandate, evidence)
-}
-
-pub(crate) fn selected(result: &Value, subject: &str) -> bool {
-    rows(&result["alert"])
-        .iter()
-        .any(|g| rows(g).iter().any(|f| f["subject"] == subject))
+    run(&json!({
+        "mode":"apply",
+        "before":before,
+        "scan":scan,
+        "history":history,
+        "responses":Value::Object(responses)
+    }))
 }
 
 // Keep private values out of the append-only run ledger. Evidence references
@@ -142,19 +100,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn private_provider_values_never_enter_the_audit_summary() {
-        let bundle = json!({"portfolio":42,"supplement":{
-            "plugin_weather":{"source":"rain","data":{"untrusted":true,"value":"private reading","truncated":false}},
-            "profile":{"data":{"untrusted":true,"value":"private profile"}}}});
-        let evidence = providers(&bundle);
-        assert_eq!(evidence.as_object().unwrap().len(), 1);
-        let result = json!({"alert":[[{"subject":"plugin_weather","field":"reading","value":evidence["plugin_weather"]["reading"]}]],
-            "watch":[[{"subject":"finding","field":"price","value":42}]]});
-        assert!(selected(&result, "plugin_weather"));
-        assert!(!selected(&result, "finding"));
-        assert!(!selected(&json!({"unavailable":true}), "finding"));
+    fn private_values_never_enter_the_audit_summary() {
+        let result = json!({
+            "alert":[[{"subject":"NG","field":"p60","value":-1.09}]],
+            "watch":[[{"subject":"BTC","field":"p60","value":-0.86}]],
+            "invalid":0,"reviewed":22
+        });
         let audit = summary(&result);
-        assert_eq!(audit["alert"], json!([["plugin_weather.reading"]]));
-        assert!(!audit.to_string().contains("private"));
+        assert_eq!(audit["alert"], json!([["NG.p60"]]));
+        assert_eq!(audit["watch"], json!([["BTC.p60"]]));
+        assert_eq!(
+            summary(&json!({"unavailable":true})),
+            json!({"unavailable":true})
+        );
     }
 }

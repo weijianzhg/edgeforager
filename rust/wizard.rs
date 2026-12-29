@@ -77,7 +77,9 @@ pub fn watch_prompt() -> Result<bool> {
     status("Two optional starter watches");
     status("Market Insights  ·  22 Yahoo Finance symbols every 5 minutes");
     status("Polymarket and Kalshi  ·  every 10 minutes with Google News");
-    status("Scans can make hundreds of public requests. Neither watch calls a model or trades.");
+    status(
+        "Scans can make hundreds of public requests. Polymarket and Kalshi runs without a model; Market Insights uses your configured chat model. Neither trades.",
+    );
     loop {
         let reply = ask("Enable both watches? [Y/n]")?;
         if matches!(reply.to_ascii_lowercase().as_str(), "q" | "quit") {

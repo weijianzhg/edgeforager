@@ -404,8 +404,7 @@ impl Settings {
             rss: if news { self.rss.clone() } else { vec![] },
             pinned: None,
             quotes_only: false,
-            same_time_history: self.market_insights()
-                && std::env::var_os("EDGEFORAGER_REVIEW_MODEL").is_some(),
+            same_time_history: self.market_insights(),
         };
         plan.validate()?;
         Ok(plan)

@@ -1,7 +1,7 @@
 // Project every completed reading at a cutoff, including observations that
 // never crossed a detector threshold. The mandate owns the attention policy.
 import { correlation, related, session, change } from "./rules.ts";
-import { assess } from "../attention/review.mjs";
+import { assess, prompt, resolveReview } from "../attention/review.mjs";
 import { clock, liveRows } from "./ui/monitor.ts";
 
 const round = (n) => Math.round(n * 1000) / 1000;
@@ -116,7 +116,7 @@ export function episodes(scans) {
   return [...groups.values()].sort((a, b) => b.t - a.t || a.rank - b.rank);
 }
 
-export async function reviewMarket({ mandate, before, scan, history = [] }, ask) {
+function freshCloses(before, scan) {
   const previous = new Map((before?.rows ?? []).map((r) => [r.id, r.bars.at(-1)?.t]));
   const changed = new Map();
   // Delayed feeds can close at different times. No future rows may help a
@@ -127,12 +127,25 @@ export async function reviewMarket({ mandate, before, scan, history = [] }, ask)
     if (!changed.has(t)) changed.set(t, new Set());
     changed.get(t).add(r.id);
   }
+  return { previous, changed };
+}
+
+export function prepareMarket({ before, scan }) {
+  const { changed } = freshCloses(before, scan);
+  const pending = [...changed.keys()].map((t) => ({ t, evidence: observations(scan, t) }));
+  return { prompt, pending };
+}
+
+export function applyMarket({ before, scan, history = [], responses = {} }) {
+  const { previous, changed } = freshCloses(before, scan);
   const prior = history.filter((h) => h.t > scan.end - 288 && h.t <= scan.end);
   const oldKeys = new Set(episodes(prior).map((a) => a.key));
   const saved = new Map(prior.map((h) => [h.t, h]));
   const fresh = new Set();
   for (const [t, ids] of changed) {
-    const review = await assess(mandate, observations(scan, t), ask);
+    const draft = responses[String(t)];
+    if (!draft) throw Error("Missing review response");
+    const review = resolveReview(observations(scan, t), draft);
     const old = saved.get(t);
     for (const list of ["alert", "watch"]) {
       const updated = review[list].filter((item) => subjects(item).some((id) => ids.has(id)));
@@ -155,4 +168,17 @@ export async function reviewMarket({ mandate, before, scan, history = [] }, ask)
       line: clock(g.t) + " UTC · " + g.facts.map((f) => factText(f).join(" ")).join(" · "),
     }));
   return { scans, total: groups.length, items };
+}
+
+export async function reviewMarket({ mandate, before, scan, history = [] }, ask) {
+  const { pending } = prepareMarket({ before, scan });
+  const responses = {};
+  for (const { t, evidence } of pending) {
+    const r = await assess(mandate, evidence, ask);
+    responses[String(t)] = {
+      alert: r.alert.map((g) => g.map((f) => f.subject + "." + f.field)),
+      watch: r.watch.map((g) => g.map((f) => f.subject + "." + f.field)),
+    };
+  }
+  return applyMarket({ before, scan, history, responses });
 }

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { createServer } from "node:http";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { assess, localReviewer, review } from "../attention/review.mjs";
@@ -72,44 +71,36 @@ test("invalid replies cannot invent a finding or use non-loopback endpoints", as
     assert.throws(() => localReviewer("x", url), /loopback/);
 });
 
-test("worker input cannot enable, redirect or configure a model request", async (t) => {
-  const requests = [];
-  const server = createServer(async (req, res) => {
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    requests.push([req.url, JSON.parse(body)]);
-    res.end(
-      JSON.stringify({
-        choices: [{ finish_reason: "stop", message: { content: '{"alert":[],"watch":[]}' } }],
-      }),
-    );
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
-  const base = "http://127.0.0.1:" + server.address().port;
-  const reviewer = { model: "injected", url: base + "/injected" };
+test("embedded worker prepares and applies reviews offline without network access", async () => {
   const worker = fileURLToPath(new URL("../rust/decisions/market-notes.cjs", import.meta.url));
-  function run(input, env = {}) {
+  function run(input) {
     return new Promise((resolve, reject) => {
-      const child = execFile(process.execPath, [worker], { env, timeout: 5000 }, (err, out) =>
-        err ? reject(err) : resolve(out),
+      const child = execFile(process.execPath, [worker], { env: {}, timeout: 5000 }, (err, out) =>
+        err ? reject(err) : resolve(JSON.parse(out)),
       );
       child.stdin.end(JSON.stringify(input));
     });
   }
-  const snapshot = { ...scan(), version: ruleVersion };
-  await run({ reviewer, before: snapshot, scan: snapshot });
-  assert.equal(requests.length, 0);
-  const env = { EDGEFORAGER_REVIEW_MODEL: "trusted", EDGEFORAGER_REVIEW_URL: base + "/trusted" };
-  await run({ reviewer, mandate: "Wind", evidence: { ...evidence, extra: "private" } }, env);
-  assert.equal(requests.length, 1);
-  const [[path, body]] = requests;
-  assert.equal(path, "/trusted");
-  assert.equal(body.model, "trusted");
-  assert.deepEqual(JSON.parse(body.messages[1].content), { mandate: "Wind", evidence });
-  await assert.rejects(run({ mandate: { private: "extra" }, evidence }, env));
-  await assert.rejects(run({ mandate: "é".repeat(2049), evidence }, env));
-  assert.equal(requests.length, 1);
+  const before = { ...scan(end - 1), version: ruleVersion };
+  const current = { ...scan(), version: ruleVersion };
+  const prepared = await run({ mode: "prepare", before, scan: current });
+  assert.equal(prepared.pending.length, 1);
+  assert.equal(prepared.pending[0].t, end);
+  assert.ok(typeof prepared.prompt === "string" && prepared.prompt.length > 0);
+  const applied = await run({
+    mode: "apply",
+    before,
+    scan: current,
+    history: [],
+    responses: {
+      [String(end)]: { alert: [["DOGE.p5"], ["DOGE.madeUp"]], watch: [["DOGE.p15"]], note: "untrusted" },
+    },
+  });
+  assert.equal(applied.total, 1);
+  assert.equal(applied.items.length, 1);
+  assert.match(applied.items[0].line, /DOGE 5m \+0.01%/);
+  assert.equal(applied.scans[0].invalid, 1);
+  await assert.rejects(run({ mode: "apply", before, scan: current, history: [], responses: {} }));
 });
 
 const end = Date.parse("2026-12-29T15:45Z") / 300000;

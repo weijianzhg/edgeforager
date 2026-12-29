@@ -569,7 +569,7 @@ function renderAlertMandates() {
     if (review) {
       const note = document.createElement("small");
       const picks = review.alert?.map(group => group.join(" + ")).join(" · ");
-      note.textContent = review.unavailable ? "Local review unavailable · alerts withheld" :
+      note.textContent = review.unavailable ? "Model review unavailable · alerts withheld" :
         "AI review · " + (picks || "No interruption") + " · " + (review.watch?.length ?? 0) + " on watch" +
         (review.invalid ? " · " + review.invalid + " invalid findings withheld" : "");
       detail.append(note);
@@ -815,8 +815,8 @@ function preview() {
   const readingsOnly = settings.plugins?.length && !settings.markets.length;
   $("instruction-mode").textContent = readingsOnly ? "Readings only" : preset.checked ? "Price alerts" : "OpenShell B";
   $("instruction-note").textContent = readingsOnly
-    ? "This mandate saves provider readings in Findings. An optional local reviewer can select readings for attention."
-    : preset.checked ? "Price and depth checks run first. An optional local reviewer uses your instructions to decide which findings merit attention."
+    ? "This mandate saves provider readings in Findings. Add a market in Data feeds for analyst review of your instructions."
+    : preset.checked ? "Price alerts use fixed rules. Editing the instructions leaves the alert conditions unchanged."
     : "Your research question guides the analyst. The public collector never receives it. If you opt into Bedrock, private prompts and tool results go to AWS.";
   if (selected?.built_in) {
     $("instruction-mode").textContent = "Built-in";

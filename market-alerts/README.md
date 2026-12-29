@@ -43,7 +43,7 @@ The interval controls polling from 60 to 86400 seconds. The observations are alw
 
 ## Compare mandate review with the rules
 
-[Enable local review](../docs/mandates.md#optional-local-review) to let the watcher use the mandate instructions. To test the same reviewer without changing a running watch or sending messages, run the following from the checkout.
+Market Insights uses your profile's configured chat model during `edgeforager watch` ([mandate review](../docs/mandates.md#mandate-guided-market-insights-review)). To test the same reviewer offline against a local OpenAI-compatible server without changing a running watch or sending messages, run the following from the checkout.
 
 ```sh
 node market-alerts/run.mjs --mandate market-insights --review-history --out day.json
