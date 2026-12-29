@@ -68,3 +68,51 @@ test("rejects invalid, oversized or unsafe model output before preview", async (
   await assert.rejects(readNote(new Response("{}", { status: 503 })), /failed/);
   await assert.rejects(readNote(new Response("{")), SyntaxError);
 });
+
+import { attentionCards } from "./attention.ts";
+
+test("AI alerts and Watch distinguish recent activity from time-of-day volume", () => {
+  const facts = [
+    { subject: "NG", field: "p5", value: 0.108 },
+    { subject: "NG", field: "hour", value: 0.498 },
+    { subject: "NG", field: "slot", value: 1.781 },
+    { subject: "CL", field: "corr_NG", value: [-0.232, -0.262] },
+  ];
+  const scan = {
+    end: 10,
+    rows: [
+      { id: "NG", bars: [{ t: 10, volume: 1781, slot: { median: 1000, count: 7 } }] },
+      { id: "CL", bars: [{ t: 10 }] },
+    ],
+    attention: { scans: [{ t: 10, alert: [facts], watch: [facts] }] },
+  };
+  for (const watch of [true, false]) {
+    const [{ attention }] = attentionCards(scan, watch, 10);
+    const [price, hour, slot, corr] = attention.context;
+    assert.match(price.readings[0], /NG \+0.108% over 5 minutes/);
+    assert.match(hour.readings[0], /50.2% below/);
+    assert.match(hour.guide, /mean of the previous 12/);
+    assert.match(slot.readings[0], /78.1% above.*1,781 vs 1,000.*7 prior sessions/);
+    assert.match(slot.guide, /UTC.*median/);
+    assert.match(corr.readings[0], /-0.232 → -0.262 · stronger link/);
+    assert.match(corr.guide, /12 matched five-minute returns/);
+    assert.match(attention.labels[1], /5m volume vs prior hour’s 5m mean/);
+    assert.match(attention.labels[2], /same UTC interval median/);
+    assert.match(attention.labels[3], /return correlation.*prior hour → latest hour/);
+  }
+});
+
+test("weaker correlation and a baseline reading keep their original values", () => {
+  const facts = [
+    { subject: "LLY", field: "corr_PFE", value: [0.631, 0.09] },
+    { subject: "LLY", field: "hour", value: 1 },
+  ];
+  const scan = {
+    end: 10,
+    rows: ["LLY", "PFE"].map((id) => ({ id, bars: [{ t: 10 }] })),
+    attention: { scans: [{ t: 10, alert: [facts] }] },
+  };
+  const [corr, hour] = attentionCards(scan, false, 10)[0].attention.context;
+  assert.match(corr.readings[0], /0.631 → 0.09 · weaker link/);
+  assert.equal(hour.readings[0], "LLY 1× (at baseline)");
+});

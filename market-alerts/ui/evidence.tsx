@@ -169,7 +169,13 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
             {s.attention && (
               <div className="why">
                 <h3>Evidence selected by the reviewer</h3>
-                <p>{s.attention.context}</p>
+                {s.attention.context.map(({ title, readings, guide }) => (
+                  <section className="readingGroup" key={title}>
+                    <h4>{title}</h4>
+                    {readings.map((reading) => <div key={reading}>{reading}</div>)}
+                    <p>{guide}</p>
+                  </section>
+                ))}
                 <small>
                   {s.kind === "Watch"
                     ? "On watch · no notification"
@@ -214,19 +220,19 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
                 </label>
               </div>
             )}
-            <h4>{describe(s)[0]}</h4>
-            <p>{describe(s)[1]}</p>
-            <div className="facts">
-              {sources(s).map(({ label, value, icon: Icon, tint }) => (
-                <div key={label}>
-                  <Icon size={16} color={tint} />
-                  {label}
-                  <strong style={{ color: tint }}>{value}</strong>
-                </div>
-              ))}
-            </div>
             {!s.attention && (
               <>
+                <h4>{describe(s)[0]}</h4>
+                <p>{describe(s)[1]}</p>
+                <div className="facts">
+                  {sources(s).map(({ label, value, icon: Icon, tint }) => (
+                    <div key={label}>
+                      <Icon size={16} color={tint} />
+                      {label}
+                      <strong style={{ color: tint }}>{value}</strong>
+                    </div>
+                  ))}
+                </div>
                 <h3>What passed verification</h3>
                 <p>
                   {local && <>{alertTime(s.t)} UTC. </>}

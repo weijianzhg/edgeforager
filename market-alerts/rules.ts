@@ -84,7 +84,7 @@ export type Signal = {
     ids: string[];
     first: number;
     rank: number;
-    context: string;
+    context: { title: string; readings: string[]; guide: string }[];
     labels: string[];
   };
   kind: "AI alert" | "Watch" | "Joint move" | "Price" | "Volume" | "Spread" | "Correlation";

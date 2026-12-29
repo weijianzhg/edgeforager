@@ -306,3 +306,7 @@
 .insights .node strong {max-width:58%;flex-shrink:0}
 .insights .reviewed>strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .insights .reviewed .summary {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.insights .readingGroup {margin:16px 0;border-top:1px solid var(--line);padding-top:12px}
+.insights .readingGroup h4 {margin:0 0 6px}
+.insights .readingGroup div {font-size:14px;line-height:1.6;font-variant-numeric:tabular-nums}
+.insights .readingGroup p {color:#c3c5dc;font-size:13px;line-height:1.5}

@@ -62,7 +62,7 @@ export function news(s: Signal) {
 export function sources(s: Signal) {
   if (s.attention)
     return s.attention.facts.map((f) => {
-      const [label, value] = factText(f);
+      const [label, value] = factText(f, true);
       const price = /^p[0-9]+$/.test(f.field);
       const corr = f.field.startsWith("corr_");
       const tint = price ? priceTint(Number(f.value)) : corr ? "var(--correlation)" : "var(--volume)";

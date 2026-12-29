@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { ruleVersion } from "./rules.ts";
 import { compare } from "./compare.mjs";
 import { completedBars } from "./market-data.mjs";
-import { assess, localReviewer, observations, review, reviewMarket } from "./review.mjs";
+import { alertText, assess, localReviewer, observations, review, reviewMarket } from "./review.mjs";
 
 const evidence = {
   rows: {
@@ -120,7 +120,7 @@ test("embedded worker prepares and applies reviews offline without network acces
   });
   assert.equal(applied.total, 1);
   assert.equal(applied.items.length, 1);
-  assert.match(applied.items[0].line, /DOGE 5m \+0.01%/);
+  assert.match(applied.items[0].line, /DOGE 5m price change \+0.01%/);
   assert.equal(applied.scans[0].invalid, 1);
   await assert.rejects(run({ mode: "apply", before, scan: current, history: [], responses: {} }));
 });
@@ -173,7 +173,7 @@ test("first review and restarts are quiet, fresh confirmed items send once, upda
   );
   assert.equal(next.items.length, 1);
   assert.deepEqual(next.alerts, next.items);
-  assert.match(next.items[0].line, /DOGE 5m \+0.01%/);
+  assert.match(next.items[0].line, /DOGE 5m price change \+0.01%/);
   assert.doesNotMatch(next.items[0].line, /15m/);
   const repeat = await reviewMarket(
     { mandate, before: scan(), scan: scan(), history: next.scans },
@@ -243,4 +243,18 @@ test("a delayed close can cite an aligned peer without using its newer bar", asy
   );
   assert.equal(result.items.length, 1);
   assert.equal(result.items[0].t, end - 1);
+});
+
+test("Findings separates the headline and individual signal comparisons", () => {
+  const line = alertText(246, [
+    { subject: "NG", field: "hour", value: 0.498 },
+    { subject: "NG", field: "slot", value: 1.781 },
+    { subject: "CL", field: "corr_NG", value: [-0.232, -0.262] },
+  ]);
+  assert.deepEqual(line.split("\n"), [
+    "20:30 UTC · CL · NG",
+    "NG 5m volume vs prior hour’s 5m mean 0.498× (50.2% below)",
+    "NG 5m volume vs same UTC interval median in prior sessions 1.781× (78.1% above)",
+    "CL / NG return correlation (prior hour → latest hour) -0.232 → -0.262 · stronger link",
+  ]);
 });

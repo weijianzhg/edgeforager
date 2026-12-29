@@ -189,25 +189,25 @@ export function observations(scan, end = scan.end) {
   };
 }
 
-export function factText({ subject, field, value }) {
+export function factText({ subject, field, value }, compact = false) {
   const label = {
-    p5: "5m",
-    p15: "15m",
-    p60: "60m",
-    hour: "vs prior hour",
-    slot: "vs usual",
-    vol: "volume",
+    p5: "5m price change",
+    p15: "15m price change",
+    p60: "60m price change",
+    hour: compact ? "volume vs hour" : "5m volume vs prior hour’s 5m mean",
+    slot: compact ? "volume vs time of day" : "5m volume vs same UTC interval median in prior sessions",
+    vol: "5m volume",
     days: "prior sessions",
     firstBar: "session open",
     toBoundary: "to boundary",
     session: "session",
     price: "price",
     group: "sector",
-    spread: "spread",
+    spread: "bid–ask spread (bp)",
   };
   const peer = field.startsWith("corr_") && field.slice(5);
   return [
-    subject + " " + (peer ? "/ " + peer : (label[field] ?? field)),
+    subject + " " + (peer ? "/ " + peer + (compact ? " corr." : " return correlation (prior hour → latest hour)") : (label[field] ?? field)),
     peer
       ? value.join(" → ")
       : ["p5", "p15", "p60"].includes(field)
@@ -218,6 +218,33 @@ export function factText({ subject, field, value }) {
             ? value + "m"
             : String(value),
   ];
+}
+
+// Findings uses the first line as its heading. Keep each comparison on its own line.
+export function alertText(t, facts) {
+  const lines = [clock(t) + " UTC · " + subjects(facts).join(" · ")];
+  for (const f of facts) {
+    const [label, value] = factText(f);
+    let detail = "";
+    if (f.field === "hour" || f.field === "slot") {
+      detail = " (" + volumeDifference(f.value) + ")";
+    } else if (f.field.startsWith("corr_")) {
+      detail = " · " + correlationShift(f.value);
+    }
+    lines.push(label + " " + value + detail);
+  }
+  return lines.join("\n");
+}
+
+export function volumeDifference(ratio) {
+  if (ratio === 1) return "at baseline";
+  return (Math.abs(ratio - 1) * 100).toFixed(1) + "% " + (ratio > 1 ? "above" : "below");
+}
+
+export function correlationShift([before, after]) {
+  if (before * after < 0) return "changed sign";
+  if (Math.abs(after) === Math.abs(before)) return "unchanged strength";
+  return Math.abs(after) > Math.abs(before) ? "stronger link" : "weaker link";
 }
 
 export function subjects(item) {
@@ -304,7 +331,7 @@ export function applyMarket({ before, scan, history = [], responses = {} }) {
   const alerts = groups.map((g) => ({
     key: g.key,
     t: g.t,
-    line: clock(g.t) + " UTC · " + g.facts.map((f) => factText(f).join(" ")).join(" · "),
+    line: alertText(g.t, g.facts),
   }));
   const items = alerts.filter((g) => fresh.has(g.key) && !oldKeys.has(g.key));
   return { scans, alerts, total: groups.length, items };

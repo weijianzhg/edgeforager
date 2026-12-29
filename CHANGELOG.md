@@ -6,6 +6,8 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ### Added
 
+- Market Insights explains price changes, volume comparisons and hourly correlations in AI alerts and Watch. Open **Why & evidence** to see each baseline and how to interpret the reading.
+
 - [Mandate-guided Market Insights review](docs/mandates.md#mandate-guided-market-insights-review) uses your profile's configured chat model to prioritize and review findings against the mandate. Compare AI alerts, quiet watch items and rules in live Market Insights while keeping Polymarket and Kalshi price alerts model-free.
 
 - Fresh setup offers Market Insights every five minutes alongside the ten-minute Polymarket and Kalshi watch. `edgeforager demo` opens the [simulated dashboard](README.md#try-the-offline-demo). Select **Live** to view readings from your enabled Market Insights mandate.
