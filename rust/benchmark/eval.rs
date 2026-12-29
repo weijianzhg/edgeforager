@@ -544,13 +544,19 @@ fn score_report(
         let r_ver_acc = ratio(r_ver_ok, research_res.len());
         let facts_m: usize = research_res
             .iter()
+            .filter(|r| r["status"] != "ERROR")
             .map(|r| r["facts_matched"].as_u64().unwrap_or(0) as usize)
             .sum();
         let facts_t: usize = research_res
             .iter()
+            .filter(|r| r["status"] != "ERROR")
             .map(|r| r["facts_total"].as_u64().unwrap_or(0) as usize)
             .sum();
-        let fact_rate = ratio(facts_m, facts_t);
+        let fact_rate = if facts_t == 0 {
+            0.0
+        } else {
+            facts_m as f64 / facts_t as f64
+        };
         let traps: Vec<&&V> = research_res
             .iter()
             .filter(|r| r["category"] == "confounder_trap")
@@ -563,7 +569,7 @@ fn score_report(
             .collect();
         let false_abs = resolvable
             .iter()
-            .filter(|r| r["false_abstention"] == true)
+            .filter(|r| r["false_abstention"] == true || r["status"] == "ERROR")
             .count();
         let false_abs_rate = if resolvable.is_empty() {
             0.0
@@ -599,16 +605,26 @@ fn score_report(
             .iter()
             .filter(|r| r["used_warehouse"] == true)
             .count();
-        let wh_rate = ratio(wh_ok, wh_cases.len());
+        let wh_rate = if wh_cases.is_empty() {
+            0.0
+        } else {
+            wh_ok as f64 / wh_cases.len() as f64
+        };
         let vc_num: usize = results
             .iter()
+            .filter(|r| r["status"] != "ERROR")
             .map(|r| r["verifier_clean_reads"].as_u64().unwrap_or(0) as usize)
             .sum();
         let vc_den: usize = results
             .iter()
+            .filter(|r| r["status"] != "ERROR")
             .map(|r| r["verifier_turns"].as_u64().unwrap_or(0) as usize)
             .sum();
-        let clean_read_rate = ratio(vc_num, vc_den);
+        let clean_read_rate = if vc_den == 0 {
+            0.0
+        } else {
+            vc_num as f64 / vc_den as f64
+        };
         let smarter_swarms = 100.0
             * (0.40 * catch_rate
                 + 0.25 * (1.0 - false_block_rate)
@@ -617,7 +633,7 @@ fn score_report(
 
         let llm_cases: Vec<&V> = results
             .iter()
-            .filter(|r| r["kind"] != "monitor_case")
+            .filter(|r| r["kind"] != "monitor_case" && r["status"] != "ERROR")
             .collect();
         let mean_llm_s = if llm_cases.is_empty() {
             0.0
@@ -809,7 +825,7 @@ pub fn run_live_worker(args: LiveWorkerArgs) -> Result<()> {
     let start = Instant::now();
     let ds = dataset::load(args.dataset.as_deref(), &args.suite, args.case.as_deref())?;
     fs::create_dir_all(state().join("staged"))?;
-    let manager = Analyst::new(&args.model, None)?;
+    let mut manager = Analyst::new(&args.model, None)?;
     let mut results = Vec::new();
     let total = ds.cases.len();
     for (idx, c) in ds.cases.iter().enumerate() {
@@ -830,23 +846,40 @@ pub fn run_live_worker(args: LiveWorkerArgs) -> Result<()> {
             "verifier_fault_case" => run_live_fault_case(c, &manager),
             other => Err(anyhow::anyhow!("Unknown case kind '{other}' in {}", c.id)),
         };
+        let mut need_restart = false;
         let r = match outcome {
             Ok(v) => v,
-            Err(err) => json!({
-                "id": c.id,
-                "suite": c.suite,
-                "kind": c.kind,
-                "category": c.category,
-                "status": "ERROR",
-                "gold": c.gold.verdict,
-                "actual": "ERROR",
-                "passed": false,
-                "llm_calls": 0,
-                "duration_ms": case_start.elapsed().as_millis() as u64,
-                "why": format!("{err:#}"),
-                "why_it_matters_to_user": c.why_it_matters_to_user,
-            }),
+            Err(err) => {
+                let msg = format!("{err:#}");
+                if msg.contains("Temperature") || msg.contains("cancelled") {
+                    need_restart = true;
+                }
+                json!({
+                    "id": c.id,
+                    "suite": c.suite,
+                    "kind": c.kind,
+                    "category": c.category,
+                    "status": "ERROR",
+                    "gold": c.gold.verdict,
+                    "actual": "ERROR",
+                    "passed": false,
+                    "llm_calls": 0,
+                    "duration_ms": case_start.elapsed().as_millis() as u64,
+                    "why": msg,
+                    "why_it_matters_to_user": c.why_it_matters_to_user,
+                })
+            }
         };
+        if need_restart {
+            let pause = args.cooldown_s.max(45);
+            eprintln!(
+                "[benchmark live] thermal guard triggered; cooling {pause}s before restarting model..."
+            );
+            std::thread::sleep(std::time::Duration::from_secs(pause));
+            if let Ok(fresh) = Analyst::new(&args.model, None) {
+                manager = fresh;
+            }
+        }
         eprintln!(
             "[benchmark live] ({}/{}) {} -> {} ({}ms)",
             idx + 1,
