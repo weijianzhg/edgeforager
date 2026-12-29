@@ -565,6 +565,15 @@ function renderAlertMandates() {
       waiting.textContent = "Waiting for a review with these settings";
       detail.append(waiting);
     }
+    const review = runHealth[m.id]?.attention;
+    if (review) {
+      const note = document.createElement("small");
+      const picks = review.alert?.map(group => group.join(" + ")).join(" · ");
+      note.textContent = review.unavailable ? "Local review unavailable · alerts withheld" :
+        "AI review · " + (picks || "No interruption") + " · " + (review.watch?.length ?? 0) + " on watch" +
+        (review.invalid ? " · " + review.invalid + " invalid findings withheld" : "");
+      detail.append(note);
+    }
     line.append(detail, state);
     list.append(line);
   }
@@ -806,12 +815,12 @@ function preview() {
   const readingsOnly = settings.plugins?.length && !settings.markets.length;
   $("instruction-mode").textContent = readingsOnly ? "Readings only" : preset.checked ? "Price alerts" : "OpenShell B";
   $("instruction-note").textContent = readingsOnly
-    ? "This mandate saves provider readings in Findings. Add a market in Data feeds for analyst review of your instructions."
-    : preset.checked ? "Price alerts use fixed rules. Editing the instructions leaves the alert conditions unchanged."
+    ? "This mandate saves provider readings in Findings. An optional local reviewer can select readings for attention."
+    : preset.checked ? "Price and depth checks run first. An optional local reviewer uses your instructions to decide which findings merit attention."
     : "Your research question guides the analyst. The public collector never receives it. If you opt into Bedrock, private prompts and tool results go to AWS.";
   if (selected?.built_in) {
     $("instruction-mode").textContent = "Built-in";
-    $("instruction-note").textContent = "This watch uses fixed rules. Make a copy to customize the settings.";
+    $("instruction-note").textContent = "Make a copy to customize this watch’s instructions, feeds or schedule.";
   }
   showDirty("dirty", Object.keys({...original, ...settings}).some(k =>
     JSON.stringify(original[k]) !== JSON.stringify(settings[k])));

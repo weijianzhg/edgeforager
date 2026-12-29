@@ -2,6 +2,8 @@
 mod activity;
 #[cfg(analyst_host)]
 mod analyst;
+#[cfg(analyst_host)]
+mod attention;
 mod base;
 #[cfg(analyst_host)]
 mod bundle;

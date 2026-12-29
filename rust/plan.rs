@@ -161,6 +161,9 @@ pub struct Plan {
     pub plugins: Vec<Plugin>,
     pub pinned: Option<u64>,
     pub quotes_only: bool,
+    // A public request parameter only. Never pass the mandate or model to A.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_time_history: bool,
 }
 fn list(items: &[String], max: usize, ok: impl Fn(&str) -> bool) -> bool {
     items.len() <= max
@@ -401,6 +404,8 @@ impl Settings {
             rss: if news { self.rss.clone() } else { vec![] },
             pinned: None,
             quotes_only: false,
+            same_time_history: self.market_insights()
+                && std::env::var_os("EDGEFORAGER_REVIEW_MODEL").is_some(),
         };
         plan.validate()?;
         Ok(plan)
@@ -456,6 +461,10 @@ impl Plan {
             "Benchmark feed is disabled"
         );
         scheduled::validate(&self.plugins)?;
+        ensure!(
+            !self.same_time_history || self.market_insights(),
+            "Unexpected history request"
+        );
         ensure!(
             !self.providers_only()
                 || (self.extras.is_empty() && self.rss.is_empty() && self.topics.is_empty()),

@@ -319,6 +319,23 @@ fn cycle(
             .unwrap_or_default();
     }
     let result = examine(&b, scan, strategy, manager, live_decision, false)?;
+    // Only a validated research card may advance towards delivery. Do the
+    // attention check before any deadline-sensitive Base recheck.
+    let card = &result["card"];
+    let review = if feed.is_some()
+        && p["mandate_id"].is_string()
+        && decisions::production(strategy)
+        && crate::attention::configured()
+        && card["verdict"] == "REVIEW"
+    {
+        Some(crate::attention::research(
+            crate::strval(&p["research_mandate"]),
+            card,
+            &b,
+        ))
+    } else {
+        None
+    };
     let later = if dex {
         feed.and_then(|f| f.confirmation(&result["card"]))
     } else {
@@ -331,9 +348,14 @@ fn cycle(
     };
     let mut current = p.clone();
     current["notifications"] = profile()?["notifications"].clone();
-    let card = &result["card"];
     ensure!(!crate::stopping(), "Scan cancelled before delivery");
-    let delivery = decisions::deliver(card, later.as_ref(), &settled, &current, &result["rules"])?;
+    let delivery = if let Some(r) = &review
+        && !crate::attention::selected(r, "finding")
+    {
+        json!({"delivered_externally":false,"reason":if r["unavailable"]==true {"review-unavailable"} else {"review-quiet"}})
+    } else {
+        decisions::deliver(card, later.as_ref(), &settled, &current, &result["rules"])?
+    };
     // Checkpoints can involve several replays, outside the alert deadline.
     research::validation::after_collection(&b);
     let id = card["card_id"].as_str().context("Missing card ID")?;
@@ -352,7 +374,7 @@ fn cycle(
         json!({"card":card,"delivery":delivery,"feed_errors":b["feed_errors"]})
     );
     Ok(
-        json!({"card_id":card["card_id"],"verdict":card["verdict"],"invalid_output":card["rejected_by_validator"]==true || card["sandbox_checks_matched"]==false,"alpha_score":card["alpha_metrics"]["alpha_score"],"delivery_reason":delivery["reason"],"dex_screen":delivery["dex_screen"]}),
+        json!({"attention":review.as_ref().map(crate::attention::summary),"card_id":card["card_id"],"verdict":card["verdict"],"invalid_output":card["rejected_by_validator"]==true || card["sandbox_checks_matched"]==false,"alpha_score":card["alpha_metrics"]["alpha_score"],"delivery_reason":delivery["reason"],"dex_screen":delivery["dex_screen"]}),
     )
 }
 pub fn run(a: Run) -> Result<()> {
@@ -584,6 +606,9 @@ fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
 }
 
 fn attempt_status(row: &V, captured: bool) -> &'static str {
+    if row["attention"]["unavailable"] == true {
+        return "Review unavailable";
+    }
     match row["status"].as_str() {
         Some("Alert delivery incomplete") => return "Alert delivery incomplete",
         Some("Deferred") => return "Deferred",
@@ -687,6 +712,7 @@ fn record_attempt(m: &crate::mandates::Mandate, row: &V, snapshot: Option<&V>) -
         "resources",
         "event_moves",
         "market_insights",
+        "attention",
     ] {
         if !row[k].is_null() {
             item[k] = row[k].clone();
@@ -805,6 +831,18 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                             } else {
                                 "Partial provider data"
                             });
+                        }
+                        if let Some(m) = mandate
+                            && watch
+                            && decisions::production(&a.strategy)
+                            && crate::attention::configured()
+                            && received > 0
+                        {
+                            let review = crate::attention::review_rows(
+                                &m.question,
+                                crate::attention::providers(bundle),
+                            );
+                            summary["attention"] = crate::attention::summary(&review);
                         }
                         if !watch {
                             println!("{summary}");

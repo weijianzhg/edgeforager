@@ -7,6 +7,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { factText } from "../review.mjs";
 import type { CSSProperties } from "react";
 import { correlation, start, clock, signed, type Market, type Signal } from "./monitor";
 
@@ -18,6 +19,9 @@ export function alertTint(s: Signal): string {
   const joint = s.windows?.find((w) => w.pair);
   if (joint) return alertTint(joint);
   switch (s.kind) {
+    case "AI alert":
+    case "Watch":
+      return "var(--lilac)";
     case "Volume":
       return "var(--volume)";
     case "Spread":
@@ -56,6 +60,26 @@ export function news(s: Signal) {
 }
 
 export function sources(s: Signal) {
+  if (s.attention)
+    return s.attention.facts.map((f) => {
+      const [label, value] = factText(f);
+      const price = /^p[0-9]+$/.test(f.field);
+      const corr = f.field.startsWith("corr_");
+      const tint = price ? priceTint(Number(f.value)) : corr ? "var(--correlation)" : "var(--volume)";
+      return {
+        id: f.subject,
+        label,
+        value,
+        icon: price
+          ? Number(f.value) > 0
+            ? TrendingUp
+            : TrendingDown
+          : corr
+            ? Activity
+            : ChartNoAxesCombined,
+        tint,
+      };
+    });
   const nodes = [];
   if (s.kind === "Correlation") {
     nodes.push(
@@ -195,11 +219,17 @@ export function Connections({ rows, signals }: { rows: Market[]; signals: Signal
           <div className="route" key={s.key} style={colour(s)}>
             <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
               {items.map(({ id, label, tint }, j) => {
-                const from = (1000 * (positions.indexOf(id) + 0.5)) / positions.length;
+                const field = s.attention?.facts[j].field;
+                const legs = field?.startsWith("corr_") ? [id, field.slice(5)] : [id];
                 const to = y * 10 + (j - (items.length - 1) / 2) * 56;
                 return (
                   <g key={label} color={tint}>
-                    {id && <Wire d={`M0 ${from} C145 ${from} 120 ${to} 290 ${to}`} delay={-j * 0.4} />}
+                    {legs.filter(Boolean).map((leg) => {
+                      const from = (1000 * (positions.indexOf(leg!) + 0.5)) / positions.length;
+                      return (
+                        <Wire key={leg} d={`M0 ${from} C145 ${from} 120 ${to} 290 ${to}`} delay={-j * 0.4} />
+                      );
+                    })}
                     <Wire
                       d={`M620 ${to} C724 ${to} 708 ${y * 10} 820 ${y * 10}`}
                       delay={1.35 - j * 0.4}
@@ -228,7 +258,11 @@ export function Connections({ rows, signals }: { rows: Market[]; signals: Signal
                 </span>
               </div>
             ))}
-            <span className="hub" style={{ top: y + "%" }} aria-label="Verified">
+            <span
+              className="hub"
+              style={{ top: y + "%" }}
+              aria-label={s.kind === "Watch" ? "On watch" : "Verified"}
+            >
               <ShieldCheck size={20} />
             </span>
             <i className="pin destination" style={{ top: y + "%" }} />

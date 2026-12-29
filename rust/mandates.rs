@@ -96,6 +96,10 @@ pub(crate) fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
         vec![]
     };
     for m in &mut extra {
+        // Bundled mandates follow the installed version. Leave user copies alone.
+        if m.built_in && m.settings.market_insights() {
+            m.question = crate::templates::market_instructions()?;
+        }
         m.shared_retention(&main);
         m.settings.validate()?;
     }

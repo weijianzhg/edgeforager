@@ -100,8 +100,12 @@ fi
         let news = json!(news);
         let coverage = json!({"topics":5,"missing":missing,"items":5-missing,"retries":missing,
             "request_errors":missing*2,"parse_errors":0,"empty":0,"private":"RAW_ERROR"});
-        let o = Command::new(&analyst)
-            .env_clear()
+        let mut cmd = Command::new(&analyst);
+        cmd.env_clear();
+        if dir.join("node").exists() {
+            cmd.env("EDGEFORAGER_REVIEW_MODEL", "local-fixture");
+        }
+        let o = cmd
             .env("EDGEFORAGER_ROOT", dir.join("no checkout"))
             .env("HOME", &dir)
             .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
@@ -190,6 +194,32 @@ fn kalshi_cpi_suppresses_week_old_price_and_recovers_on_fresh_trades() -> Result
     assert!(text.contains("YES 56¢ → 47¢ · Trades"));
     assert!(text.contains("https://kalshi.com/markets/kxcpi/cpi/kxcpi-27may\n"));
     assert!(!text.contains("https://kalshi.com/markets/kxcpi\n"));
+    Ok(())
+}
+
+#[test]
+fn a_prediction_mandate_can_keep_a_qualified_move_on_watch() -> Result<()> {
+    let (tmp, run) = watcher("instant")?;
+    let path = tmp.path().join("node");
+    // Stub the embedded review host, leaving the watch, depth gates, audit
+    // and notification route intact. No real model or network required.
+    fs::write(
+        &path,
+        r#"#!/bin/sh
+input=$(cat)
+case "$input" in *notifications*) exit 2;; esac
+case "$input" in *PRIVATE*) ;; *) exit 3;; esac
+case "$input" in *event0*) ;; *) exit 4;; esac
+echo '{"alert":[],"watch":[[{"subject":"event0","field":"pct","value":17.5}]],"reviewed":1,"invalid":0,"rejected":0}'
+"#,
+    )?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    run(110, 400000, 400000)?;
+    let result = run(90, 470000, 340000)?;
+    assert_eq!(result["event_moves"]["triggered"], 1);
+    assert_eq!(result["event_moves"]["selected"], 0);
+    assert_eq!(result["attention"]["watch"], json!([["event0.pct"]]));
+    assert!(!tmp.path().join("outbox").exists());
     Ok(())
 }
 

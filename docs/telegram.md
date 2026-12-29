@@ -45,4 +45,6 @@ Open **Findings** and select **Start research** if monitoring is off. **Profile 
 
 With a paired Telegram chat, select **Immediate** and check **Include Market Insights alerts** under **Profile settings → Alerts**. Save with the owner code. The watcher needs Node 24 or later on its path. This applies to all enabled Market Insights watches, including custom copies. The dashboard and Telegram treat additional USD crypto pairs as continuous markets and additional equity symbols as US stocks. Uncheck the option and save to stop these messages while keeping the dashboard running. The demo’s simulated readings never send messages.
 
-The first live scan establishes the baseline. Later scans check for new, recent groups using the same rules as the dashboard. Overlapping updates to an existing group stay on the dashboard. Messages respect private reminders and the quote age limit. Market Insights is excluded from daily digests.
+With [local mandate review](mandates.md#optional-local-review), only confirmed AI alerts are eligible for delivery. Watch items and comparison rules stay on the dashboard. A failed review suspends these messages until a fresh baseline has been established.
+
+The first live scan establishes the baseline. Later scans check for new, recent groups using the same selection as the dashboard. Overlapping updates to an existing group stay on the dashboard. Messages respect private reminders and the quote age limit. Market Insights is excluded from daily digests.

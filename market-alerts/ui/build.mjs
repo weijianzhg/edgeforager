@@ -18,11 +18,7 @@ await build({
   outfile: out + "market.js",
 });
 await build({
-  stdin: {
-    contents:
-      'import {changes} from "../telegram.mjs"; import {readFileSync} from "node:fs"; const {before,scan}=JSON.parse(readFileSync(0,"utf8")); console.log(JSON.stringify(changes(before,scan)));',
-    resolveDir: process.cwd(),
-  },
+  entryPoints: ["../../attention/host.mjs"],
   bundle: true,
   platform: "node",
   format: "cjs",

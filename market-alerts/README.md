@@ -41,6 +41,21 @@ A name or ID works. Multiple mandates may coexist. Run one scanner per selected 
 
 The interval controls polling from 60 to 86400 seconds. The observations are always completed five-minute bars. This scanner uses only the quote symbols and interval. Free text, news feeds and model instructions cannot change the rules. Supported instruments are US shares using the NYSE calendar, USD crypto pairs and the seven futures in the template. Use distinct base tickers. Session tables cover 2026–28. The eight related pairs are listed in rules.ts. Other shares receive single-market checks.
 
+## Compare mandate review with the rules
+
+[Enable local review](../docs/mandates.md#optional-local-review) to let the watcher use the mandate instructions. To test the same reviewer without changing a running watch or sending messages, run the following from the checkout.
+
+```sh
+node market-alerts/run.mjs --mandate market-insights --review-history --out day.json
+node market-alerts/compare.mjs --replay day.json --model my-local-model
+```
+
+Use `--mandate path/to/template.json` on both commands for a custom five-minute watch. The snapshot fixes the symbols and times. The second command takes the question, method and invalidation text from the selected template, defaulting to Market Insights. It ignores saved answers, prints a summary and lists the exact references per close. Keep this output and the snapshot private. Sampling settings are fixed, but model results may vary.
+
+With review enabled, the collector requests a month of five-minute history for non-crypto instruments. Each retained bar can carry the median volume and sample count from up to 20 earlier dates at that UTC time in the preceding 30 days. The rolling snapshot keeps only one day of bars. This comparison may mix session times around daylight saving changes. No rule blocks a particular trading hour.
+
+The replay steps through 288 closes with only the history available up to each close. It cannot reconstruct actual feed arrival delays or earlier warm-up data. Live scans review newly available closes up to 15 minutes late. The first scan is silent. Consecutive findings about the same set of instruments update one card. The summary also applies that same grouping to the rule windows in `ruleCardsWithAiGrouping` and counts distinct five-minute closes for each approach. Overlap means at least one shared ticker at the same five-minute close anywhere in either card. A single card can match multiple cards, even when the reasons differ. These counts precede delivery settings and cooldowns.
+
 ## Replay or compare models
 
 ```sh
@@ -52,7 +67,7 @@ node --test market-alerts/*.test.mjs
 
 Save a copy before the next scan if you need that precise window. A replay needs only the version, intervalSeconds, ordered universe, end and rows. It discards all previous decisions and notes. The cutoff and bar times are UTC close indices in units of 300,000 milliseconds. Compare `alertHash` for the exact ordered alert payload including windows, values and priorities. Replays use the same rule version and saved observations. Provider delays, revisions and gaps can change fresh scans. Missing symbols appear in `missing`.
 
-A model is optional in every mode. With `--model`, the scanner sends qualitative observations to a loopback chat-completions server, with temperature zero and a fixed seed. It publishes the numerical result first. A text filter rejects long answers, figures and some unsupported claims or advice. A rejected sentence gets one shorter retry. It cannot guarantee the correctness of prose. Without a usable response the note contains a rule summary and has no model field. Model output never controls eligibility, ordering or identity. Archive the original file to retain the exact wording.
+The separate `run.mjs --model` option only explains rule results. With this option, the scanner sends qualitative observations to a loopback chat-completions server, with temperature zero and a fixed seed. It publishes the numerical result first. A text filter rejects long answers, figures and some unsupported claims or advice. A rejected sentence gets one shorter retry. It cannot guarantee the correctness of prose. Without a usable response the note contains a rule summary and has no model field. Model output never controls eligibility, ordering or identity. Archive the original file to retain the exact wording.
 
 ## What qualifies in market-alerts-v1
 

@@ -79,6 +79,7 @@ export function sample(end: number): Market[] {
 }
 
 export type Scan = {
+  attention?: { pending?: boolean; scans?: import("./attention").ReviewScan[] | null; unavailable?: boolean };
   end: number;
   rows: Market[];
   status: "complete" | "paused";
@@ -105,9 +106,7 @@ export function liveRows(scan: Pick<Scan, "universe" | "rows" | "end">, now = sc
     };
     const bars = (scan.rows.find((r) => r.id === market.id)?.bars ?? []).filter(
       (b) =>
-        b.t > now - 288 &&
-        b.t <= scan.end &&
-        ["Open", "24/7"].includes(session(market.group, b.t - 1).state),
+        b.t > now - 288 && b.t <= scan.end && ["Open", "24/7"].includes(session(market.group, b.t - 1).state),
     );
     return { ...market, bars };
   });
@@ -141,6 +140,9 @@ export function moveLabel(s: Signal) {
 }
 
 export function describe(s: Signal): string[] {
+  if (s.attention) {
+    return [s.attention.ids.join(" · "), s.attention.labels.join(" · ")];
+  }
   if (s.windows) {
     const latest = s.windows[0];
     const peak = largestMove(s.windows);

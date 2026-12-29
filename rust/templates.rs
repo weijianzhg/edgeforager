@@ -229,7 +229,7 @@ impl Template {
                 }
                 notes.push(format!("Yahoo Finance quotes for {}", symbols.join(", ")));
                 if *market_insights {
-                    notes.push("Market Insights collects five-minute bars. The local dashboard applies fixed rules without a model.".into());
+                    notes.push("Market Insights collects five-minute bars. Fixed rules run without a model. An optional local reviewer selects findings using the instructions.".into());
                     return notes;
                 }
                 for (key, url) in RSS {
@@ -242,7 +242,7 @@ impl Template {
                 }
             }
             Feeds::PriceAlerts { news } => {
-                notes.push("Polymarket and Kalshi price and depth checks can make hundreds of requests per scan. Fixed rules run without a model. Template text cannot change thresholds.".into());
+                notes.push("Polymarket and Kalshi price and depth checks can make hundreds of requests per scan. Fixed rules run without a model. An optional local reviewer can narrow qualifying alerts.".into());
                 if *news {
                     notes.push(format!(
                         "Google News searches for {}",
@@ -284,6 +284,10 @@ impl Template {
         }
         Ok(())
     }
+}
+
+pub(crate) fn market_instructions() -> Result<String> {
+    Ok(read_template("market-insights")?.instructions())
 }
 
 pub(crate) fn market_starter(retention_days: u64) -> Result<mandates::Mandate> {

@@ -24,6 +24,7 @@ import {
 } from "./monitor";
 import { ObservedPairs, Connections, colour, priceTint, slots, sources } from "./connections";
 import { Evidence, type Detail } from "./evidence";
+import { attentionCards } from "./attention";
 import { facts } from "../facts.mjs";
 import recording from "./notes.json";
 import "./insights.css";
@@ -142,7 +143,7 @@ function Card({ s, show }: { s: Signal; show: () => void }) {
         <strong>{title}</strong>
         <span className="summary">{summary}</span>
         <span className="evidence">
-          <ShieldCheck size={15} /> Verified <span className="grow" />
+          <ShieldCheck size={15} /> {s.kind === "Watch" ? "On watch" : "Verified"} <span className="grow" />
           {"Why & evidence"} <ArrowRight size={14} />
         </span>
       </button>
@@ -234,19 +235,26 @@ function useLocalSnapshot(local: boolean) {
           snapshot.explanations = Object.fromEntries(
             result.alerts.map((card) => [card.key, { text: facts(card, snapshot.rows).join(" ") }]),
           );
-          const ids = result.reviews.map((r) => r.key);
-          if (previous) {
+          const ai = snapshot.attention ? attentionCards(snapshot, false, now) : undefined;
+          const ids = (ai ?? result.reviews).map((r) => r.key);
+          if (previous && !snapshot.attention?.pending) {
             const cards = result.alerts;
-            const incoming = newAlert(cards, previous, now);
+            const incoming = ai
+              ? ai.find((a) => recent(a, now) && !previous!.has(a.key))
+              : newAlert(cards, previous, now);
             if (incoming) setNewKey(incoming.key);
           }
-          previous = new Set(ids);
+          if (!snapshot.attention?.pending) previous = new Set(ids);
           setAsOf(now);
           setScan(snapshot);
           setMessage(
-            now - snapshot.end > Math.max(2, snapshot.intervalSeconds / 300 + 1)
-              ? "Scan delayed. Check the times on individual readings."
-              : "",
+            snapshot.attention?.pending
+              ? "Waiting for local review."
+              : snapshot.attention?.unavailable
+                ? "Local review unavailable. Alerts are withheld. Rules remain available."
+                : now - snapshot.end > Math.max(2, snapshot.intervalSeconds / 300 + 1)
+                  ? "Scan delayed. Check the times on individual readings."
+                  : "",
           );
         }
       } catch {
@@ -276,6 +284,7 @@ function MarketView({
   switchMode: (live: boolean) => void;
 }) {
   const { scan, message, asOf, newKey } = useLocalSnapshot(local);
+  const [view, setView] = useState("AI alerts");
   const [tick, setTick] = useState(start);
   const [newest, setNewest] = useState(false);
   const [page, setPage] = useState(0);
@@ -289,23 +298,30 @@ function MarketView({
     if (scan?.result) return scan.result;
     return evaluate(rows, tick);
   }, [rows, scan, tick]);
-  const ranked = result.alerts.map((s) => {
-    if (scan) return s;
-    // A single update may qualify on multiple horizons. Show the shortest
-    // current one first so the graph includes its price and volume evidence.
-    const windows = s.windows
-      ?.map((w) => ({ ...w, demo: true }))
-      .sort((a, b) => b.t - a.t || (a.minutes ?? 5) - (b.minutes ?? 5));
-    const latest = windows?.[0] ?? s;
-    return { ...latest, key: s.key, priority: s.priority, windows, demo: true };
-  });
+  const ai = !!scan?.attention && view !== "Rules";
+  const ranked =
+    ai && scan
+      ? attentionCards(scan, view === "Watch", asOf)
+      : result.alerts.map((s) => {
+          if (scan) return s;
+          // A single update may qualify on multiple horizons. Show the shortest
+          // current one first so the graph includes its price and volume evidence.
+          const windows = s.windows
+            ?.map((w) => ({ ...w, demo: true }))
+            .sort((a, b) => b.t - a.t || (a.minutes ?? 5) - (b.minutes ?? 5));
+          const latest = windows?.[0] ?? s;
+          return { ...latest, key: s.key, priority: s.priority, windows, demo: true };
+        });
   if (newest) ranked.sort((a, b) => b.t - a.t);
+  else if (ai) ranked.sort((a, b) => a.attention!.rank - b.attention!.rank || b.t - a.t);
   const fresh = ranked.filter((s) => recent(s, asOf)).length;
   const pages = Math.max(1, Math.ceil(ranked.length / 4));
   const at = Math.min(page, pages - 1);
   const visible = ranked.slice(at * 4, at * 4 + 4);
   const latest = ranked.find((s) =>
-    scan ? recent(s, asOf) && s.key === newKey : s.t === end && (s.windows ?? [s]).every((w) => w.t === end),
+    scan
+      ? s.kind !== "Watch" && recent(s, asOf) && s.key === newKey
+      : s.t === end && (s.windows ?? [s]).every((w) => w.t === end),
   );
   const latestKey = latest?.key;
   const notify = latest && dismissed !== latest.key && !detail;
@@ -315,6 +331,7 @@ function MarketView({
       market,
       rows,
       local: !!scan,
+      ai,
       end: scan ? asOf : end,
       intervalSeconds: scan?.intervalSeconds,
       explanation: signal && (scan ? scan.explanations?.[signal.key] : recordedNote(signal.key)),
@@ -382,15 +399,33 @@ function MarketView({
             <small>24h change</small>
           </div>
           <div className="heading middle" data-status={status}>
-            <button className="review" onClick={() => open()}>
-              <img src="/mo.png" width={49} height={49} alt="Mo" />
-              {result.candidates.length} checked <ArrowRight size={14} />
-              {result.reviews.length} qualified
-            </button>
+            {scan?.attention ? (
+              <div className="reviewTabs" role="group" aria-label="Review results">
+                {["AI alerts", "Watch", "Rules"].map((v) => (
+                  <button
+                    key={v}
+                    aria-pressed={view === v}
+                    onClick={() => {
+                      setView(v);
+                      setPage(0);
+                      setNewest(false);
+                    }}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button className="review" onClick={() => open()}>
+                <img src="/mo.png" width={49} height={49} alt="Mo" />
+                {result.candidates.length} checked <ArrowRight size={14} />
+                {result.reviews.length} qualified
+              </button>
+            )}
           </div>
           <div className="heading feedTitle">
             <Bell size={18} />
-            <h2>Alerts</h2>
+            <h2>{ai && view === "Watch" ? "On watch" : "Alerts"}</h2>
             <span className="count">{ranked.length}</span>
             {scan && <small>{fresh} recent</small>}
             <div className="grow" />
@@ -458,13 +493,15 @@ function MarketView({
             {!visible.length && (
               <div className="quiet">
                 <ShieldCheck size={26} />
-                <h2>No verified alerts</h2>
+                <h2>{ai ? "Nothing flagged" : "No verified alerts"}</h2>
                 <p>
-                  {scan?.status === "paused"
-                    ? "Scanning is paused."
-                    : result.candidates.length
-                      ? "No signals met all the rules."
-                      : "No readings crossed the thresholds."}
+                  {ai
+                    ? "The reviewer has no findings in this view. See Rules for the original checks."
+                    : scan?.status === "paused"
+                      ? "Scanning is paused."
+                      : result.candidates.length
+                        ? "No signals met all the rules."
+                        : "No readings crossed the thresholds."}
                 </p>
               </div>
             )}

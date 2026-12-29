@@ -80,8 +80,35 @@ pub(crate) fn check(
     if !current(m)? || epoch != control::epoch() {
         return Ok(json!({"paused":true}));
     }
+    let mut review = Value::Null;
+    if crate::attention::configured() && !rows(&moves).is_empty() {
+        let mut evidence = json!({});
+        for (i, item) in rows(&moves).iter().enumerate() {
+            let mut event = item.clone();
+            // Provider quotes and sizes use millionths. Expose their units
+            // without changing any of the original price or depth checks.
+            event["units"] = json!(
+                "before, after and depth ask [price, shares] in millionths. pct is relative percent change. Times are Unix seconds."
+            );
+            evidence[format!("event{i}")] = event;
+        }
+        let result = crate::attention::review_rows(&m.question, evidence);
+        review = crate::attention::summary(&result);
+        moves = json!(
+            rows(&moves)
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| crate::attention::selected(&result, &format!("event{i}")))
+                .map(|(_, v)| v)
+                .collect::<Vec<_>>()
+        );
+        stats["selected"] = json!(rows(&moves).len());
+    }
+    if !current(m)? || epoch != control::epoch() {
+        return Ok(json!({"paused":true}));
+    }
     let mut receipts = vec![];
-    let mut failed = false;
+    let mut failed = review["unavailable"] == true;
     let mut sent = 0;
     if !rows(&moves).is_empty() {
         let transition = crate::digest(moves.to_string());
@@ -159,6 +186,9 @@ pub(crate) fn check(
     stats["sent"] = json!(sent);
     stats["delivery"] = json!(receipts);
     let mut row = json!({"event_moves":stats,"verdict":"PRICE_CHECK"});
+    if !review.is_null() {
+        row["attention"] = review;
+    }
     if partial {
         row["status"] = json!("Missing prices");
     }

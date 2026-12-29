@@ -39,6 +39,26 @@ Fresh setup offers Market Insights and Polymarket and Kalshi together. To add Ma
 
 Live scans use OpenShell. The starter watches run without a model. Other quote and Base research also need a [model](private-model.md). A hosted model can receive your private instructions and evidence and incur charges. Providers can see public inputs, your IP address and request timing. If FRED is disabled, installation of the inflation example stops. Provider access governs connector actions such as FRED. The built-in Yahoo quote feed operates separately and stays available if you disable the Yahoo connector. Review [provider access](sources.md#choose-data-providers) or select another template.
 
+## Optional local review
+
+Write what warrants an interruption, what to keep watching and what would make the finding routine. Choose the feeds and scan interval as usual. For example, “Tell me when activity in bank shares stands out against the same time on prior days, with consistent moves across related shares. Keep isolated volume spikes on watch.” Make a copy to change a built-in mandate. Built-in Market Insights instructions follow the installed version.
+
+Enable review once for the watcher process. Use Node 24 or later and a trusted local OpenAI-compatible chat server that supports JSON responses. Replace the model name with the one your server exposes.
+
+```sh
+export EDGEFORAGER_REVIEW_MODEL=my-local-model
+export EDGEFORAGER_REVIEW_URL=http://127.0.0.1:18291/v1/chat/completions
+edgeforager watch
+```
+
+The URL shown is the default. Only loopback HTTP endpoints are accepted. The server receives the mandate and selected feed data, including untrusted provider content. Check its logging and forwarding settings. No model credentials or delivery settings are needed in a mandate. Leave the model variable unset for the existing behavior.
+
+- **Market Insights** reviews fresh completed bars across the watch, including readings below the rule thresholds. Select **Live** and switch between **AI alerts**, **Watch** and **Rules**. [Compare a full day locally](../market-alerts/README.md#compare-mandate-review-with-the-rules).
+- **Prediction prices** reviews moves after the existing price and depth checks. **Research** reviews validated findings before delivery. The reviewer can narrow either set. Existing validation, expiry and delivery settings still apply.
+- **Provider-only mandates** record picks in the local run history. They remain local. Check **Profile settings → Alerts** for the latest evidence references.
+
+The model ranks findings by citing fields from the scan. Code checks references and supplies the values. Another pass by the same model can reject an interruption. This is a judgment call and both passes can be wrong. Watch items stay quiet. Invalid citations are discarded. An unavailable reviewer withholds notifications for that review and surfaces a status in the run history.
+
 ## Make a local template
 
 Save this as `bank-watch.json` in a directory called `my-mandates`.
@@ -78,7 +98,7 @@ Use a directory dedicated to templates. Search validates every top-level `.json`
 | `price_alerts` | Set `news` to `true` or `false`. The [fixed scanner](operations.md#prediction-market-price-alerts) can make hundreds of requests per scan. Optional news uses fixed Google News topics. The rules run without a model and the written instructions cannot change thresholds. |
 | `base` | Supply only the kind. The collector asks the Base RPC service for two standard quote sizes and can [sample again after a gap](operations.md#collection-during-analysis). |
 
-For fixed dashboard alerts, use `"market_insights": true` in the `quotes` feed with supported stock and commodity symbols only. Omit other feeds and benchmarks. The schedule sets the polling interval. The source bars always cover five minutes.
+For dashboard alerts, use `"market_insights": true` in the `quotes` feed with supported stock and commodity symbols only. Omit other feeds and benchmarks. The schedule sets the polling interval. The source bars always cover five minutes.
 
 For other `quotes` templates, optionally supply `rss` as an array of [built-in feed IDs](../rust/plan.rs) such as `cpi` or `fed`. Use `fred` for up to 34 distinct series IDs such as `CPIAUCSL` or `DGS10`. Each ID accepts 1–32 uppercase ASCII letters, digits or underscores. Each series becomes a public FRED signal request. The scanner checks provider permissions when saving and enabling the mandate.
 

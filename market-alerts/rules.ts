@@ -4,7 +4,13 @@ export const ruleVersion = "market-alerts-v1";
 export type Market = { id: string; group: string; bars: Bar[] };
 export const change = (a: number, b: number) => (b / a - 1) * 100;
 
-export type Bar = { t: number; p: number; volume?: number; spread?: number };
+export type Bar = {
+  slot?: { count: number; median: number };
+  t: number;
+  p: number;
+  volume?: number;
+  spread?: number;
+};
 export const sourceSymbol = (m: Pick<Market, "id" | "group">) =>
   m.group === "Crypto"
     ? m.id + "-USD"
@@ -73,7 +79,15 @@ export type Signal = {
   t: number;
   id: string;
   pair?: string;
-  kind: "Joint move" | "Price" | "Volume" | "Spread" | "Correlation";
+  attention?: {
+    facts: import("./ui/attention").Fact[];
+    ids: string[];
+    first: number;
+    rank: number;
+    context: string;
+    labels: string[];
+  };
+  kind: "AI alert" | "Watch" | "Joint move" | "Price" | "Volume" | "Spread" | "Correlation";
   minutes?: 5 | 15 | 60;
   transition?: "strengthening" | "breaking" | "reversal";
   move: number;
@@ -95,7 +109,7 @@ const meets = (value: number, threshold: number) => value >= threshold - 1e-12;
 export const priceWindows = [5, 15, 60] as const;
 
 export function evidenceLength(s: Signal, id: string) {
-  if (s.kind === "Correlation") return 25;
+  if (s.attention || s.kind === "Correlation") return 25;
   if ((s.volume || s.spread) && (id === s.id || s.otherVolume)) return 13;
   return (s.minutes ?? 5) / 5 + 1;
 }

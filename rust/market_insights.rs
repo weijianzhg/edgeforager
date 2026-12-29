@@ -15,6 +15,14 @@ struct Bar {
     p: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     volume: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slot: Option<Slot>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Slot {
+    count: u8,
+    median: f64,
 }
 
 pub fn capture(plan: &Plan, data: &Value, id: &str) -> Result<Value> {
@@ -36,7 +44,12 @@ pub fn capture(plan: &Plan, data: &Value, id: &str) -> Result<Value> {
         let mut bars: Vec<Bar> = serde_json::from_value(series["bars"].clone())?;
         bars.retain(|b| b.t > end - 288 && b.t <= end && b.p > 0.);
         ensure!(
-            bars.windows(2).all(|w| w[0].t < w[1].t),
+            bars.windows(2).all(|w| w[0].t < w[1].t)
+                && bars
+                    .iter()
+                    .all(|b| b.slot.as_ref().is_none_or(|v| plan.same_time_history
+                        && (1..=20).contains(&v.count)
+                        && v.median >= 0.)),
             "Invalid market bar order"
         );
         if bars.is_empty() {
@@ -75,7 +88,20 @@ fn legacy(m: &Mandate) -> Option<Value> {
     (old["revision"] == m.revision()).then(|| old["snapshot"].take())
 }
 
+fn review_path(m: &Mandate) -> std::path::PathBuf {
+    state()
+        .join("attention")
+        .join(format!("{}.json", digest(&m.id)))
+}
+
+fn saved_review(m: &Mandate) -> Option<Value> {
+    let saved = read_json(review_path(m)).ok()?;
+    (saved["revision"] == m.revision() && saved["epoch"] == crate::control::epoch())
+        .then_some(saved)
+}
+
 pub(crate) struct Shared {
+    review: bool,
     previous: HashMap<String, Arc<Value>>,
 }
 
@@ -85,21 +111,32 @@ impl Shared {
         let mut cache = snapshots::Batch::default();
         let mut previous = HashMap::new();
         let mut active = vec![];
+        let review = notify && crate::attention::configured();
         let notify = notify && telegram_enabled(&crate::profile()?["notifications"]);
         for m in due.iter().flatten() {
             if crate::mandates::current(&m.id, &m.revision())?.is_none() {
                 continue;
             }
-            if notify && let Some(old) = cache.load(m)?.or_else(|| legacy(m).map(Arc::new)) {
+            if (notify || review)
+                && let Some(old) = cache.load(m)?.or_else(|| legacy(m).map(Arc::new))
+            {
                 previous.insert(m.id.clone(), old);
             }
             active.push(m);
         }
+        let mut tagged;
+        let snapshot = if review {
+            tagged = snapshot.clone();
+            tagged["reviewRequested"] = json!(true);
+            &tagged
+        } else {
+            snapshot
+        };
         snapshots::publish(&active, snapshot)?;
         for m in active {
             let _ = std::fs::remove_file(legacy_path(m));
         }
-        Ok(Self { previous })
+        Ok(Self { previous, review })
     }
 
     pub fn report(&self, m: &Mandate, snapshot: &Value) -> Result<Value> {
@@ -107,11 +144,56 @@ impl Shared {
         let requested = crate::rows(&snapshot["universe"]).len();
         let mut row = json!({"market_insights":{"received":count,"requested":requested}});
         let max_gap = (m.settings.interval.div_ceil(300) as i64 + 3).min(287);
-        if let Some(previous) = self.previous.get(&m.id)
-            && let Some(t) = previous["end"].as_i64()
-            && (0..=max_gap)
-                .contains(&(snapshot["end"].as_i64().context("Missing market time")? - t))
-            && let Err(e) = crate::decisions::market::notify(m, previous, snapshot, &mut row)
+        let end = snapshot["end"].as_i64().context("Missing market time")?;
+        let previous = self.previous.get(&m.id).filter(|s| {
+            s["end"]
+                .as_i64()
+                .is_some_and(|t| (0..=max_gap).contains(&(end - t)))
+        });
+        let epoch = crate::control::epoch();
+        let mut reviewed = None;
+        if self.review {
+            let old = saved_review(m).unwrap_or_default();
+            // Do not notify on the first review, after a pause, or after a
+            // failed review. A fresh baseline is needed even with old quotes.
+            let prior = previous.filter(|s| old["end"] == s["end"] && old["scans"].is_array());
+            let request = json!({"before":prior.map(|v|v.as_ref()),"scan":snapshot,
+                "history":crate::rows(&old["scans"])});
+            let result = crate::attention::assess(&m.question, request);
+            if epoch != crate::control::epoch()
+                || crate::stopping()
+                || crate::mandates::current(&m.id, &m.revision())?.is_none()
+            {
+                return Ok(json!({"paused":true}));
+            }
+            let mut saved = json!({"revision":m.revision(),"epoch":epoch,"end":end});
+            if let Ok(result) = result {
+                saved["scans"] = result["scans"].clone();
+                if let Some(last) = crate::rows(&result["scans"]).last() {
+                    row["attention"] = crate::attention::summary(last);
+                }
+                reviewed = Some(result);
+            } else {
+                saved["unavailable"] = json!(true);
+                row["attention"] = json!({"unavailable":true});
+                row["status"] = json!("Review unavailable");
+            }
+            crate::save_json(review_path(m), &saved)?;
+            if reviewed.is_none() {
+                return Ok(row);
+            }
+        } else {
+            let _ = std::fs::remove_file(review_path(m));
+        }
+        if let Some(previous) = previous
+            && let Err(e) = crate::decisions::market::notify(
+                m,
+                previous,
+                snapshot,
+                reviewed.as_ref(),
+                &mut row,
+                epoch,
+            )
         {
             eprintln!("Market notification failed: {e}");
             row["status"] = json!("Alert delivery incomplete");
@@ -150,6 +232,8 @@ struct View<'a> {
     snapshot: &'a Value,
     #[serde(rename = "intervalSeconds")]
     interval: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attention: Option<Value>,
 }
 
 fn latest(m: &Mandate) -> Result<Vec<u8>> {
@@ -168,6 +252,10 @@ fn latest(m: &Mandate) -> Result<Vec<u8>> {
         return Ok(serde_json::to_vec(&View {
             snapshot: &snapshot,
             interval: m.settings.interval,
+            attention: saved_review(m)
+                .filter(|s| snapshot["reviewRequested"] == true && s["end"] == snapshot["end"])
+                .map(|s| json!({"scans":s["scans"],"unavailable":s["unavailable"]==true}))
+                .or_else(|| (snapshot["reviewRequested"] == true).then(|| json!({"pending":true}))),
         })?);
     }
     Ok(serde_json::to_vec(&json!({"status":"waiting"}))?)

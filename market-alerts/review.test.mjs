@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { assess, localReviewer, review } from "../attention/review.mjs";
+import { compare } from "./compare.mjs";
+import { completedBars } from "./market-data.mjs";
+import { observations, reviewMarket } from "./review.mjs";
+
+const evidence = { rows: { station: { wind: 11, rain: 0 }, satellite: { cloud: true } } };
+test("a mandate can select non-market evidence, with only cited values surviving verification", async () => {
+  const ask = async (_, input) => {
+    assert.deepEqual(input.evidence, evidence);
+    if (input.proposed) {
+      assert.deepEqual(input.proposed, [["station.wind"], ["station.rain"]]);
+      return { keep: [0], text: "untrusted prose" };
+    }
+    return {
+      alert: input.mandate === "Wind" ? [["station.wind"], ["station.rain"], ["station.madeUp"]] : [],
+      watch: [["station.wind"], ["satellite.cloud"]],
+    };
+  };
+  const result = await assess("Wind", evidence, ask);
+  assert.deepEqual(result, {
+    alert: [[{ subject: "station", field: "wind", value: 11 }]],
+    watch: [[{ subject: "satellite", field: "cloud", value: true }]],
+    rejected: 1,
+    invalid: 2,
+    reviewed: 2,
+  });
+  assert.equal((await assess("Rain", evidence, ask)).alert.length, 0);
+});
+
+test("invalid replies cannot promote a watch or invent a finding", async () => {
+  const draft = { alert: [["station.wind"]], watch: [["satellite.cloud"]] };
+  for (const keep of [[0, 0], [1], ["0"], null]) {
+    await assert.rejects(
+      review("Wind", evidence, async (_, v) => (v.proposed ? { keep } : draft)),
+      /Invalid verification/,
+    );
+  }
+  for (const url of ["https://example.com", "http://127.0.0.1.example.com", "http://key@localhost"])
+    assert.throws(() => localReviewer("x", url), /loopback/);
+});
+
+const end = Date.parse("2026-12-29T15:45Z") / 300000;
+const scan = (t = end) => ({
+  end: t,
+  universe: ["DOGE-USD"],
+  rows: [{ id: "DOGE", bars: Array.from({ length: 5 }, (_, i) => ({ t: t - 4 + i, p: 100 + i / 100 })) }],
+});
+const select = async (_, v) => (v.proposed ? { keep: [0] } : { alert: [["DOGE.p5"]], watch: [["DOGE.p15"]] });
+
+test("review includes small moves, no future observations, no bridging gaps", () => {
+  const s = scan();
+  assert.equal(observations(s, end - 1).rows.DOGE.price, 100.03);
+  s.rows[0].bars.splice(3, 1);
+  const { DOGE } = observations(s).rows;
+  assert.equal(DOGE.p5, undefined);
+  assert.equal(DOGE.p15, undefined);
+  assert.equal(observations(s, end - 1).rows.DOGE, undefined);
+});
+
+test("same-time context uses earlier dates only and adds no extra retained bars", () => {
+  const m = { group: "Stocks", id: "ABC" };
+  const key = (t) => new Date((t - 1) * 300000).toISOString();
+  const volumes = {
+    [key(end + 288)]: 9999,
+    [key(end)]: 500,
+    [key(end - 288)]: 100,
+    [key(end - 4 * 288)]: 200,
+  };
+  const prices = Object.fromEntries(Object.keys(volumes).map((k) => [k, 12]));
+  const data = { symbol: "ABC", market_time: end * 300, volumes, prices };
+  const bars = completedBars(m, data, end, true);
+  assert.equal(bars.length, 1);
+  assert.deepEqual(bars[0].slot, { median: 150, count: 2 });
+  assert.equal(completedBars(m, data, end)[0].slot, undefined);
+  const { ABC } = observations({ end, universe: ["ABC"], rows: [{ id: "ABC", bars }] }).rows;
+  assert.equal(ABC.slot, 3.333);
+  assert.equal(ABC.hour, undefined);
+});
+
+test("first review and restarts are quiet, fresh confirmed items send once, updates evolve", async () => {
+  const mandate = "Track small moves";
+  const first = await reviewMarket({ mandate, scan: scan(end - 1) }, async () => ({ alert: [], watch: [] }));
+  assert.deepEqual(first.items, []);
+  const next = await reviewMarket(
+    { mandate, before: scan(end - 1), scan: scan(), history: first.scans },
+    select,
+  );
+  assert.equal(next.items.length, 1);
+  assert.match(next.items[0].line, /DOGE 5m \+0.01%/);
+  assert.doesNotMatch(next.items[0].line, /15m/);
+  const repeat = await reviewMarket(
+    { mandate, before: scan(), scan: scan(), history: next.scans },
+    assert.fail,
+  );
+  assert.equal(repeat.items.length, 0);
+  const update = await reviewMarket(
+    { mandate, before: scan(), scan: scan(end + 1), history: next.scans },
+    select,
+  );
+  assert.equal(update.total, 1);
+  assert.equal(update.items.length, 0);
+  const veto = await reviewMarket({ mandate, before: scan(end - 1), scan: scan() }, (_, v) =>
+    v.proposed ? { keep: [] } : select(_, v),
+  );
+  assert.equal(veto.total, 0);
+  assert.deepEqual((await reviewMarket({ mandate, scan: scan() }, select)).items, []);
+});
+
+test("replay compares consolidated cards on the same instrument and close", () => {
+  const s = scan();
+  s.rows[0].bars.at(-1).p = 105;
+  const decisions = Array.from({ length: 288 }, (_, i) => ({
+    end: end - 287 + i,
+    alert: i >= 286 ? [["DOGE.p5"]] : [],
+    watch: [],
+    rejected: [],
+  }));
+  const { summary } = compare(s, decisions);
+  assert.equal(summary.confirmed, 2);
+  assert.equal(summary.aiAlerts, 1);
+  assert.equal(summary.aiMatched, 1);
+  assert.equal(summary.aiCloses, 2);
+  assert.equal(summary.ruleCloses, 1);
+  assert.equal(summary.ruleCardsWithAiGrouping, 1);
+  assert.equal(summary.ruleCardsMatched, 1);
+  decisions.pop();
+  assert.throws(() => compare(s, decisions), /Incomplete/);
+});

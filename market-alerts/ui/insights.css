@@ -295,3 +295,8 @@
   .insights .sourceSwitch button {padding:3px 5px;font-size:11px}
   .insights header:has(.sourceSwitch) .brand {font-size:14px}
 }
+
+.insights .reviewTabs {display:flex; gap:3px; padding:3px; background:#16162a; border:1px solid #373958; border-radius:10px}
+.insights .reviewTabs button {border-radius:7px; padding:6px 11px; font-size:13px; color:#c9c8e4}
+.insights .reviewTabs button[aria-pressed=true] {background:#39325c; color:white}
+.insights .notice {z-index:4}

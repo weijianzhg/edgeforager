@@ -4,8 +4,8 @@ import { execFile } from "node:child_process";
 import { readFile, writeFile, rename } from "node:fs/promises";
 import { parseArgs, promisify } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
-import { evaluate, ruleVersion, session, sourceSymbol } from "./rules.ts";
-import { completedBars, step } from "./market-data.mjs";
+import { evaluate, ruleVersion, sourceSymbol } from "./rules.ts";
+import { completedBars, market, step, validate } from "./market-data.mjs";
 import { digest, explainer, facts, fingerprint, acceptedText } from "./explain.mjs";
 
 const string = { type: "string" };
@@ -17,12 +17,13 @@ const { values: opt } = parseArgs({
     out: string,
     model: string,
     url: string,
+    "review-history": { type: "boolean" },
     watch: { type: "boolean" },
     help: { type: "boolean" },
   },
 });
 const usage =
-  "node market-alerts/run.mjs (--mandate TEMPLATE | --installed NAME_OR_ID | --replay SNAPSHOT) [--watch] [--out FILE] [--model NAME [--url LOCAL_ENDPOINT]]";
+  "node market-alerts/run.mjs (--mandate TEMPLATE | --installed NAME_OR_ID | --replay SNAPSHOT) [--watch] [--review-history] [--out FILE] [--model NAME [--url LOCAL_ENDPOINT]]";
 if (opt.help) {
   console.log(usage);
   process.exit(0);
@@ -40,19 +41,6 @@ const cli = async (...args) =>
     (await promisify(execFile)(process.env.EDGEFORAGER_BIN || "edgeforager", args, { timeout: 15000 }))
       .stdout,
   );
-
-function market(symbol) {
-  if (/^[A-Z0-9]+-USD$/.test(symbol)) return { id: symbol.slice(0, -4), group: "Crypto" };
-  if (/^(GC|SI|CL|NG|ZC|ZW|ZS)=F$/.test(symbol)) {
-    const id = symbol.slice(0, -2);
-    return {
-      id,
-      group: id.startsWith("Z") ? "Agriculture" : ["GC", "SI"].includes(id) ? "Metals" : "Energy",
-    };
-  }
-  if (/^[A-Z][A-Z0-9-]{0,9}$/.test(symbol)) return { id: symbol, group: "Stocks" };
-  throw Error("Unsupported instrument or calendar: " + symbol);
-}
 
 async function plan() {
   if (opt.replay) {
@@ -86,6 +74,7 @@ async function collect(markets, end) {
   const rows = [];
   for (const m of markets) {
     const symbol = sourceSymbol(m);
+    const history = opt["review-history"] && m.group !== "Crypto";
     try {
       const data = await cli(
         "sources",
@@ -93,11 +82,11 @@ async function collect(markets, end) {
         "yahoo",
         "get_history",
         "--params",
-        JSON.stringify({ symbol, period: "5d", interval: "5m", include_volume: true }),
+        JSON.stringify({ symbol, period: history ? "1mo" : "5d", interval: "5m", include_volume: true }),
         "--max-items",
         "1000",
       );
-      const bars = completedBars(m, data, end);
+      const bars = completedBars(m, data, end, history);
       if (bars.length) rows.push({ id: m.id, bars });
     } catch {
       console.error(symbol, "unavailable");
@@ -105,30 +94,6 @@ async function collect(markets, end) {
   }
   if (!rows.length) throw Error("No recent EdgeForager readings");
   return rows;
-}
-
-function validate(rows, markets, end) {
-  const seen = new Set();
-  for (const { id, bars } of rows) {
-    const m = markets.find((v) => v.id === id);
-    if (!m || seen.has(id) || !Array.isArray(bars)) throw Error("Invalid or duplicate market");
-    seen.add(id);
-    let last = end - 288;
-    for (const { t, p, volume, spread } of bars) {
-      if (
-        !Number.isSafeInteger(t) ||
-        t <= last ||
-        t > end ||
-        !Number.isFinite(p) ||
-        p <= 0 ||
-        !["Open", "24/7"].includes(session(m.group, t - 1).state) ||
-        (volume !== undefined && (m.group === "Crypto" || !Number.isSafeInteger(volume) || volume < 0)) ||
-        (spread !== undefined && (!Number.isFinite(spread) || spread <= 0))
-      )
-        throw Error("Invalid or out-of-session bar for " + id);
-      last = t;
-    }
-  }
 }
 
 async function save(data) {

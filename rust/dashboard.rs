@@ -404,6 +404,11 @@ fn summary(limit: usize, act: V) -> Result<V> {
             {
                 details.push_str(&format!("<p>{summary}</p>"));
             }
+            if let Some(selected) = stats.get("selected").and_then(V::as_u64) {
+                details.push_str(&format!(
+                    "<p>Local reviewer selected {selected} for attention.</p>"
+                ));
+            }
             if count("triggered") > 0
                 && let Some(id) = run["snapshot_id"].as_str().filter(|id| {
                     id.starts_with("events-rust-")

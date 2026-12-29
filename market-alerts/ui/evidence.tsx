@@ -25,6 +25,7 @@ export type Detail = {
   rows: Market[];
   local: boolean;
   end: number;
+  ai?: boolean;
   intervalSeconds?: number;
   explanation?: { model?: string; text: string };
 };
@@ -165,7 +166,19 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
         </p>
         {s ? (
           <>
-            {detail.explanation && (
+            {s.attention && (
+              <div className="why">
+                <h3>Evidence selected by the reviewer</h3>
+                <p>{s.attention.context}</p>
+                <small>
+                  {s.kind === "Watch"
+                    ? "On watch · no notification"
+                    : "A second review confirmed the interruption"}{" "}
+                  · {alertTime(s.t)} UTC
+                </small>
+              </div>
+            )}
+            {!s.attention && detail.explanation && (
               <div className="why">
                 <h3>Why this alert matters</h3>
                 <p>{detail.explanation.text}</p>
@@ -212,35 +225,40 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
                 </div>
               ))}
             </div>
-            <h3>What passed verification</h3>
-            <p>
-              {local && <>{alertTime(s.t)} UTC. </>}
-              {s.kind === "Correlation" ? (
-                <>
-                  Pearson correlation changed by {Math.abs(s.after! - s.before!).toFixed(2)} across two hours,
-                  meeting the {thresholds.shift} minimum. Each hour uses 12 matched five-minute returns.{" "}
-                  {s.transition === "breaking"
-                    ? "The pair fell out of the strong range."
-                    : s.transition === "reversal"
-                      ? "The pair switched between strong positive and negative correlation."
-                      : "The pair entered the strong range."}{" "}
-                  Strong means an absolute correlation of at least {thresholds.correlation}.
-                </>
-              ) : (
-                <>
-                  {s.kind === "Joint move"
-                    ? `Both prices moved at least ${thresholds.move}% over the same ${s.minutes ?? 5} minutes. `
-                    : s.kind === "Price"
-                      ? `The ${s.minutes ?? 5}-minute move reached at least ${thresholds.move}%. `
-                      : ""}
-                  {s.volume &&
-                    (s.otherVolume
-                      ? "Both volume readings independently reached at least 3× their previous 12 bars’ mean. "
-                      : "Volume reached at least 3× the previous 12 bars’ mean. ")}
-                  {s.spread && "The spread reached at least 2.5× the previous 12 bars’ mean."}
-                </>
-              )}
-            </p>
+            {!s.attention && (
+              <>
+                <h3>What passed verification</h3>
+                <p>
+                  {local && <>{alertTime(s.t)} UTC. </>}
+                  {s.kind === "Correlation" ? (
+                    <>
+                      Pearson correlation changed by {Math.abs(s.after! - s.before!).toFixed(2)} across two
+                      hours, meeting the {thresholds.shift} minimum. Each hour uses 12 matched five-minute
+                      returns.{" "}
+                      {s.transition === "breaking"
+                        ? "The pair fell out of the strong range."
+                        : s.transition === "reversal"
+                          ? "The pair switched between strong positive and negative correlation."
+                          : "The pair entered the strong range."}{" "}
+                      Strong means an absolute correlation of at least {thresholds.correlation}.
+                    </>
+                  ) : (
+                    <>
+                      {s.kind === "Joint move"
+                        ? `Both prices moved at least ${thresholds.move}% over the same ${s.minutes ?? 5} minutes. `
+                        : s.kind === "Price"
+                          ? `The ${s.minutes ?? 5}-minute move reached at least ${thresholds.move}%. `
+                          : ""}
+                      {s.volume &&
+                        (s.otherVolume
+                          ? "Both volume readings independently reached at least 3× their previous 12 bars’ mean. "
+                          : "Volume reached at least 3× the previous 12 bars’ mean. ")}
+                      {s.spread && "The spread reached at least 2.5× the previous 12 bars’ mean."}
+                    </>
+                  )}
+                </p>
+              </>
+            )}
             {story && (
               <>
                 <h3>Fictional headline · {clock(story.t)} UTC</h3>
@@ -251,7 +269,9 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
               </>
             )}
             {rows
-              .filter((r) => r.id === s.id || r.id === s.pair)
+              .filter((r) =>
+                s.attention ? s.attention.ids.includes(r.id) : r.id === s.id || r.id === s.pair,
+              )
               .map((r) => (
                 <Readings market={r} key={r.id} signal={s} local={local} />
               ))}
@@ -288,7 +308,17 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
                 ? `The mandate checks every ${detail.intervalSeconds === 300 ? "five minutes" : detail.intervalSeconds + " seconds"}. Quotes may be delayed. Volumes are checked for US shares and futures. This feed has no bid–ask spread. Recent alerts are from the last 15 minutes. Earlier bars remain available for 24 hours and never trigger new pop-ups.`
                 : "The replay advances five simulated minutes every eight seconds and loops after one hour. Prices, volumes, spreads and headlines are fictional."}
             </p>
-            <h3>Market checks</h3>
+            {detail.ai && (
+              <>
+                <h3>How the mandate guides review</h3>
+                <p>
+                  The local model selects evidence for your mandate from all available readings. A separate
+                  pass can veto interruptions. Watch items stay quiet. Volume comparisons use prior sessions
+                  at the same UTC time when available.
+                </p>
+              </>
+            )}
+            <h3>{detail.ai ? "Comparison rules" : "Market checks"}</h3>
             <p>
               A rise or fall of at least {thresholds.move}% over 5, 15 or 60 minutes triggers a check. A move
               alone needs 1.5%. A paired move or a volume or spread spike at the same close can qualify it at

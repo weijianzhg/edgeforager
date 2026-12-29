@@ -6,47 +6,14 @@ use crate::{
     mandates::{self, Mandate},
     now, state,
 };
-use std::{
-    io::{Seek, Write},
-    process::{Command, Stdio},
-    time::Duration,
-};
-use wait_timeout::ChildExt;
-
-fn evaluate(before: &Value, scan: &Value) -> Result<Value> {
-    let mut input = tempfile::tempfile()?;
-    serde_json::to_writer(
-        &mut input,
-        &[("before", before), ("scan", scan)]
-            .into_iter()
-            .collect::<std::collections::BTreeMap<_, _>>(),
-    )?;
-    input.flush()?;
-    input.rewind()?;
-    let mut output = tempfile::tempfile()?;
-    let mut child = Command::new("node")
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .args([
-            "--input-type=commonjs",
-            "--eval",
-            include_str!("market-notes.cjs"),
-        ])
-        .stdin(input)
-        .stdout(output.try_clone()?)
-        .stderr(Stdio::null())
-        .spawn()?;
-    let Some(status) = child.wait_timeout(Duration::from_secs(10))? else {
-        let _ = child.kill();
-        let _ = child.wait();
-        anyhow::bail!("Market rule timeout");
-    };
-    ensure!(status.success(), "Market rules failed");
-    output.rewind()?;
-    Ok(serde_json::from_reader(output)?)
-}
-
-pub(crate) fn notify(m: &Mandate, before: &Value, scan: &Value, row: &mut Value) -> Result<()> {
+pub(crate) fn notify(
+    m: &Mandate,
+    before: &Value,
+    scan: &Value,
+    reviewed: Option<&Value>,
+    row: &mut Value,
+    epoch: i64,
+) -> Result<()> {
     let n = notifications(&crate::profile()?["notifications"])?;
     if !crate::market_insights::telegram_enabled(&n)
         || n["channel"] != "telegram"
@@ -55,8 +22,10 @@ pub(crate) fn notify(m: &Mandate, before: &Value, scan: &Value, row: &mut Value)
     {
         return Ok(());
     }
-    let epoch = control::epoch();
-    let result = evaluate(before, scan)?;
+    let result = match reviewed {
+        Some(result) => result,
+        None => &crate::attention::run(&json!({"before":before,"scan":scan}))?,
+    };
     let stats = &mut row["market_insights"];
     stats["groups"] = result["total"].clone();
     stats["sent"] = json!(0);
