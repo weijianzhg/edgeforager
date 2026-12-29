@@ -201,15 +201,9 @@ impl Shared {
         } else {
             let _ = std::fs::remove_file(review_path(m));
         }
-        if let Some(previous) = previous
-            && let Err(e) = crate::decisions::market::notify(
-                m,
-                previous,
-                snapshot,
-                reviewed.as_ref(),
-                &mut row,
-                epoch,
-            )
+        if previous.is_some()
+            && let Some(reviewed) = reviewed.as_ref()
+            && let Err(e) = crate::decisions::market::notify(m, reviewed, &mut row, epoch)
         {
             eprintln!("Market notification failed: {e}");
             row["status"] = json!("Alert delivery incomplete");

@@ -1,19 +1,12 @@
-//! Opt-in Telegram delivery. Evaluate only public scan bars, using the exact
-//! dashboard rules. Keep authorization, dispatch and receipts on the host.
+//! Opt-in Telegram delivery for reviewed Market Insights alerts.
+//! Keep authorization, dispatch and receipts on the host.
 use super::*;
 use crate::{
     control,
     mandates::{self, Mandate},
     now, state,
 };
-pub(crate) fn notify(
-    m: &Mandate,
-    before: &Value,
-    scan: &Value,
-    reviewed: Option<&Value>,
-    row: &mut Value,
-    epoch: i64,
-) -> Result<()> {
+pub(crate) fn notify(m: &Mandate, result: &Value, row: &mut Value, epoch: i64) -> Result<()> {
     let n = notifications(&crate::profile()?["notifications"])?;
     if !crate::market_insights::telegram_enabled(&n)
         || n["channel"] != "telegram"
@@ -22,10 +15,6 @@ pub(crate) fn notify(
     {
         return Ok(());
     }
-    let result = match reviewed {
-        Some(result) => result,
-        None => &crate::attention::changes(before, scan)?,
-    };
     let stats = &mut row["market_insights"];
     stats["groups"] = result["total"].clone();
     stats["sent"] = json!(0);

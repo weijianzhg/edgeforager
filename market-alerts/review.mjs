@@ -120,15 +120,16 @@ export async function review(mandate, evidence, ask) {
 }
 
 export async function assess(mandate, evidence, ask) {
-  const result = await review(mandate, evidence, ask);
+  if (
+    typeof mandate !== "string" ||
+    !mandate.trim() ||
+    Buffer.byteLength(mandate) > 4096 ||
+    JSON.stringify(evidence).length > 48000
+  )
+    throw Error("Invalid mandate or oversized review");
   const facts = references(evidence.rows);
-  const expand = (findings) => findings.map((item) => item.map((key) => facts.get(key)));
-  return {
-    alert: expand(result.alert),
-    watch: expand(result.watch),
-    invalid: result.invalid,
-    reviewed: Object.keys(evidence.rows).length,
-  };
+  if (!facts.size) return { alert: [], watch: [], invalid: 0, reviewed: 0 };
+  return resolveReview(evidence, await ask(prompt, { mandate, evidence }));
 }
 
 const round = (n) => Math.round(n * 1000) / 1000;
@@ -301,11 +302,7 @@ export async function reviewMarket({ mandate, before, scan, history = [] }, ask)
   const { pending } = prepareMarket({ before, scan });
   const responses = {};
   for (const { t, evidence } of pending) {
-    const r = await assess(mandate, evidence, ask);
-    responses[String(t)] = {
-      alert: r.alert.map((g) => g.map((f) => f.subject + "." + f.field)),
-      watch: r.watch.map((g) => g.map((f) => f.subject + "." + f.field)),
-    };
+    responses[String(t)] = await ask(prompt, { mandate, evidence });
   }
   return applyMarket({ before, scan, history, responses });
 }

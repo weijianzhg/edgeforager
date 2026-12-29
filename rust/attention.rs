@@ -10,10 +10,6 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-pub(crate) fn changes(before: &Value, scan: &Value) -> Result<Value> {
-    run(&json!({"before":before,"scan":scan}))
-}
-
 fn run(request: &Value) -> Result<Value> {
     let mut input = tempfile::tempfile()?;
     serde_json::to_writer(&mut input, request)?;
