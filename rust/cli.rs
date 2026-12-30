@@ -116,6 +116,8 @@ enum Cmd {
     Validate(research::validation::Args),
     /// Manage and query the local Point-in-Time market & social data warehouse
     Warehouse(crate::warehouse::WarehouseArgs),
+    /// Run pure-Rust quantitative research tools (wavelet, kinematics, OFI, Bayes, backtest)
+    Quant(crate::quant::QuantArgs),
 }
 #[derive(Args, Default, PartialEq)]
 struct Collection {
@@ -344,6 +346,7 @@ fn shared(command: Cmd) -> Result<()> {
         Cmd::Backtest(a) => research::backtest(a)?,
         Cmd::ScorePanel(a) => research::score_panel(a)?,
         Cmd::Warehouse(a) => crate::warehouse::cli(a)?,
+        Cmd::Quant(a) => crate::quant::cli(a)?,
     }
     Ok(())
 }

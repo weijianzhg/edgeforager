@@ -33,6 +33,7 @@ mod movements;
 #[cfg_attr(not(analyst_host), allow(dead_code))]
 mod plan;
 mod public_text;
+mod quant;
 #[cfg(analyst_host)]
 mod recovery;
 #[cfg_attr(not(analyst_host), allow(dead_code))]

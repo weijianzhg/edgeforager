@@ -88,6 +88,7 @@ fn describe(call: &V, study: bool, warehouse: &mut Vec<Vec<String>>) -> V {
             "recall_lessons",
             "past_failures",
             "history",
+            "quant",
             "compare_sizes",
             "--help",
         ];
