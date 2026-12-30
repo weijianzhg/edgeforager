@@ -626,9 +626,7 @@ fn reason(
         let Some(body) = agent_choice else {
             return "agent-withheld";
         };
-        let heading = title
-            .as_deref()
-            .unwrap_or("EdgeForager · Research alert");
+        let heading = title.as_deref().unwrap_or("EdgeForager · Research alert");
         format!("{heading}\n{body}")
     } else {
         render(

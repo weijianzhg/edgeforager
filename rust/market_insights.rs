@@ -107,7 +107,12 @@ fn saved_plan(m: &Mandate) -> Option<Value> {
     let (saved, _) =
         crate::dashboard::reports::document(path.parent()?, path.file_name()?.to_str()?)?;
     (saved["revision"] == m.revision())
-        .then(|| saved.get("communication_plan").filter(|v| v.is_object()).cloned())
+        .then(|| {
+            saved
+                .get("communication_plan")
+                .filter(|v| v.is_object())
+                .cloned()
+        })
         .flatten()
 }
 
