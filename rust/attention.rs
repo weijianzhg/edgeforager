@@ -16,9 +16,13 @@ fn run(request: &Value) -> Result<Value> {
     input.flush()?;
     input.rewind()?;
     let mut output = tempfile::tempfile()?;
-    let mut child = Command::new("node")
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+    let mut cmd = Command::new("node");
+    cmd.env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default());
+    if let Some(home) = std::env::var_os("HOME") {
+        cmd.env("HOME", home);
+    }
+    let mut child = cmd
         .args([
             "--input-type=commonjs",
             "--eval",

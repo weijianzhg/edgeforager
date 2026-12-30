@@ -364,7 +364,7 @@ impl Analyst {
         let user = serde_json::to_string(input)?;
         ensure!(user.len() <= 52_000, "Oversized review input");
         let request = market_review_request(&self.0.spec, system, &user);
-        let (_, raw) = self.0.chat(request, Duration::from_secs(60))?;
+        let (_, raw) = self.0.chat(request, Duration::from_secs(120))?;
         let response: V = serde_json::from_slice(&raw)?;
         ensure!(
             response["choices"][0]["finish_reason"] == "stop",
