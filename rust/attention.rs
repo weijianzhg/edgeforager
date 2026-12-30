@@ -78,6 +78,9 @@ pub(crate) fn review_market(
     let prompt = prepared["prompt"]
         .as_str()
         .context("Missing review prompt")?;
+    let review_prompt = prepared["reviewPrompt"]
+        .as_str()
+        .context("Missing alert reviewer prompt")?;
     let mut responses = serde_json::Map::new();
     for item in rows(&prepared["pending"]) {
         let t = item["t"].as_i64().context("Missing close index")?;
@@ -88,7 +91,20 @@ pub(crate) fn review_market(
         if !rows(&item["recent_alerts"]).is_empty() {
             payload["recent_alerts"] = item["recent_alerts"].clone();
         }
-        let draft = analyst.review_json(prompt, &payload)?;
+        let mut draft = analyst.review_json(prompt, &payload)?;
+        if !rows(&draft["alert"]).is_empty() {
+            let mut review_payload = json!({
+                "mandate": mandate,
+                "evidence": item["evidence"],
+                "drafted_alerts": draft["alert"],
+            });
+            if let Some(plan) = communication_plan.filter(|v| v.is_object()) {
+                review_payload["communication_plan"] = plan.clone();
+            }
+            let checked = analyst.review_json(review_prompt, &review_payload)?;
+            ensure!(checked["alert"].is_array(), "Invalid alert review output");
+            draft["alert"] = checked["alert"].clone();
+        }
         responses.insert(t.to_string(), draft);
     }
     run(&json!({

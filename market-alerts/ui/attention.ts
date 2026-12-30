@@ -2,7 +2,7 @@ import { correlationShift, episodes, factText, subjects, volumeDifference } from
 import type { Scan, Signal } from "./monitor";
 
 export type Fact = { subject: string; field: string; value: string | number | boolean | number[] };
-export type ReviewNote = { headline?: string; commentary?: string };
+export type ReviewNote = { headline?: string; message?: string; commentary?: string };
 export type ReviewScan = {
   t: number;
   alert: Fact[][];
@@ -54,7 +54,7 @@ export function attentionCards(scan: Scan, watching: boolean, now: number): Sign
             context,
             labels,
             ...(note?.headline ? { headline: note.headline } : {}),
-            ...(note?.commentary ? { commentary: note.commentary } : {}),
+            ...((note?.message ?? note?.commentary) ? { commentary: note?.message ?? note?.commentary } : {}),
           },
         } as Signal,
       ];
