@@ -120,9 +120,29 @@ jobs:
           brew install local/edgeforager/edgeforager
           brew test local/edgeforager/edgeforager
 
-  draft:
+  provenance:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: homebrew
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: analyst-release
+          path: dist
+      - run: cd dist && sha256sum -c SHA256SUMS
+      - name: Attest the tested release files before drafting
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: 'dist/*'
+          create-storage-record: false
+
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: provenance
     runs-on: ubuntu-24.04
     permissions:
       contents: write

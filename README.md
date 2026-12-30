@@ -80,7 +80,7 @@ Our [vision](VISION.md) is a research desk that follows a question for months an
 - **Test a setup.** Follow the [compatibility guide](docs/compatibility-testing.md) and [report your results](https://github.com/weijianzhg/edgeforager/issues/new/choose) with your platform, version and steps to reproduce.
 - **Change the code.** [Pick a first issue](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22), [find the relevant files](CONTRIBUTING.md#find-the-right-code), [run the tests](CONTRIBUTING.md#run-the-tests) and [open a pull request](CONTRIBUTING.md#before-opening-a-pull-request).
 
-[Report security issues privately](SECURITY.md) · [How decisions are made](GOVERNANCE.md) · [Changelog](CHANGELOG.md)
+[Verify a release](SECURITY.md#verify-a-release) · [Report security issues privately](SECURITY.md) · [How decisions are made](GOVERNANCE.md) · [Changelog](CHANGELOG.md)
 
 ## Native support
 

@@ -1,4 +1,11 @@
 .env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
 *.log
 *.bak
 .DS_Store

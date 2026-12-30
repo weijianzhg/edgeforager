@@ -20,8 +20,30 @@ We prioritise security fixes for the latest stable release. If you see a concern
 
 Public feeds can see symbols, search terms, IP addresses and request timing. Keep confidential context in private instructions. Your chosen model receives your research question. Hosted providers may also receive holdings, instructions and other evidence. Telegram receives alerts you enable. Protect your local research history and backups.
 
-See the [privacy FAQ](https://github.com/weijianzhg/edgeforager/blob/v0.4.0/docs/faq.md#who-sees-my-research-question) for the v0.4.0 data flow.
+Before starting a watch, inspect the first mandate’s public plan with `edgeforager collect --dry-run`. Keep the dashboard URL private. Use an SSH tunnel for remote access. See the [privacy FAQ](docs/faq.md#who-sees-my-research-question) for model routing and the [architecture](ARCHITECTURE.md) for sandbox boundaries.
 
-## Evidence and limits
+## Verify a release
 
-The [December 2026 isolation benchmark](https://github.com/weijianzhg/edgeforager/blob/v0.4.0/docs/isolated-privacy.md) describes a historical Python implementation under a special launcher. Its results do not establish privacy for the Rust release. No independent audit report accompanies v0.4.0.
+For releases built with the [attestation step](.github/workflows/release.yml), check the file **before** you run it. Download the file from [GitHub Releases](https://github.com/weijianzhg/edgeforager/releases), set `TAG` to the exact release tag and use a current GitHub CLI. Substitute your downloaded filename for the Linux example.
+
+```sh
+gh attestation verify edgeforager-linux-x64 \
+  --repo weijianzhg/edgeforager \
+  --signer-workflow weijianzhg/edgeforager/.github/workflows/release.yml \
+  --source-ref "refs/tags/${TAG:?Set TAG to the release tag}"
+```
+
+A match links these bytes to the repository, workflow and tag. If verification fails, stop and check the file and tag. Older releases may lack attestations. A checksum from the same download site can detect corruption but cannot independently establish who built the file.
+
+## Reproduce the security checks
+
+Run these from a Linux checkout with Rust installed. They use test profiles and synthetic inputs.
+
+| What to check | Command |
+| --- | --- |
+| Private instructions and balances stay out of the public collection preview | `cargo test --locked --test collection` |
+| Changes to the dashboard require the expected origin, token and revision | `cargo test --locked --test dashboard` |
+| Sandbox policy and gateway restrictions | `cargo test --locked --bin edgeforager -- analyst::sandbox::` |
+| Credentials stay out of guest configuration | `cargo test --locked --bin edgeforager -- only_one_provider_and_no_secrets_in_guest_configuration` |
+
+These checks cover specific behaviours. They cannot establish how a remote model operator handles data. The [December 2026 isolation benchmark](docs/isolated-privacy.md) measured the historical Python launcher. Its results do not establish privacy for the current Rust implementation. The [OpenSSF Baseline record](https://www.bestpractices.dev/en/projects/18868/baseline-1) is a project self-assessment.

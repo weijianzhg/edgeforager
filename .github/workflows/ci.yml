@@ -21,8 +21,9 @@ jobs:
       docs: ${{ steps.scope.outputs.docs }}
       mac: ${{ steps.scope.outputs.mac }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 2
       - name: Select checks and validate documentation-only changes
         id: scope
@@ -64,7 +65,9 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Build the Linux ARM64 sandbox worker locally
         run: |
           rustup update stable --no-self-update && rustup default stable
@@ -85,8 +88,10 @@ jobs:
     timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - name: Prepare Rust toolchain
@@ -143,7 +148,7 @@ jobs:
           ./edgeforager backtest --idea config/ideas/small-gap.json \
             --holdout-from 2026-12-05T00:45:00Z --as-of 2026-12-05T00:47:00Z \
             | jq -e '.strategy.signals == 1 and .strategy.observed == 1'
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: EdgeForager-Ubuntu-x86_64
           path: |
