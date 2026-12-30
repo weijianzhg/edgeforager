@@ -56,7 +56,7 @@ enum Cmd {
     #[cfg(analyst_host)]
     #[command(flatten)]
     Insights(crate::insights::Commands),
-    /// Score active mandates on reliability, data use, swarm use and scaling efficiency
+    /// Benchmark research and verification autonomy, quality and throughput
     #[cfg(analyst_host)]
     Benchmark(crate::benchmark::Args),
     #[cfg(analyst_host)]

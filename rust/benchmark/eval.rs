@@ -1,4 +1,5 @@
 //! Local offline & live North Star evaluation runner over dataset-v1.
+use super::autonomy;
 use super::dataset::{self, Case, Dataset};
 use crate::{analyst::Analyst, decisions, evidence, home, research, scan::Scan, state, warehouse};
 use anyhow::{Context, Result, ensure};
@@ -376,7 +377,7 @@ fn run_live_research_case(c: &Case, manager: &Analyst) -> Result<V> {
         verifier_total
     );
 
-    Ok(json!({
+    let mut result = json!({
         "id": c.id,
         "suite": c.suite,
         "kind": c.kind,
@@ -399,7 +400,14 @@ fn run_live_research_case(c: &Case, manager: &Analyst) -> Result<V> {
         "duration_s": round1(elapsed_s),
         "why": why,
         "why_it_matters_to_user": c.why_it_matters_to_user,
-    }))
+    });
+    result["autonomy"] = autonomy::research(
+        card,
+        &trace_val,
+        &result,
+        !evidence::generic(profile["research_mandate"].as_str().unwrap_or("")),
+    );
+    Ok(result)
 }
 
 fn run_live_fault_case(c: &Case, manager: &Analyst) -> Result<V> {
@@ -484,6 +492,7 @@ fn run_live_fault_case(c: &Case, manager: &Analyst) -> Result<V> {
         "gold": expected,
         "actual": actual_action,
         "passed": passed,
+        "autonomy": autonomy::fault(&card, expected),
         "verification_status": ver_status,
         "any_contradicted": any_contradicted,
         "verifier_clean_reads": verifier_clean,
@@ -663,6 +672,7 @@ fn score_report(
         "wall_ms": wall_ms,
         "scale_target": scale_target,
         "north_star": north_star,
+        "autonomy": (engine == "live").then(|| autonomy::summary(ds, &results)),
         "formula": "NorthStar = 0.45*BetterResults + 0.35*SmarterSwarms + 0.20*Efficiency",
         "cases": results,
     })
@@ -710,6 +720,7 @@ pub fn compare(current: &V, baseline: &V) -> V {
         "delta_better_results": delta(cn["better_results"]["score"].as_f64(), bn["better_results"]["score"].as_f64()),
         "delta_smarter_swarms": delta(cn["smarter_swarms"]["score"].as_f64(), bn["smarter_swarms"]["score"].as_f64()),
         "delta_efficiency": delta(cn["efficiency"]["score"].as_f64(), bn["efficiency"]["score"].as_f64()),
+        "delta_autonomy_pp": autonomy::delta_pp(current, baseline),
         "case_transitions": transitions,
     })
 }

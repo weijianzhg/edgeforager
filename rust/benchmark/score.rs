@@ -1088,6 +1088,11 @@ fn score_llm_mandate(
     let mut multi_verifier_cards = 0usize;
     let mut helper_or_loop_cards = 0usize;
     let mut rubber_stamped_cards = 0usize;
+    let mut complete_traces = 0usize;
+    let mut follow_ups = 0usize;
+    let mut frozen_plans = 0usize;
+    let mut valid_reviews = 0usize;
+    let mut contradictions = 0usize;
     let mut planned_cards = 0usize;
     let mut redundant_replans = 0usize;
     let mut wall_times: Vec<f64> = Vec::new();
@@ -1101,6 +1106,12 @@ fn score_llm_mandate(
     for cid in &card_ids {
         let card = &cards[cid];
         let trace = traces.get(cid);
+        let workflow = super::autonomy::workflow(card, trace.unwrap_or(&V::Null));
+        complete_traces += usize::from(workflow["trace_complete"] == true);
+        follow_ups += usize::from(workflow["followed_up"] == true);
+        frozen_plans += usize::from(workflow["planned"] == true);
+        valid_reviews += usize::from(workflow["valid_reviews"] == true);
+        contradictions += usize::from(workflow["independent_action"] == "CATCH");
         let rev = str_at(card, "mandate_revision").to_owned();
         let has_plan = card
             .get("verification")
@@ -1364,6 +1375,14 @@ fn score_llm_mandate(
         "kind": "llm_research",
         "interval_seconds": m.interval_seconds,
         "warehouse_matching_rows": wh_rows,
+        "workflow": {
+            "cards": card_ids.len(),
+            "complete_traces": complete_traces,
+            "research_follow_up": follow_ups,
+            "verification_plan": frozen_plans,
+            "valid_reviews": valid_reviews,
+            "contradictions": contradictions,
+        },
         "run_counts": {
             "total": total,
             "llm_runs": llm_runs,

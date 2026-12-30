@@ -4,7 +4,7 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
-- Measure research quality, swarm verification and scaling efficiency with the [local benchmark suite](docs/benchmark.md) (`benchmark inspect`, `benchmark eval` and `benchmark audit`).
+- Measure autonomous research and verification, result quality and scaling efficiency with the [local benchmark suite](docs/benchmark.md) (`benchmark inspect`, `benchmark eval` and `benchmark audit`).
 
 ## 0.7.0 · Draft
 

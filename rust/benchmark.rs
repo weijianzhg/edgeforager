@@ -1,4 +1,5 @@
 //! Local North Star benchmark (`eval`, `inspect`) and live operational telemetry (`audit`).
+mod autonomy;
 mod dataset;
 mod eval;
 mod render;
@@ -26,8 +27,17 @@ pub struct Args {
 enum Commands {
     /// List the local benchmark dataset cases, gold answers, and why each matters
     Inspect(InspectArgs),
-    /// Run the local dataset benchmark (--engine replay is offline & <1s; --engine live runs local OpenShell B+C)
+    /// Check host rules offline or measure unattended agent success with --engine live
     Eval(eval::EvalArgs),
+    /// Measure autonomous success on every trial across matching live reports
+    Consistency {
+        /// Saved live evaluations from repeated attempts with the same configuration
+        #[arg(required = true, num_args = 2..)]
+        reports: Vec<PathBuf>,
+        /// Print structured JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Audit live ~/.edgeforager/state mandates and show 5-stage decision waterfalls
     Audit(AuditArgs),
     #[command(hide = true)]
@@ -530,6 +540,19 @@ pub fn run(args: Args) -> Result<()> {
             Ok(())
         }
         Commands::Eval(a) => eval::run(a),
+        Commands::Consistency { reports, json } => {
+            let result = autonomy::consistency(&reports)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "Autonomous success on all {} trials (pass^{})",
+                    result["trials"], result["trials"]
+                );
+                render::print_autonomy(&result);
+            }
+            Ok(())
+        }
         Commands::Audit(a) => run_audit(a),
         Commands::LiveWorker(a) => eval::run_live_worker(a),
     }

@@ -271,6 +271,16 @@ pub(super) fn print(report: &V) {
                     rc["insufficient_evidence"],
                     rc["lazy_abstentions"],
                 );
+                let w = &m["workflow"];
+                println!(
+                    "  Observed across {} cards | B follow-ups on {} of {} complete traces | C plans={} valid review teams={} contradictions={}",
+                    w["cards"],
+                    w["research_follow_up"],
+                    w["complete_traces"],
+                    w["verification_plan"],
+                    w["valid_reviews"],
+                    w["contradictions"]
+                );
                 let em = &m["pillars"]["p4_efficiency"]["metrics"];
                 if em["mean_active_s"].is_number() {
                     println!(
@@ -445,6 +455,28 @@ pub(super) fn print_inspect(view: &V) {
     }
 }
 
+fn fmt_autonomy(metric: &V) -> String {
+    match metric["rate"].as_f64() {
+        Some(rate) => format!(
+            "{:.1}% ({}/{}, {} errors)",
+            rate * 100.0,
+            metric["num"],
+            metric["den"],
+            metric["errors"]
+        ),
+        None => "N/A".to_owned(),
+    }
+}
+
+pub(super) fn print_autonomy(a: &V) {
+    println!("    Research B         {}", fmt_autonomy(&a["research"]));
+    println!(
+        "    Verification C     {}",
+        fmt_autonomy(&a["verification"])
+    );
+    println!("    End to end         {}", fmt_autonomy(&a["end_to_end"]));
+}
+
 pub(super) fn print_eval(report: &V) {
     let ns = &report["north_star"];
     let engine = s(report, "engine");
@@ -492,10 +524,24 @@ pub(super) fn print_eval(report: &V) {
             ef["scale_target"],
             ef["projected_cycle_min"].as_f64().unwrap_or(0.0),
         );
+        let a = &report["autonomy"];
+        println!("  Autonomous success (live, unattended)");
+        print_autonomy(a);
+        let workflow = &a["workflow"];
+        println!("  Observed on research cases");
+        println!(
+            "    B follow-up        {}",
+            fmt_autonomy(&workflow["research_follow_up"])
+        );
+        println!(
+            "    C frozen plan      {}",
+            fmt_autonomy(&workflow["verification_plan"])
+        );
     } else {
         let br = &ns["better_results"];
         let ss = &ns["smarter_swarms"];
         println!("Mode: OFFLINE REPLAY (deterministic host checks only — zero LLM, zero network)");
+        println!("  Autonomous success: N/A (requires live agent decisions)");
         println!(
             "  Monitors:       {}/{} PASS  |  PiT Warehouse Slices: {}/{} OK",
             br["monitor_passed"], br["monitor_total"], br["pit_slices_ok"], br["research_total"],
@@ -528,6 +574,25 @@ pub(super) fn print_eval(report: &V) {
                 c["duration_ms"].as_u64().unwrap_or(0),
                 truncate(s(c, "why"), 68),
             );
+            let a = &c["autonomy"];
+            if a["research_success"].is_boolean() {
+                println!(
+                    "  B draft={}  grounded={}  trace={}  follow-ups={}  B success={}  C={}  end-to-end={}",
+                    s(a, "model_verdict"),
+                    a["grounded"],
+                    a["trace_complete"],
+                    a["follow_up_rounds"],
+                    a["research_success"],
+                    s(a, "independent_action"),
+                    a["end_to_end_success"]
+                );
+            } else if a["verification_success"].is_boolean() {
+                println!(
+                    "  C independent action={}  C success={}",
+                    s(a, "independent_action"),
+                    a["verification_success"]
+                );
+            }
         }
     }
 
@@ -545,6 +610,15 @@ pub(super) fn print_eval(report: &V) {
             fmt_delta(&cmp["delta_smarter_swarms"]),
             fmt_delta(&cmp["delta_efficiency"]),
         );
+        if engine == "live" {
+            let d = &cmp["delta_autonomy_pp"];
+            println!(
+                "  ΔAutonomous success (pp)  B={}  C={}  end-to-end={}",
+                fmt_delta(&d["research"]),
+                fmt_delta(&d["verification"]),
+                fmt_delta(&d["end_to_end"])
+            );
+        }
         if let Some(tr) = cmp["case_transitions"].as_array() {
             if tr.is_empty() {
                 println!("  Case status transitions: none");

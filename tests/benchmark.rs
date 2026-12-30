@@ -128,6 +128,7 @@ fn eval_replay_runs_offline_and_compares_baselines() -> Result<()> {
         ],
     )?;
     assert_eq!(report["engine"], "replay");
+    assert_eq!(report.get("autonomy"), Some(&V::Null));
     assert!(baseline.is_file());
     assert!(!empty.exists());
 
@@ -188,6 +189,7 @@ fn eval_replay_runs_offline_and_compares_baselines() -> Result<()> {
         ],
     )?;
     assert_eq!(compared["comparison"]["case_transitions"], json!([]));
+    assert_eq!(compared["comparison"]["delta_autonomy_pp"], V::Null);
     Ok(())
 }
 
@@ -267,11 +269,11 @@ fn scores_three_mandates_and_explains_stages() -> Result<()> {
             "sandbox_checks_matched": true, "validator_flags": [],
             "verification": {
                 "status": "PASS",
-                "planner": { "frozen_utc": ts2_plan, "plan_sha256": "1111111111112222", "questions": ["Q1", "Q2"], "runtime": { "sandbox": "ef-c-pa" } },
+                "planner": { "snapshot_id": "snap-a-1", "frozen_utc": ts2_plan, "plan_sha256": "1111111111112222", "questions": ["Q1", "Q2"], "runtime": { "sandbox": "ef-c-pa" } },
                 "rules": { "checked_utc": ts2_rules, "status": "PASS", "sandbox": "ef-c-ra" },
                 "agents": [
-                    { "status": "SUPPORTED", "evidence": "instruments", "omitted": [], "questions": ["Q1"], "reason": "Confirmed", "returned_utc": ts2_v1, "runtime": { "review_input": "complete", "sandbox": "ef-c-a1" } },
-                    { "status": "SUPPORTED", "evidence": "measurements", "omitted": [], "questions": ["Q2"], "reason": "Confirmed", "returned_utc": ts2_v2, "runtime": { "review_input": "complete", "sandbox": "ef-c-a2" } }
+                    { "snapshot_id": "snap-a-1", "status": "SUPPORTED", "evidence": "instruments", "omitted": [], "questions": ["Q1"], "reason": "Confirmed", "returned_utc": ts2_v1, "runtime": { "review_input": "complete", "sandbox": "ef-c-a1" } },
+                    { "snapshot_id": "snap-a-1", "status": "SUPPORTED", "evidence": "measurements", "omitted": [], "questions": ["Q2"], "reason": "Confirmed", "returned_utc": ts2_v2, "runtime": { "review_input": "complete", "sandbox": "ef-c-a2" } }
                 ]
             }
         }),
@@ -279,6 +281,7 @@ fn scores_three_mandates_and_explains_stages() -> Result<()> {
     write_json(
         &home.join(format!("state/traces/{card_a}.json")),
         &json!({
+            "card_id": card_a,
             "snapshot": {
                 "feed_errors": [], "cached_headlines": 2,
                 "instruments": [{ "symbol": "NVDA", "price": 140.0, "change_pct": 2.1 }],
@@ -287,10 +290,11 @@ fn scores_three_mandates_and_explains_stages() -> Result<()> {
                 }
             },
             "trace": {
-                "scored_utc": ts2_scored, "returned_utc": ts2_ret,
+                "truncated": false, "scored_utc": ts2_scored, "returned_utc": ts2_ret,
                 "triage": { "backend": "triage-m", "decision": "ESCALATE_TO_ANALYST", "prompt_injection_prob": 0.01 },
                 "requests": [
-                    { "latency_ms": 1000, "tools": [{ "tool": "exec", "operations": ["market_overview", "warehouse", "ask"] }] },
+                    { "latency_ms": 1000, "tools": [{ "tool": "exec", "operations": ["market_overview"] }] },
+                    { "latency_ms": 1000, "tools": [{ "tool": "exec", "operations": ["warehouse"] }] },
                     { "latency_ms": 1000, "tools": [] }
                 ]
             }
@@ -404,6 +408,13 @@ fn scores_three_mandates_and_explains_stages() -> Result<()> {
     let mb = ms.iter().find(|m| m["id"] == "mandate-b").unwrap();
 
     assert_eq!(mon["kind"], "price_monitor");
+    assert!(mon["workflow"].is_null());
+    assert_eq!(
+        ma["workflow"],
+        json!({"cards":1,"complete_traces":1,"research_follow_up":1,
+        "verification_plan":1,"valid_reviews":1,"contradictions":0})
+    );
+    assert_eq!(mb["workflow"]["complete_traces"], 0);
     assert!(mon["pillars"]["p3_swarm"]["score"].is_null());
 
     // Provider-only run excluded from LLM run completion denominator (3 llm_runs, not 4 total)
@@ -435,5 +446,58 @@ fn scores_three_mandates_and_explains_stages() -> Result<()> {
         ],
     )?;
     assert_eq!(compared["comparison"]["llm_composite"]["delta"], 0.0);
+    Ok(())
+}
+
+#[test]
+fn consistency_requires_fresh_matching_runs_and_success_in_every_trial() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let home = tmp.path().join("missing-home");
+    let a = tmp.path().join("first.json");
+    let b = tmp.path().join("second.json");
+    let mut report = json!({
+        "engine":"live", "model":"test", "dataset_id":"set", "generated_utc":"2026-12-29T12:00:00Z",
+        "autonomy":{"version":1,"case_set_sha256":"sample"},
+        "cases":[
+            {"id":"a","kind":"research_case","status":"PASS","autonomy":{"research_success":true,"end_to_end_success":true}},
+            {"id":"b","kind":"research_case","status":"ERROR"},
+            {"id":"c","kind":"verifier_fault_case","status":"PASS","autonomy":{"verification_success":true}},
+            {"id":"d","kind":"monitor_case","status":"PASS"}
+        ]
+    });
+    let args = [
+        "benchmark",
+        "consistency",
+        a.to_str().unwrap(),
+        b.to_str().unwrap(),
+    ];
+    write_json(&a, &report)?;
+    write_json(&b, &report)?;
+    assert!(!cli_command(&home).args(args).output()?.status.success());
+    report["generated_utc"] = json!("2026-12-29T14:00:00Z");
+    report["cases"][0]["autonomy"]["end_to_end_success"] = json!(false);
+    report["cases"][1] = json!({"id":"b","kind":"research_case","status":"PASS","autonomy":{"research_success":true,"end_to_end_success":true}});
+    write_json(&b, &report)?;
+    let out = run_json(&home, &args)?;
+    assert_eq!(out["trials"], 2);
+    assert_eq!(
+        out["research"],
+        json!({"num":1,"den":2,"rate":0.5,"errors":1})
+    );
+    assert_eq!(out["end_to_end"]["rate"], 0.0);
+    assert_eq!(out["verification"]["rate"], 1.0);
+    for (path, value) in [
+        ("/engine", json!("replay")),
+        ("/model", json!("other")),
+        ("/cases/0/id", json!("wrong")),
+        ("/autonomy/version", json!(2)),
+        ("/autonomy/case_set_sha256", json!("different")),
+    ] {
+        let mut bad = report.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        write_json(&b, &bad)?;
+        assert!(!cli_command(&home).args(args).output()?.status.success());
+    }
+    assert!(!home.exists());
     Ok(())
 }
