@@ -4,6 +4,12 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+### Security
+
+- Publish signed CycloneDX inventories with releases. Document [support windows,
+  credential handling and remediation deadlines](docs/security-policy.md).
+- Run dependency, licence, malware and static checks in CI and before packaging.
+
 ## [0.7.1](https://github.com/weijianzhg/edgeforager/releases/tag/v0.7.1) · 2026-12-30
 
 ### Security

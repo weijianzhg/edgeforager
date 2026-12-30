@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from gate import evaluate, malware
-from inventory import build, inventory, purl
+from inventory import build, inventory, purl, release
 
 
 class PolicyTest(unittest.TestCase):
@@ -51,6 +51,38 @@ class PolicyTest(unittest.TestCase):
             self.assertEqual(bom["components"][1]["hashes"][0]["content"],
                              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
             self.assertEqual(purl("pypi", "Test_Lib", "1+cpu"), "pkg:pypi/test-lib@1%2Bcpu")
+
+    def test_lock_inventory_covers_release_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            import tomllib
+
+            version = tomllib.loads(Path("Cargo.toml").read_text())["package"]["version"]
+            for name in ("linux-x64", "linux-arm64", "macos-arm64"):
+                (dist / f"edgeforager-{name}").write_bytes(b"fixture")
+            for arch in ("amd64", "arm64"):
+                (dist / f"edgeforager_{version}_{arch}.deb").write_bytes(b"fixture")
+            release(dist)
+            bom = json.loads((dist / f"edgeforager-{version}.cdx.json").read_bytes())
+            ids = {row.get("purl", "") for row in bom["components"]}
+            self.assertTrue(any(p.startswith("pkg:cargo/") for p in ids))
+            self.assertTrue(any(p.startswith("pkg:npm/") for p in ids))
+            self.assertEqual(sum(c["type"] == "file" for c in bom["components"]), 5)
+
+    def test_non_impact_requires_versioned_evidence(self):
+        from vex import check, create
+
+        doc = create("1.0.0", "TEST-1", "pkg:npm/test@1.0", "test reviewer",
+                     "component_not_present", "Excluded from this build",
+                     "https://example.org/fixture")
+        check(doc)
+        statement = doc["statements"][0]
+        statement["products"][0]["subcomponents"][0]["@id"] = "pkg:npm/test@*"
+        with self.assertRaises(ValueError):
+            check(doc)
+        statement["impact_statement"] = ""
+        with self.assertRaisesRegex(ValueError, "Explain"):
+            check(doc)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ runs:
       run: |
         set -euo pipefail
         python3 -B "$GITHUB_ACTION_PATH/test_policy.py"
+        python3 -B "$GITHUB_ACTION_PATH/vex.py" --check
         trivy fs --scanners vuln,license --include-dev-deps --list-all-pkgs \
           --ignorefile /dev/null --format json --output "$RUNNER_TEMP/composition.json" .
         python3 -B "$GITHUB_ACTION_PATH/gate.py" "$RUNNER_TEMP/composition.json"

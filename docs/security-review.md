@@ -26,3 +26,23 @@ Prefer the existing toolchain when possible. For a new dependency, describe the 
 - On Linux, install the [Rust prerequisites](rust-install.md) and run `cargo build --release --locked --bin edgeforager`. Cargo resolves [declared crates](../Cargo.toml) from the [lockfile](../Cargo.lock). The [EC2 launcher](../deploy/ec2/launcher/Cargo.toml) has a separate lockfile. Review each affected lock with the manifest and run the [test suites](../CONTRIBUTING.md#run-the-tests).
 - For UI changes, use Node 24 and `npm ci --ignore-scripts` in [market-alerts/ui](../market-alerts/ui). Run `npm run build` and compare the regenerated files as [CI](../.github/workflows/ci.yml) does. Commit the npm lockfile when dependencies change.
 - Check runtime versions and image sources separately from Cargo. Review OpenShell, OpenClaw and model updates against [host setup](operations.md#prepare-the-host) and [Apple silicon builds](macos.md). Verify the upstream commit for [weekly Actions updates](../.github/dependabot.yml).
+
+## Threat model for the Rust analyst and release pipeline
+
+The host account holds private research and decides what leaves the machine.
+Collectors, model output, feeds, remote clients and chat messages cross distinct
+trust boundaries. The trusted base includes the host OS, OpenShell enforcement,
+the selected model provider for any data sent to it, and the release workflow.
+A compromised host or maintainer can defeat these controls.
+
+| Boundary and critical path | Threat and impact | Required defence and verification |
+| --- | --- | --- |
+| Browser → dashboard → saved mandate | A different site or stale session changes the research plan or alert recipient. High impact. | Limit binding, require origin, token and revision checks. Run [dashboard](../tests/dashboard.rs) and [research lifecycle](../tests/research_controls.rs) tests and verify rejection leaves state unchanged. |
+| Private profile → collector → network | A private field becomes a remote query or redirects expand the allowed destinations. High impact. | Construct an explicit public projection, enforce destination policy and compare public plans for two synthetic private profiles using [collection tests](../tests/collection.rs). Review new destinations before deploying a feed. |
+| Web evidence → agents → host → chat | Provider text steers model conclusions or is forwarded to the wrong user. High impact. | Separate read permissions, validate citations and enforce pairing on the host. Check [analyst fixtures](../tests/analyst.rs) and single-use pairing tests. Treat a plausible but false result as residual risk. |
+| Backup → restore → profile store | An untrusted archive overwrites a profile or reintroduces stale credentials. High impact. | Validate manifests and paths before publication, isolate restoration and run [recovery tests](../tests/recovery.rs) for corruption, collisions and rollback. |
+| CI build → embedded worker → signed distribution | A compromised dependency becomes trusted on every installed host. High impact. | Run dependency and source checks before packaging. Include the worker's Cargo resolution, verify the final executable hashes and independently check provenance. An authentic build can still include a compromised input. |
+
+The maintainer revisits each row when boundaries or major features change. Before
+release, record tests run and remaining exposure on the PR. Escalate any failed
+isolation or pairing check privately and hold publication until fixed.

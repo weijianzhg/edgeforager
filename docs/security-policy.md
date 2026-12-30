@@ -68,3 +68,49 @@ Reassess on any relevant change and supersede stale statements. Never claim an
 unassessed issue is harmless. VEX cannot waive malware or licensing restrictions.
 For a static analysis false positive, document the specific code path and a regression
 test. Change the rule only after validating both positive and negative fixtures.
+
+## How to reproduce the checks
+
+From the repository root, use Python 3.12, Trivy 0.77.0 and Semgrep 1.189.0.
+Run in a clean checkout. The [CI action](../.github/actions/security/action.yml)
+is the executable reference. It uses read access and sends only public package names,
+ecosystems and versions to OSV for malware checks. Keep private dependency coordinates
+out of public lockfiles. Trivy downloads advisory data. Semgrep uses local rules.
+
+~~~sh
+checks=.github/actions/security
+python3 -B "$checks/test_policy.py"
+python3 -B "$checks/vex.py" --check
+report=$(mktemp)
+trivy fs --scanners vuln,license --include-dev-deps --list-all-pkgs \
+  --ignorefile /dev/null --format json --output "$report" .
+python3 -B "$checks/gate.py" "$report"
+semgrep scan --metrics=off --disable-version-check --config "$checks/rules.yml" --disable-nosem --error .
+~~~
+
+Require a successful exit from every command. The synthetic blocking cases in the
+unit tests are expected. Inspect the scanner results separately. Trivy's Forbidden
+licence category is blocking. Its coverage depends on package metadata. Review
+unclassified licences and dependencies without metadata manually. OSV matches
+known MAL records and cannot rule out new malware. CodeQL provides additional
+analysis. The blocking Semgrep policy covers the specific source patterns in
+[rules.yml](../.github/actions/security/rules.yml). Neither tool proves code is safe.
+
+See the [OpenVEX register](vex/README.md) for non-impact assessments. Each release
+comes from this repository. Third-party dependencies are external inputs. If a
+project-owned repository begins contributing code to a release, document the
+boundary and enforce equivalent controls there before shipping.
+
+## EdgeForager release evidence
+
+The required launcher job checks all tracked Cargo and npm lockfiles, including
+the separately packaged EC2 launcher. The release workflow repeats the checks
+before the native builds. See [release steps](../CONTRIBUTING.md#release-the-private-analyst).
+
+For releases using this workflow, download edgeforager-VERSION.cdx.json. Check
+it like any [signed release file](../SECURITY.md#verify-a-release). Match each
+of the three binaries and two Debian packages to its file component's SHA-256.
+The common CycloneDX inventory is a conservative union of the Rust lockfile
+(including the embedded Linux worker) and dashboard npm lockfile. It includes
+build tools and alternate targets. It excludes the separate EC2 launcher and
+does not inventory provider services or separately installed OpenShell hosts.
