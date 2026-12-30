@@ -20,7 +20,10 @@ For a defect with no security or privacy impact, search [existing issues](https:
 
 ## Supported releases
 
-We prioritise security fixes for the latest stable release. If you see a concern in an older version, please tell us which version you used. We will assess whether the current release is affected.
+We support the latest stable release until its successor ships. Older versions
+then stop receiving security updates. We welcome reports about all versions.
+See the [support, access and remediation policy](docs/security-policy.md) and
+[threat model](docs/security-review.md).
 
 ## What leaves your machine
 

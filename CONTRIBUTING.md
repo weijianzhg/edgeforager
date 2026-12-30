@@ -6,6 +6,14 @@ Check the [roadmap](ROADMAP.md) and [decision process](GOVERNANCE.md). For a new
 
 ## Run the tests
 
+Every major change must add or update automated tests in the same pull request.
+This includes new behaviour, interfaces, storage formats, permissions, dependencies
+that change runtime behaviour and release tooling. Cover the expected result and a
+failure or boundary case. Describe the tests and any platform gaps on the PR.
+Follow the [security policy](docs/security-policy.md) before requesting access,
+merging changes or publishing a release.
+
+
 For changes to model providers, supported platforms or background research, follow the [compatibility testing guide](docs/compatibility-testing.md). It includes a participant script, a model switching exercise and a way to verify that scans continue after disconnecting.
 
 ```bash
