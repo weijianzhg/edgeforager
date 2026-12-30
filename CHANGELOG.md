@@ -4,7 +4,16 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
-## 0.7.0 · Draft
+## [0.7.1](https://github.com/weijianzhg/edgeforager/releases/tag/v0.7.1) · 2026-12-30
+
+### Security
+
+- Verify release downloads against the repository, workflow and tag with [GitHub artifact attestations](SECURITY.md#verify-a-release).
+- Review [external interfaces and safeguards](docs/security-review.md) and the coordinated vulnerability disclosure process.
+
+[Full release notes and upgrade instructions](deploy/release/notes/v0.7.1.md)
+
+## [0.7.0](https://github.com/weijianzhg/edgeforager/releases/tag/v0.7.0) · 2026-12-30
 
 ### Added
 

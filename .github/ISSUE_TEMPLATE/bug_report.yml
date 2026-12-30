@@ -13,7 +13,7 @@ body:
     attributes:
       label: EdgeForager version or commit
       description: Run `edgeforager --version` or share the commit you built.
-      placeholder: "0.7.0"
+      placeholder: "0.7.1"
     validations:
       required: true
   - type: input
