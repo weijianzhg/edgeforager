@@ -38,9 +38,30 @@ fn run(request: &Value) -> Result<Value> {
     Ok(serde_json::from_reader(output)?)
 }
 
+pub(crate) fn plan_communication(
+    analyst: &Analyst,
+    mandate: &str,
+    scan: &Value,
+) -> Result<Value> {
+    ensure!(
+        !mandate.trim().is_empty() && mandate.len() <= 4096,
+        "Invalid review instructions"
+    );
+    let prepared = run(&json!({"mode":"plan","scan":scan}))?;
+    let prompt = prepared["prompt"]
+        .as_str()
+        .context("Missing communication plan prompt")?;
+    let draft = analyst.review_json(
+        prompt,
+        &json!({"mandate":mandate,"context":prepared["context"]}),
+    )?;
+    run(&json!({"mode":"parse_plan","draft":draft}))
+}
+
 pub(crate) fn review_market(
     analyst: &Analyst,
     mandate: &str,
+    communication_plan: Option<&Value>,
     before: Option<&Value>,
     scan: &Value,
     history: &[Value],
@@ -49,17 +70,21 @@ pub(crate) fn review_market(
         !mandate.trim().is_empty() && mandate.len() <= 4096,
         "Invalid review instructions"
     );
-    let prepared = run(&json!({"mode":"prepare","before":before,"scan":scan}))?;
+    let prepared = run(&json!({"mode":"prepare","before":before,"scan":scan,"history":history}))?;
     let prompt = prepared["prompt"]
         .as_str()
         .context("Missing review prompt")?;
     let mut responses = serde_json::Map::new();
     for item in rows(&prepared["pending"]) {
         let t = item["t"].as_i64().context("Missing close index")?;
-        let draft = analyst.review_json(
-            prompt,
-            &json!({"mandate":mandate,"evidence":item["evidence"]}),
-        )?;
+        let mut payload = json!({"mandate":mandate,"evidence":item["evidence"]});
+        if let Some(plan) = communication_plan.filter(|v| v.is_object()) {
+            payload["communication_plan"] = plan.clone();
+        }
+        if !rows(&item["recent_alerts"]).is_empty() {
+            payload["recent_alerts"] = item["recent_alerts"].clone();
+        }
+        let draft = analyst.review_json(prompt, &payload)?;
         responses.insert(t.to_string(), draft);
     }
     run(&json!({

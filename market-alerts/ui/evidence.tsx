@@ -168,6 +168,12 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
           <>
             {s.attention && (
               <div className="why">
+                {(s.attention.headline || s.attention.commentary) && (
+                  <>
+                    <h3>{s.attention.headline ?? s.attention.ids.join(" · ")}</h3>
+                    {s.attention.commentary && <p>{s.attention.commentary}</p>}
+                  </>
+                )}
                 <h3>Evidence selected by the reviewer</h3>
                 {s.attention.context.map(({ title, readings, guide }) => (
                   <section className="readingGroup" key={title}>

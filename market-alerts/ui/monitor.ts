@@ -141,7 +141,10 @@ export function moveLabel(s: Signal) {
 
 export function describe(s: Signal): string[] {
   if (s.attention) {
-    return [s.attention.ids.join(" · "), s.attention.labels.join(" · ")];
+    return [
+      s.attention.headline ?? s.attention.ids.join(" · "),
+      s.attention.commentary ?? s.attention.labels.join(" · "),
+    ];
   }
   if (s.windows) {
     const latest = s.windows[0];

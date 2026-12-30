@@ -86,6 +86,8 @@ export type Signal = {
     rank: number;
     context: { title: string; readings: string[]; guide: string }[];
     labels: string[];
+    headline?: string;
+    commentary?: string;
   };
   kind: "AI alert" | "Watch" | "Joint move" | "Price" | "Volume" | "Spread" | "Correlation";
   minutes?: 5 | 15 | 60;

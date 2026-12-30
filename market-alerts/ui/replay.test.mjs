@@ -110,9 +110,25 @@ test("weaker correlation and a baseline reading keep their original values", () 
   const scan = {
     end: 10,
     rows: ["LLY", "PFE"].map((id) => ({ id, bars: [{ t: 10 }] })),
-    attention: { scans: [{ t: 10, alert: [facts] }] },
+    attention: {
+      scans: [
+        {
+          t: 10,
+          alert: [facts],
+          alertNotes: [
+            {
+              headline: "LLY decouples from PFE",
+              commentary: "Hourly return link faded sharply while volume stayed right at baseline.",
+            },
+          ],
+        },
+      ],
+    },
   };
-  const [corr, hour] = attentionCards(scan, false, 10)[0].attention.context;
+  const card = attentionCards(scan, false, 10)[0];
+  const [corr, hour] = card.attention.context;
   assert.match(corr.readings[0], /0.631 → 0.09 · weaker link/);
   assert.equal(hour.readings[0], "LLY 1× (at baseline)");
+  assert.equal(card.attention.headline, "LLY decouples from PFE");
+  assert.match(card.attention.commentary, /faded sharply/);
 });

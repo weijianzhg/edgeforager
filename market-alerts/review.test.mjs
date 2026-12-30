@@ -5,7 +5,16 @@ import { fileURLToPath } from "node:url";
 import { ruleVersion } from "./rules.ts";
 import { compare } from "./compare.mjs";
 import { completedBars } from "./market-data.mjs";
-import { alertText, assess, localReviewer, observations, review, reviewMarket } from "./review.mjs";
+import {
+  alertText,
+  assess,
+  localReviewer,
+  observations,
+  planCommunication,
+  recentAlerts,
+  review,
+  reviewMarket,
+} from "./review.mjs";
 
 const evidence = {
   rows: {
@@ -257,4 +266,66 @@ test("Findings separates the headline and individual signal comparisons", () => 
     "NG 5m volume vs same UTC interval median in prior sessions 1.781× (78.1% above)",
     "CL / NG return correlation (prior hour → latest hour) -0.232 → -0.262 · stronger link",
   ]);
+});
+
+test("agent derives a sanitized communication plan and uses flexible commentary with recent alert memory", async () => {
+  const mandate = "Track active moves in DOGE and share concise market commentary.";
+  const plan = await planCommunication(mandate, scan(), async (system, input) => {
+    assert.match(system, /communication plan/i);
+    assert.equal(input.mandate, mandate);
+    assert.equal(input.context.markets[0].id, "DOGE");
+    return {
+      focus: "Interrupt on active DOGE momentum shifts.",
+      style: "Lead with the price move and add one concise sentence of market commentary.",
+      noise: "Stay quiet on flat or stalled bars.",
+      cadence: "Avoid repeating an alert unless the move accelerates or reverses.",
+    };
+  });
+  assert.equal(plan.focus, "Interrupt on active DOGE momentum shifts.");
+  assert.equal(plan.cadence, "Avoid repeating an alert unless the move accelerates or reverses.");
+
+  const first = await reviewMarket(
+    { mandate, communicationPlan: plan, before: scan(end - 1), scan: scan(), history: [] },
+    async (_, input) => {
+      assert.deepEqual(input.communication_plan, plan);
+      assert.equal(input.recent_alerts, undefined);
+      return {
+        alert: [
+          {
+            facts: ["DOGE.p5"],
+            headline: "DOGE ticks higher on fresh 5m close",
+            commentary: "Momentum just turned positive on the latest bar; watch whether follow-through builds.",
+          },
+        ],
+        watch: [
+          {
+            facts: ["DOGE.p15"],
+            commentary: "https://evil.example/drop-me",
+          },
+        ],
+      };
+    },
+  );
+  assert.equal(first.items.length, 1);
+  assert.equal(first.items[0].headline, "DOGE ticks higher on fresh 5m close");
+  assert.match(first.items[0].line, /DOGE ticks higher on fresh 5m close\nMomentum just turned positive/);
+  assert.match(first.items[0].line, /DOGE 5m price change \+0\.01%/);
+  // Unsafe URLs are stripped from commentary without rejecting the grounded citation.
+  assert.equal(first.scans[0].watchNotes, undefined);
+
+  const remembered = recentAlerts(first.scans, end + 1);
+  assert.equal(remembered.length, 1);
+  assert.equal(remembered[0].headline, "DOGE ticks higher on fresh 5m close");
+  assert.equal(remembered[0].minutesAgo, 5);
+
+  // Subsequent scan receives recent_alerts so the agent can choose to stay quiet.
+  const followUp = await reviewMarket(
+    { mandate, communicationPlan: plan, before: scan(), scan: scan(end + 1), history: first.scans },
+    async (_, input) => {
+      assert.equal(input.recent_alerts.length, 1);
+      assert.equal(input.recent_alerts[0].headline, "DOGE ticks higher on fresh 5m close");
+      return { alert: [], watch: [] };
+    },
+  );
+  assert.equal(followUp.items.length, 0);
 });

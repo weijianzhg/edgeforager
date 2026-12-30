@@ -2,17 +2,22 @@ import { correlationShift, episodes, factText, subjects, volumeDifference } from
 import type { Scan, Signal } from "./monitor";
 
 export type Fact = { subject: string; field: string; value: string | number | boolean | number[] };
+export type ReviewNote = { headline?: string; commentary?: string };
 export type ReviewScan = {
   t: number;
   alert: Fact[][];
   watch: Fact[][];
+  alertNotes?: ReviewNote[];
+  watchNotes?: ReviewNote[];
   invalid: number;
   reviewed: number;
 };
 
 export function attentionCards(scan: Scan, watching: boolean, now: number): Signal[] {
   const readings = scan.attention?.scans?.filter((r) => r.t > now - 288 && r.t <= scan.end) ?? [];
-  const selected = watching ? readings.map((r) => ({ ...r, alert: r.watch })) : readings;
+  const selected = watching
+    ? readings.map((r) => ({ ...r, alert: r.watch, alertNotes: r.watchNotes }))
+    : readings;
   return episodes(selected).flatMap(
     ({
       key,
@@ -20,12 +25,14 @@ export function attentionCards(scan: Scan, watching: boolean, now: number): Sign
       first,
       facts,
       rank,
+      note,
     }: {
       key: string;
       t: number;
       first: number;
       facts: Fact[];
       rank: number;
+      note?: ReviewNote;
     }) => {
       const ids = subjects(facts);
       if (!ids.every((id: string) => scan.rows.find((m) => m.id === id)?.bars.some((b) => b.t === t)))
@@ -39,7 +46,16 @@ export function attentionCards(scan: Scan, watching: boolean, now: number): Sign
           id: facts[0].subject,
           move: 0,
           kind: watching ? "Watch" : "AI alert",
-          attention: { facts, ids, first, rank, context, labels },
+          attention: {
+            facts,
+            ids,
+            first,
+            rank,
+            context,
+            labels,
+            ...(note?.headline ? { headline: note.headline } : {}),
+            ...(note?.commentary ? { commentary: note.commentary } : {}),
+          },
         } as Signal,
       ];
     },

@@ -102,6 +102,15 @@ pub(crate) fn saved_review(m: &Mandate) -> Option<Value> {
         .then_some(saved)
 }
 
+fn saved_plan(m: &Mandate) -> Option<Value> {
+    let path = review_path(m);
+    let (saved, _) =
+        crate::dashboard::reports::document(path.parent()?, path.file_name()?.to_str()?)?;
+    (saved["revision"] == m.revision())
+        .then(|| saved.get("communication_plan").filter(|v| v.is_object()).cloned())
+        .flatten()
+}
+
 pub(crate) struct Shared {
     review: bool,
     previous: HashMap<String, Arc<Value>>,
@@ -162,14 +171,28 @@ impl Shared {
             let prior = previous.filter(|s| {
                 old["unavailable"] != true && old["end"] == s["end"] && old["scans"].is_array()
             });
+            let mut communication_plan = old
+                .get("communication_plan")
+                .filter(|v| v.is_object())
+                .cloned()
+                .or_else(|| saved_plan(m));
             let result = match analyst {
-                Ok(analyst) => crate::attention::review_market(
-                    analyst,
-                    &m.question,
-                    prior.map(|v| v.as_ref()),
-                    snapshot,
-                    crate::rows(&old["scans"]),
-                ),
+                Ok(analyst) => {
+                    if communication_plan.is_none()
+                        && let Ok(plan) =
+                            crate::attention::plan_communication(analyst, &m.question, snapshot)
+                    {
+                        communication_plan = Some(plan);
+                    }
+                    crate::attention::review_market(
+                        analyst,
+                        &m.question,
+                        communication_plan.as_ref(),
+                        prior.map(|v| v.as_ref()),
+                        snapshot,
+                        crate::rows(&old["scans"]),
+                    )
+                }
                 Err(status) => Err(anyhow::anyhow!(status)),
             };
             if epoch != crate::control::epoch()
@@ -179,6 +202,9 @@ impl Shared {
                 return Ok(json!({"paused":true}));
             }
             let mut saved = json!({"revision":m.revision(),"epoch":epoch,"end":end});
+            if let Some(plan) = communication_plan {
+                saved["communication_plan"] = plan;
+            }
             if let Ok(result) = result {
                 saved["alerts"] = result["alerts"].clone();
                 saved["scans"] = result["scans"].clone();
