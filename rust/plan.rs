@@ -42,7 +42,8 @@ impl Benchmark {
     }
 }
 
-pub const EXTRAS: [&str; 9] = [
+pub const EXTRAS: [&str; 10] = [
+    "market-insights",
     "event-moves",
     "event-news",
     "downloads",
@@ -160,6 +161,9 @@ pub struct Plan {
     pub plugins: Vec<Plugin>,
     pub pinned: Option<u64>,
     pub quotes_only: bool,
+    // A public request parameter only. Never pass the mandate or model to A.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_time_history: bool,
 }
 fn list(items: &[String], max: usize, ok: impl Fn(&str) -> bool) -> bool {
     items.len() <= max
@@ -283,6 +287,20 @@ impl Settings {
                 || (self.rss.is_empty() && self.extras.is_empty() && !self.hacker_news),
             "Choose a market for news and additional feeds, or select only data providers."
         );
+        if self.market_insights() {
+            ensure!(
+                self.interval >= 60
+                    && self
+                        .markets
+                        .iter()
+                        .all(|s| matches!(s.as_str(), "stocks" | "commodities"))
+                    && self.extras.len() == 1
+                    && self.rss.is_empty()
+                    && !self.hacker_news
+                    && self.plugins.is_empty(),
+                "Market Insights requires only stocks and/or commodities and a scan interval of at least one minute."
+            );
+        }
         let moves = self.extras.iter().any(|e| e == "event-moves");
         ensure!(
             !self.extras.iter().any(|e| e == "event-news") || moves,
@@ -303,6 +321,12 @@ impl Settings {
             );
         }
         feeds(&self.event_ids, self.event_limit, &self.topics, &self.rss)
+    }
+    pub(crate) fn model_free(&self) -> bool {
+        self.markets.is_empty() || self.extras.iter().any(|e| e == "event-moves")
+    }
+    pub fn market_insights(&self) -> bool {
+        self.extras.iter().any(|e| e == "market-insights")
     }
     pub fn has(&self, m: &str) -> bool {
         self.markets.iter().any(|s| s == m)
@@ -383,6 +407,7 @@ impl Settings {
             rss: if news { self.rss.clone() } else { vec![] },
             pinned: None,
             quotes_only: false,
+            same_time_history: self.market_insights(),
         };
         plan.validate()?;
         Ok(plan)
@@ -395,6 +420,9 @@ impl Plan {
             && self.commodities.is_empty()
             && !self.base
             && self.event_limit == 0
+    }
+    pub fn market_insights(&self) -> bool {
+        self.extras.iter().any(|e| e == "market-insights")
     }
     pub fn event_moves(&self) -> bool {
         self.extras.iter().any(|id| id == "event-moves")
@@ -436,6 +464,10 @@ impl Plan {
         );
         scheduled::validate(&self.plugins)?;
         ensure!(
+            !self.same_time_history || self.market_insights(),
+            "Unexpected history request"
+        );
+        ensure!(
             !self.providers_only()
                 || (self.extras.is_empty() && self.rss.is_empty() && self.topics.is_empty()),
             "Provider-only scans cannot include market feeds"
@@ -452,6 +484,31 @@ impl Plan {
             (self.event_limit > 0 || self.event_ids.is_empty()) && (self.base || !self.base_status),
             "Disabled venue"
         );
+        if self.market_insights() {
+            let mut ids = HashSet::new();
+            ensure!(
+                !self.base
+                    && self.event_limit == 0
+                    && self.plugins.is_empty()
+                    && self.rss.is_empty()
+                    && self.topics.is_empty()
+                    && self.extras.len() == 1
+                    && self.stocks.iter().chain(&self.commodities).all(|s| {
+                        let id = s
+                            .strip_suffix("-USD")
+                            .or_else(|| s.strip_suffix("=F"))
+                            .unwrap_or(s);
+                        !id.is_empty()
+                            && ids.insert(id)
+                            && (!s.contains('=')
+                                || matches!(
+                                    s.as_str(),
+                                    "GC=F" | "SI=F" | "CL=F" | "NG=F" | "ZC=F" | "ZW=F" | "ZS=F"
+                                ))
+                    }),
+                "Market Insights requires distinct quote symbols with supported trading sessions."
+            );
+        }
         if self.event_moves() || self.event_news() {
             ensure!(
                 self.plugins.is_empty()

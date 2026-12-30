@@ -378,6 +378,20 @@ fn summary(limit: usize, act: V) -> Result<V> {
                 continue;
             }
         }
+        if m.enabled && m.settings.market_insights() {
+            let run = &runs[&m.id];
+            let status = if let Some(received) = run["market_insights"]["received"].as_u64() {
+                format!("{received} markets with readings · {}", txt(&run["time"]))
+            } else {
+                run["status"]
+                    .as_str()
+                    .unwrap_or("Waiting for the first scan")
+                    .to_owned()
+            };
+            readings.insert(m.id.clone(),json!(format!(r#"<article class="empty"><div><b>{}</b><p>{}</p><a class="report-link" href="/market-insights/{}">Open Market Insights →</a></div></article>"#,
+                html_escape::encode_text(&m.name),html_escape::encode_text(&status),crate::digest(&m.id))));
+            continue;
+        }
         if m.enabled
             && m.settings.extras.iter().any(|e| e == "event-moves")
             && let Some(stats) = runs[&m.id]["event_moves"].as_object()
@@ -410,10 +424,10 @@ fn summary(limit: usize, act: V) -> Result<V> {
                 }
                 details.push_str("</details>");
             }
-            notices.push_str(&format!(r#"<article class="empty"><div><b>{} · {}</b><p>{} Polymarket and {} Kalshi prices · {} compared · {} qualified · {} below $100 on at least one side · {} books unavailable · {} stale or unverified Kalshi moves · {} messages sent</p><small>{}</small>{details}</div></article>"#,
+            readings.insert(m.id.clone(),V::String(format!(r#"<article class="empty"><div><b>{} · {}</b><p>{} Polymarket and {} Kalshi prices · {} compared · {} qualified · {} below $100 on at least one side · {} books unavailable · {} stale or unverified Kalshi moves · {} messages sent</p><small>{}</small>{details}</div></article>"#,
                 html_escape::encode_text(&m.name),html_escape::encode_text(txt(&run["status"])),
                 count("polymarket"),count("kalshi"),count("compared"),count("triggered"),count("thin"),count("depth_unavailable"),count("unverified_trades"),count("sent"),
-                html_escape::encode_text(txt(&run["time"]))));
+                html_escape::encode_text(txt(&run["time"])))));
             continue;
         }
         let recent = cards
@@ -435,7 +449,14 @@ fn summary(limit: usize, act: V) -> Result<V> {
             && let Some(b) = findings::snapshot(&state().join("staged"), card)
             && let Some(gap) = crate::scan::prices::gap(&m.settings.plan("", false)?, &b, now())
         {
-            for k in ["status", "stale", "missing", "oldest_quote", "verdict"] {
+            for k in [
+                "status",
+                "closed",
+                "stale",
+                "missing",
+                "oldest_quote",
+                "verdict",
+            ] {
                 runs[&m.id][k] = gap[k].clone();
             }
         }
@@ -518,7 +539,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .collect::<String>();
     html.push_str(&notices);
     // Keep historical reviews separate from current decisions, counts and live leads.
-    let (filters, latest_review) = filters::overview(&state())?;
+    let (filters, latest_review) = filters::overview(&state(), &roster)?;
     let saved_review = if cards.is_empty() {
         latest_review
             .and_then(|id| reports::saved_card(&state(), &id))
@@ -579,7 +600,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .max_by_key(|c| txt(&c["created_utc"]))
         .map(|c| txt(&c["card_id"]));
     Ok(
-        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
+        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"market_telegram":crate::market_insights::telegram_enabled(&p["notifications"]),"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
     )
 }
 fn update(path: &str, data: &V) -> Result<V> {
@@ -855,12 +876,38 @@ fn route(
         "/mo.json" => Reply::dynamic(json_type, serde_json::to_vec(&activity()?)?),
         p if p.starts_with("/api/findings?") => Reply::dynamic(
             json_type,
-            filters::page(&state(), &p["/api/findings?".len()..], limit)?,
+            filters::page(
+                &state(),
+                &p["/api/findings?".len()..],
+                limit,
+                &crate::mandates::load()?,
+            )?,
         ),
         "/api/feed-catalog" => Reply::dynamic(
             json_type,
             serde_json::to_vec(&crate::sources::scheduled::catalogue()?)?,
         ),
+        "/market.css" | "/market.js" => {
+            let (mime, bytes) = crate::demo::asset(path).unwrap();
+            Reply::asset(mime, bytes)
+        }
+        p if p.starts_with("/market-insights/") => Reply::dynamic(
+            "text/html; charset=utf-8",
+            crate::demo::page(true).into_bytes(),
+        ),
+        p if p.starts_with("/api/market-insights/") => {
+            let (key, action) = p
+                .trim_start_matches("/api/market-insights/")
+                .split_once('/')
+                .ok_or_else(|| HttpError::new(404, "Unknown route"))?;
+            if !matches!(action, "available" | "snapshot") {
+                return Err(HttpError::new(404, "Unknown route"));
+            }
+            Reply::dynamic(
+                json_type,
+                crate::market_insights::response(Some(key), action == "available")?,
+            )
+        }
         "/api/summary" => Reply::dynamic(json_type, summary_bytes(limit)?),
         _ => return Err(HttpError::new(404, "Unknown route")),
     })
@@ -948,7 +995,8 @@ fn evidence_preview(data: &V) -> Result<V> {
     let settings = serde_json::from_value(data["settings"].clone())?;
     let mut result = crate::evidence::suggest(q, &settings, &V::Null)?;
     // Opening Settings outside working hours must not wake a managed model.
-    if settings.extras.iter().any(|e| e == "event-moves")
+    if settings.market_insights()
+        || settings.extras.iter().any(|e| e == "event-moves")
         || data["saved"] != true
         || crate::evidence::generic(q)
         || !crate::control::hours::open()?

@@ -1152,3 +1152,76 @@ fn signal_accepts_powershell_json_files_and_rejects_ambiguous_params() -> Result
     assert!(Cli::try_parse_from(args.into_iter().chain(["--params", "{}"])).is_err());
     Ok(())
 }
+
+#[test]
+fn yahoo_optional_volume_tracks_the_matching_close() -> Result<()> {
+    let http = MockHttp::new(|_, _| {
+        Ok(serde_json::to_vec(&json!({
+            "chart":{"result":[{
+                "meta":{"symbol":"GC=F","currency":"USD","regularMarketTime":1800001201},
+                "timestamp":[1800000000,1800000300,1800000600,1800000900],
+                "indicators":{"quote":[{"close":[1500,null,1502,1503],"volume":[22,45,null,0]}]}
+            }]}
+        }))?)
+    });
+    let mut params = Map::from_iter([("symbol".to_owned(), json!("GC=F"))]);
+    let plain = research::call_action(http.as_ref(), "yahoo", "get_history", &params)?;
+    assert!(plain.get("volumes").is_none());
+    params.insert("include_volume".into(), json!(true));
+    let result = research::call_action(http.as_ref(), "yahoo", "get_history", &params)?;
+    assert_eq!(result["prices"], plain["prices"]);
+    assert_eq!(result["market_time"], 1800001201);
+    assert_eq!(result["volumes"].as_object().unwrap().len(), 2);
+    assert_eq!(result["volumes"][core::stamp(1800000000.0)?], 22);
+    assert_eq!(result["volumes"][core::stamp(1800000900.0)?], 0);
+    Ok(())
+}
+
+#[test]
+fn five_minute_history_stops_at_the_provider_clock_and_keeps_latest_pairs() -> Result<()> {
+    let start = 1_650_000_000i64;
+    let times: Vec<_> = (0..30).map(|i| start + 300 * i).collect();
+    let fixture = json!({"chart":{"result":[{
+        "meta":{"symbol":"GC=F","dataGranularity":"5m","currency":"USD","regularMarketTime":start+29*300+10},
+        "timestamp":times,"indicators":{"quote":[{"close":vec![100;30],"volume":(0..30).collect::<Vec<_>>()}]}
+    }]}});
+    let http = MockHttp::new(move |url, _| {
+        assert!(url.contains("interval=5m"));
+        Ok(serde_json::to_vec(&fixture)?)
+    });
+    let mut plugin: scheduled::Plugin = serde_json::from_value(json!({
+        "provider":"yahoo","action":"get_history","params":{"symbol":"GC=F","include_volume":true,"interval":"5m"}
+    }))?;
+    scheduled::validate(std::slice::from_ref(&plugin))?;
+    let bars = research::call_action(http.as_ref(), "yahoo", "get_history", &plugin.params)?;
+    assert_eq!(bars["prices"].as_object().unwrap().len(), 29);
+    assert!(
+        bars["volumes"]
+            .get(core::stamp(times[29] as f64)?)
+            .is_none()
+    );
+    let report = scheduled::reading(http.as_ref(), &plugin)?;
+    assert_eq!(report["truncated"], true);
+    for k in ["prices", "volumes"] {
+        assert_eq!(report["value"][k].as_object().unwrap().len(), 25);
+        assert!(
+            report["value"][k]
+                .get(core::stamp(times[3] as f64)?)
+                .is_none()
+        );
+    }
+    assert_eq!(
+        report["value"]["volumes"][core::stamp(times[28] as f64)?],
+        28
+    );
+    plugin.params.insert("symbol".into(), json!("SI=F"));
+    assert!(research::call_action(http.as_ref(), "yahoo", "get_history", &plugin.params).is_err());
+    plugin.params.insert("include_volume".into(), json!("true"));
+    assert!(scheduled::validate(&[plugin]).is_err());
+    assert_eq!(completed_5m(&json!(start), start + 600, start + 299), None);
+    assert_eq!(
+        completed_5m(&json!(start + 1), start + 600, start + 600),
+        None
+    );
+    Ok(())
+}

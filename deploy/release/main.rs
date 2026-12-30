@@ -273,6 +273,12 @@ fn test_install(binary: &Path) -> Result<()> {
         run(args)?;
     }
     // Exercise the packaged analyst across a profile migration, with no checkout.
+    let observations = Path::new("state/research/study-panel/observations.json");
+    fs::create_dir_all(profile.join(observations).parent().unwrap())?;
+    fs::write(
+        profile.join(observations),
+        r#"[{"entry":1796084100,"price":100.0,"later":99.0,"signal":0.4}]"#,
+    )?;
     let restored = home.join("restored");
     run(&["backup"])?;
     run(&[
@@ -284,6 +290,10 @@ fn test_install(binary: &Path) -> Result<()> {
         digest(&profile.join("mandates.json"))? == digest(&restored.join("mandates.json"))?
             && fs::read_to_string(restored.join("state/research-mode.json"))? == r#""stopped""#,
         "Profile recovery changed the mandate roster or started research"
+    );
+    ensure!(
+        digest(&profile.join(observations))? == digest(&restored.join(observations))?,
+        "Profile recovery changed the panel observations"
     );
     // The remaining checks must succeed without access to a downloader.
     fs::write(home.join("gh"), "#!/bin/sh\nexit 1\n")?;

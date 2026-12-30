@@ -447,6 +447,9 @@ fn capture(
             && cap["request_count"].as_u64().is_some_and(|count| count > 0),
         "Stale or invalid public snapshot"
     );
+    if p.market_insights() {
+        return crate::market_insights::capture(p, &data, &id);
+    }
     if p.event_moves() {
         let started = data["started"].as_i64().context("Missing start")?;
         let t = data["collected_ts"].as_i64().context("Missing end")?;
@@ -1105,6 +1108,7 @@ fn only_selected_spot_symbols_at_midpoint() -> Result<()> {
     settings.commodities = vec!["GC=F".into(), "CL=F".into()];
     settings.extras = vec!["reference".into(), "macro".into()];
     let mut roster = [crate::mandates::Mandate {
+        built_in: false,
         id: "m".into(),
         name: "".into(),
         question: "".into(),

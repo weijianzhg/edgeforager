@@ -25,9 +25,26 @@ Start `edgeforager dashboard` and open [Profile settings → Alerts](http://127.
 
 ![Telegram delivery options and private reminder preview with an example profile](telegram-alerts.png)
 
-The **Phone preview** shows an example without messaging your chat. Immediate stock and futures alerts include the quote time, move from the reference close and price levels to check on a fresh quote. Base alerts identify the route and the two blocks checked. Private reminders omit these details.
+### Give each mandate a recognizable title
 
-Open **Findings** and select **Start research** if monitoring is off. **Profile settings → Alerts** shows delivery for each mandate. Every enabled mandate uses the paired chat. Pausing or changing a mandate prevents its pending findings from triggering immediate alerts. Immediate trading reviews require a fresh, validated finding and default to a minimum score of 70 with a one-hour cooldown per market. The daily digest checks the previous 24 hours on the first watch cycle after 08:00 UTC and skips empty days. **Send a private reminder only** hides market details and counts. Telegram still sees the destination and timing.
+With **Immediate** selected, choose a mandate in **Phone preview**. Each message starts with its Telegram title, such as **Polymarket & Kalshi · EdgeForager** or **Market Insights · EdgeForager**. Previewing a message does not send it.
 
+Custom mandates get a stable label such as **Watch 7A36B208**. To change it, enter a short public **Telegram title** such as **Energy & Finance**. Choose another mandate to edit more titles, then save them together with the owner code. Leave a field blank to restore its default. Each title must be distinct and can contain up to 40 letters, numbers, spaces, hyphens or ampersands. Built-in titles are fixed.
+
+Telegram sees the title even in private reminders. Keep sensitive details out of it. Your local mandate name and research instructions are never copied into the title. Renaming a mandate preserves its Telegram label. A copy gets its own label. A daily digest combines markets under one shared heading.
+
+### What each message contains
+
+Immediate stock and futures alerts include the quote time, move from the reference close and price levels to check on a fresh quote. Base alerts identify the route and the two blocks checked. Private reminders omit these details.
+
+Open **Findings** and select **Start research** if monitoring is off. **Profile settings → Alerts** shows delivery for each mandate. Watches with Telegram delivery share the paired chat. Market Insights defaults to dashboard alerts. Pausing or changing a mandate prevents its pending findings from triggering immediate alerts. Immediate trading reviews require a fresh, validated finding and default to a minimum score of 70 with a one-hour cooldown per market. The daily digest checks the previous 24 hours on the first watch cycle after 08:00 UTC and skips empty days. **Send a private reminder only** hides market details and counts. Telegram still sees the destination and timing.
 
 [Prediction market price alerts](operations.md#prediction-market-price-alerts) check movement and liquidity independently of the analyst score and cooldown. Detailed alerts can include a related article or contract terms. The daily digest counts each qualifying contract once per venue. Private reminders omit the price, article, contract and counts.
+
+## Market Insights delivery
+
+With a paired Telegram chat, select **Immediate** and check **Include Market Insights alerts** under **Profile settings → Alerts**. Save with the owner code. The watcher needs Node 24 or later on its path. This applies to all enabled Market Insights watches, including custom copies. The dashboard and Telegram treat additional USD crypto pairs as continuous markets and additional equity symbols as US stocks. Uncheck the option and save to stop these messages while keeping the dashboard running. The demo’s simulated readings never send messages.
+
+With [mandate-guided Market Insights review](mandates.md#mandate-guided-market-insights-review), only confirmed AI alerts are eligible for delivery. Watch items and comparison rules stay on the dashboard. A missing or unavailable model suspends these messages until a fresh baseline has been established.
+
+The first live scan establishes the baseline. Later scans check for new, recent groups using the same selection as the dashboard. Overlapping updates to an existing group stay on the dashboard. Messages respect private reminders and the quote age limit. Market Insights is excluded from daily digests.

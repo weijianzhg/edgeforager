@@ -8,7 +8,8 @@ use crate::{
     mandates::{self, Mandate},
     now, read_json, save_json, state,
 };
-fn batches(moves: &[Value]) -> Vec<String> {
+
+fn batches(moves: &[Value], title: &str) -> Vec<String> {
     let mut out = vec![];
     for item in moves {
         let line = strval(&item["line"]);
@@ -16,7 +17,7 @@ fn batches(moves: &[Value]) -> Vec<String> {
             .last()
             .is_none_or(|s: &String| s.len() + line.len() + 2 > 3600)
         {
-            out.push("EdgeForager · Price moves over 15%\nBoth YES prices from 10¢ to under 90¢ · Cause unverified".to_owned());
+            out.push(format!("{title}\nPrice moves over 15% · Both YES prices from 10¢ to under 90¢ · Cause unverified"));
         }
         let message = out.last_mut().unwrap();
         message.push_str("\n\n");
@@ -29,7 +30,11 @@ fn current(m: &Mandate) -> Result<bool> {
         && control::enabled()?
         && mandates::current(&m.id, &m.revision())?.is_some())
 }
-pub(crate) fn check(m: &Mandate, b: &Value) -> Result<Value> {
+pub(crate) fn check(
+    m: &Mandate,
+    b: &Value,
+    cache: &mut crate::snapshots::Batch<Baseline>,
+) -> Result<Value> {
     ensure!(
         b["source_mode"] == LIVE && b["asset_class"] == "prediction-markets",
         "Expected live event prices"
@@ -37,7 +42,11 @@ pub(crate) fn check(m: &Mandate, b: &Value) -> Result<Value> {
     let clock = now();
     let root = state().join("event-moves").join(crate::digest(&m.id));
     let path = root.join("baseline.json");
-    let mut base: Baseline = if path.try_exists()? {
+    let mut base: Baseline = if let Some(saved) = cache.load(m)? {
+        let mut base = (*saved).clone();
+        base.revision = m.revision();
+        base
+    } else if path.try_exists()? {
         serde_json::from_value(read_json(&path)?)?
     } else {
         Baseline::default()
@@ -81,8 +90,9 @@ pub(crate) fn check(m: &Mandate, b: &Value) -> Result<Value> {
         let mut record =
             json!({"snapshot_id":b["snapshot_id"],"moves":moves,"revision":base.revision});
         save_json(&file, &record)?;
-        let messages = batches(rows(&moves));
         let n = notifications(&crate::profile()?["notifications"])?;
+        let title = telegram::title(m, &n);
+        let messages = batches(rows(&moves), &title);
         let db = state().join("alerts.sqlite3");
         for (i, message) in messages.iter().enumerate() {
             if !current(m)?
@@ -116,7 +126,7 @@ pub(crate) fn check(m: &Mandate, b: &Value) -> Result<Value> {
                 alerts::enqueue(&db, &n, contracts, clock)?
             } else {
                 let text = if private {
-                    "EdgeForager · Private reminder\nCheck prediction market movements on your dashboard."
+                    &telegram::reminder(&title)
                 } else {
                     message.as_str()
                 };
@@ -140,7 +150,10 @@ pub(crate) fn check(m: &Mandate, b: &Value) -> Result<Value> {
             }
         }
     }
-    save_json(path, &serde_json::to_value(base)?)?;
+    // Stored separately in the watch pointer so identical baselines share one payload.
+    base.revision.clear();
+    crate::snapshots::publish(&[m], &base)?;
+    let _ = std::fs::remove_file(path);
     stats.as_object_mut().unwrap().remove("moves");
     stats["partial_prices"] = json!(partial);
     stats["sent"] = json!(sent);
@@ -176,7 +189,7 @@ fn independent_venues_and_safe_links() -> Result<()> {
     assert_eq!(r["triggered"], 2);
     assert_eq!(r["moves"][0]["pct"], -25.0);
     assert_eq!(r["moves"][1]["pct"], 17.5);
-    let text = batches(rows(&r["moves"])).join("");
+    let text = batches(rows(&r["moves"]), "Test · EdgeForager").join("");
     assert!(text.contains("40¢ → 47¢") && !text.contains("bad/url") && !text.contains('@'));
     Ok(())
 }

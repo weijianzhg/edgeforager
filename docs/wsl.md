@@ -2,13 +2,13 @@
 
 ## Install on Windows 11
 
-1. **For this preview**, download the source ZIP for this branch, extract it and double-click `Install.cmd` in the extracted folder. Keep the folder together. The source installer builds EdgeForager inside Ubuntu. For a [release](https://github.com/weijianzhg/edgeforager/releases) that includes **`edgeforager-windows.cmd`**, download and double-click that single file instead. It verifies the matching Linux executable and skips the Rust build. The older v0.5.0 release lacks this feature.
+1. Download **`edgeforager-windows.cmd`** from a [release](https://github.com/weijianzhg/edgeforager/releases) that includes it and double-click the file. It verifies the matching Linux executable and skips the Rust build. If you prefer to build from source, download a source ZIP that includes `Install.cmd`, extract it and double-click `Install.cmd` in the root folder. Keep the folder together. The source installer builds EdgeForager inside Ubuntu.
 2. Approve the Windows prompt if WSL needs enabling. If Windows requests a restart, restart and double-click the same file again. Keep the laptop awake and connected during installation. The first run downloads Ubuntu and several container images and can take several minutes.
 3. Wait for **Sandbox check passed**. The installer opens [the dashboard](http://127.0.0.1:18895/) in your Windows browser. Keep its terminal open while working. Press Ctrl+C to stop the dashboard. To return, open **EdgeForager** from the Windows Start menu.
 
 The installer creates a separate WSL 2 distribution called `EdgeForager` with Ubuntu 24.04, systemd, Docker Engine, OpenShell and an `edgeforager` user. Docker Desktop is unnecessary. The [Docker group grants root-level access](https://docs.docker.com/engine/install/linux-postinstall/) inside Ubuntu. OpenShell runs Docker sandboxes sharing the WSL kernel. They provide a different isolation boundary from the Linux microVMs. Use a trusted single-user PC.
 
-The first profile is a model-free Polymarket and Kalshi watch. The installer does not download weights or pair Telegram. Close the dashboard before running the installer again. It recognizes its own distribution and preserves the existing profile. To inspect it, run `wsl -d EdgeForager -u edgeforager --cd ~` in PowerShell. Data lives under `~/.edgeforager`. Stop the dashboard and save your work before running `wsl --terminate EdgeForager` to stop that distribution.
+The first profile includes Polymarket and Kalshi price alerts. Market Insights is also installed and stays paused until you choose a chat model in setup and enable it under **Mandates**. The installer does not download weights or pair Telegram. Close the dashboard before running the installer again. It recognizes its own distribution and preserves the existing profile. To inspect it, run `wsl -d EdgeForager -u edgeforager --cd ~` in PowerShell. Data lives under `~/.edgeforager`. Stop the dashboard and save your work before running `wsl --terminate EdgeForager` to stop that distribution.
 
 ### Requirements and limits
 
@@ -81,11 +81,11 @@ export EDGEFORAGER_OPENSHELL_DOCKER=1
 cargo test --release --locked --test analyst -- --ignored --test-threads=1
 ```
 
-The script builds `localhost/edgeforager-openclaw:2026.12.16` from the pinned OpenClaw image, changing only its working directory. Docker otherwise starts in `/app`, with no `/sandbox` for the worker. The check creates a temporary sandbox, checks its effective offline policy and verifies the non-root user can create the workspace. The integration tests use a synthetic model with real OpenClaw workers and supervisor checks. They require no model weights or provider keys.
+After upgrading, rerun `./deploy/wsl.sh` before your next scan. The script builds `localhost/edgeforager-openclaw:2026.12.22` from the pinned OpenClaw image, changing only its working directory. Docker otherwise starts in `/app`, with no `/sandbox` for the worker. The check creates a temporary sandbox, checks its effective offline policy and OpenClaw version, and verifies the non-root user can create the workspace. The integration tests use a synthetic model with real OpenClaw workers and supervisor checks. They require no model weights or provider keys.
 
 Repeat the export in every terminal that starts EdgeForager. This option pins a local HTTPS gateway and selects the local image for the analyst and verifier. The collector uses the existing Debian image and public feed allowlist. Start the gateway again with `systemctl --user start openshell-gateway` after WSL stops.
 
-Run `./edgeforager setup`, then `./edgeforager dashboard`. Open [the dashboard](http://127.0.0.1:18895/) in Windows. The starter watch uses public requests without a model. Keep Ubuntu running and the machine awake.
+Run `./edgeforager setup`, then `./edgeforager dashboard`. Open [the dashboard](http://127.0.0.1:18895/) in Windows. Polymarket and Kalshi run without a model. Market Insights uses your configured chat model. Keep Ubuntu running and the machine awake.
 
 For model-backed analysis use [a local model or operator endpoint](private-model.md). The host runs inference outside the sandbox. No sandbox GPU or OpenCL platform is required. With NAT, Windows loopback and Ubuntu loopback are separate. Verify `curl -fsS http://127.0.0.1:11434/v1/models` **inside Ubuntu** before selecting a local Ollama server. Use a server in Ubuntu or a trusted local relay. Keep the endpoint on loopback.
 

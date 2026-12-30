@@ -32,7 +32,7 @@ fn kind(p: &core::ParamSpec) -> &'static str {
         return "list";
     }
     match p.name {
-        "financial" => "boolean",
+        "financial" | "include_volume" => "boolean",
         "limit" | "year" | "days" | "years" | "depth" | "count" | "months_ahead" | "max_pages"
         | "start_ts" | "end_ts" | "period_interval" => "integer",
         _ => "text",
@@ -265,9 +265,25 @@ fn compact(v: &V, depth: usize, budget: &mut usize, trimmed: &mut bool) -> Resul
         _ => Ok(v.clone()),
     }
 }
-fn reading(http: &dyn core::Http, plugin: &Plugin) -> Result<V> {
-    let value = research::call_action(http, &plugin.provider, &plugin.action, &plugin.params)?;
+pub(super) fn reading(http: &dyn core::Http, plugin: &Plugin) -> Result<V> {
+    let mut value = research::call_action(http, &plugin.provider, &plugin.action, &plugin.params)?;
     let mut trimmed = false;
+    // Reserve room for both time series under the shared 64-value budget.
+    // Twenty-five closes cover two successive hours of five-minute returns.
+    if plugin.provider == "yahoo"
+        && plugin.action == "get_history"
+        && value["volumes"].is_object()
+        && let Some(prices) = value["prices"].as_object()
+        && prices.len() > 25
+    {
+        let keep: BTreeSet<_> = prices.keys().rev().take(25).cloned().collect();
+        for key in ["prices", "volumes"] {
+            if let Some(points) = value[key].as_object_mut() {
+                points.retain(|time, _| keep.contains(time));
+            }
+        }
+        trimmed = true;
+    }
     let data = compact(&value, 0, &mut 64, &mut trimmed)?;
     ensure!(
         serde_json::to_vec(&data)?.len() <= 8192,

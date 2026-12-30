@@ -234,10 +234,10 @@ pub enum WarehouseCmd {
         /// Comma-separated Yahoo Finance symbols (e.g. ZS=F,ZC=F,DBA,BG,ADM,AGRO,DE)
         #[arg(long, value_delimiter = ',', required = true)]
         symbols: Vec<String>,
-        /// Yahoo chart range (e.g. 1mo, 3mo, 6mo, 1y, 2y)
+        /// Yahoo chart range (use 1d, 5d or 1mo for five-minute bars)
         #[arg(long, default_value = "6mo")]
         range: String,
-        /// Yahoo chart interval (e.g. 1d, 1h)
+        /// Yahoo chart interval (5m, 1h, 1d, 1wk)
         #[arg(long, default_value = "1d")]
         interval: String,
     },

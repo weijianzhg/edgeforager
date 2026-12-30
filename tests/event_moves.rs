@@ -59,7 +59,13 @@ elif [ "$1" = policy ]; then
   printf '{"status":"effective","sandbox":"%s","policy":{"network_policies":{"public_market_feeds":{}}}}' "$6"
 elif [ "$7" = depth-worker ]; then
   printf '{"request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":2},"collected_ts":%s,"books":%s}' "$8" "$RECEIVED" "$BOOKS"
+elif [ "$7" = public-worker ]; then
+  echo public >> "$HOME/captures"
+  price=40000
+  if [ -f "$HOME/price" ]; then price=$(cat "$HOME/price"); fi
+  printf '{"asset_class":"all","request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":22},"collected_ts":%s,"instruments":[{"symbol":"BTC-USD","bars":[{"t":%s,"p":%s}]}]}' "$8" "$NOW" "$((NOW / 300))" "$price"
 elif [ "$7" = event-worker ]; then
+  echo events >> "$HOME/captures"
   printf '{"asset_class":"prediction-markets","request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":2},"started":%s,"collected_ts":%s,"errors":%s,"prices":%s,"news":%s,"news_coverage":%s}' "$8" "$NOW" "$NOW" "$ERRORS" "$PRICES" "$NEWS" "${COVERAGE:-null}"
 fi
 "#,
@@ -114,7 +120,15 @@ fi
             "age {age} {o:?}"
         );
         let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
-        Ok(serde_json::from_str(log.lines().last().unwrap())?)
+        let rows: Vec<Value> = log
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<Result<_, _>>()?;
+        Ok(rows
+            .into_iter()
+            .rev()
+            .find(|v| v["market_insights"].is_null())
+            .unwrap())
     };
     Ok((tmp, run))
 }
@@ -195,6 +209,11 @@ fn movement_watch_uses_private_route_and_distinct_transitions() -> Result<()> {
     assert_eq!(run(10, 900000, 99999)?["event_moves"]["sent"], 0);
     let text = fs::read_to_string(outbox)?;
     assert_eq!(text.matches("message send").count(), 3);
+    assert_eq!(
+        text.matches("**Main research · EdgeForager**\nPrice moves")
+            .count(),
+        3
+    );
     assert_eq!(text.matches("Related news · AP").count(), 2);
     assert!(text.contains("Oregon Senate election results delayed"));
     assert!(text.contains("https://news.google.com/rss/articles/TestStory?oc=5"));
@@ -209,6 +228,26 @@ fn movement_watch_uses_private_route_and_distinct_transitions() -> Result<()> {
             && !text.contains("47¢ → 60¢")
             && text.contains("YES 40¢ ($100.00) · NO 61¢ ($122.00)")
     );
+    let dashboard = common::DashboardHarness::spawn(
+        &tmp.path().join(".edgeforager"),
+        std::path::Path::new(""),
+    )?;
+    let summary = dashboard.get_json("/api/summary")?;
+    assert_eq!(summary["filters"]["reviews"], 3);
+    let reviews = dashboard.get_json("/api/findings?reviews=true&mandate=default")?;
+    assert_eq!(reviews["count"], 3);
+    let html = reviews["html"].as_str().unwrap();
+    assert!(html.contains("40¢ → 47¢") && html.contains("Cause unverified"));
+    assert!(!html.contains("PRIVATE") && !html.contains("1234567"));
+    for query in [
+        "reviews=true&mandate=other",
+        "reviews=false&mandate=default",
+    ] {
+        assert_eq!(
+            dashboard.get_json(&format!("/api/findings?{query}"))?["count"],
+            0
+        );
+    }
     Ok(())
 }
 
@@ -321,11 +360,12 @@ fn reminders_omit_news_and_market_details() -> Result<()> {
     let config = tmp.path().join(".edgeforager/profile.json");
     let mut profile: Value = serde_json::from_slice(&fs::read(&config)?)?;
     profile["notifications"]["scheduled_only"] = json!(true);
+    profile["notifications"]["titles"] = json!({"default":"US elections"});
     fs::write(config, profile.to_string())?;
     run(110, 400000, 400000)?;
     run(100, 480000, 480000)?;
     let text = fs::read_to_string(tmp.path().join("outbox"))?;
-    assert!(text.contains("Private reminder"));
+    assert!(text.contains("**US elections · EdgeForager**\nPrivate reminder"));
     for detail in [
         "news.google.com",
         "Oregon",
@@ -339,7 +379,7 @@ fn reminders_omit_news_and_market_details() -> Result<()> {
 }
 
 #[test]
-fn fresh_setup_runs_only_the_starter_with_news() -> Result<()> {
+fn fresh_setup_runs_event_moves_without_a_model_and_pauses_market_insights() -> Result<()> {
     let (tmp, run) = watcher("instant")?;
     let home = tmp.path().join(".edgeforager");
     for file in ["profile.json", "collection.json"] {
@@ -354,11 +394,14 @@ fn fresh_setup_runs_only_the_starter_with_news() -> Result<()> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    setup.stdin.take().unwrap().write_all(b"\n\n")?;
+    setup.stdin.take().unwrap().write_all(b"\ns\n\n")?;
     let setup = setup.wait_with_output()?;
     assert!(setup.status.success(), "{setup:?}");
     let profile: Value = serde_json::from_slice(&fs::read(home.join("profile.json"))?)?;
     assert_eq!(profile["active_chat_model"], Value::Null);
+    let mandates: Vec<Value> = serde_json::from_slice(&fs::read(home.join("mandates.json"))?)?;
+    assert_eq!(mandates[0]["enabled"], true);
+    assert_eq!(mandates[1]["enabled"], false);
     assert_eq!(run(200, 400000, 400000)?["event_moves"]["triggered"], 0);
     let second = run(100, 470000, 470000)?;
     assert_eq!(second["event_moves"]["triggered"], 2);
@@ -366,6 +409,11 @@ fn fresh_setup_runs_only_the_starter_with_news() -> Result<()> {
     assert!(!tmp.path().join("outbox").exists());
     let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
     assert_eq!(log.lines().count(), 2);
+    let db = rusqlite::Connection::open(home.join("state/watch-snapshots.sqlite3"))?;
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM snapshots", [], |r| r.get::<_, i64>(0))?,
+        1
+    );
     // Repeated watches must also work on hosts without local model weights.
     let t = chrono::Utc::now().timestamp();
     let result = Command::new(env!("CARGO_BIN_EXE_edgeforager"))
@@ -384,7 +432,15 @@ fn fresh_setup_runs_only_the_starter_with_news() -> Result<()> {
         .output()?;
     assert!(result.status.success(), "{result:?}");
     let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
-    let last: Value = serde_json::from_str(log.lines().last().unwrap())?;
+    let rows: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    let last = rows
+        .iter()
+        .rev()
+        .find(|row| row["event_moves"].is_object())
+        .unwrap();
     assert_eq!(last["event_moves"]["news_coverage"]["missing"], 5);
     assert_eq!(last["news_failures"], 2);
     Ok(())
@@ -405,5 +461,98 @@ fn opt_out_and_existing_profiles_are_preserved() -> Result<()> {
     assert!(setup(&["--no-starter"])?.status.success());
     assert!(setup(&[])?.status.success());
     assert!(!tmp.path().join("mandates.json").exists());
+    Ok(())
+}
+
+#[test]
+fn identical_prices_share_storage_until_a_slower_watch_advances() -> Result<()> {
+    let (tmp, run) = watcher("instant")?;
+    let home = tmp.path().join(".edgeforager");
+    for file in ["profile.json", "collection.json"] {
+        fs::remove_file(home.join(file))?;
+    }
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_edgeforager"))
+            .env_clear()
+            .env("HOME", tmp.path())
+            .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
+            .output()?
+            .status
+            .success()
+    );
+    let path = home.join("mandates.json");
+    let mut list: Vec<Value> = serde_json::from_slice(&fs::read(&path)?)?;
+    // Changing shared retention only updates collection.json. The dashboard
+    // must derive the same revision as the watcher for every saved copy.
+    let collection = home.join("collection.json");
+    let mut settings: Value = serde_json::from_slice(&fs::read(&collection)?)?;
+    settings["retention_days"] = json!(37);
+    fs::write(collection, settings.to_string())?;
+    for i in 0..2 {
+        for interval in [300, 3600] {
+            let mut copy = list[i].clone();
+            copy.as_object_mut().unwrap().remove("built_in");
+            copy["id"] = json!(format!("copy-{i}-{interval}"));
+            copy["settings"]["interval"] = json!(interval);
+            copy["settings"]["stocks"].as_array_mut().unwrap().reverse();
+            list.push(copy);
+        }
+    }
+    fs::write(&path, serde_json::to_vec(&list)?)?;
+    run(200, 400000, 400000)?;
+    let db = rusqlite::Connection::open(home.join("state/watch-snapshots.sqlite3"))?;
+    let counts = || {
+        db.query_row(
+            "SELECT (SELECT count(*) FROM snapshots), count(*), count(DISTINCT snapshot) FROM watches",
+            [],
+            |r| Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?)),
+        )
+    };
+    assert_eq!(counts()?, (2, 6, 2));
+    let dashboard = common::DashboardHarness::spawn(&home, std::path::Path::new(""))?;
+    let read = |interval: u64| -> Result<Value> {
+        use sha2::{Digest, Sha256};
+        let key = hex::encode(Sha256::digest(format!("copy-1-{interval}")));
+        dashboard.get_json(&format!("/api/market-insights/{key}/snapshot"))
+    };
+    for interval in [300, 3600] {
+        let snapshot = read(interval)?;
+        assert_eq!(snapshot["intervalSeconds"], interval);
+        assert_eq!(snapshot["rows"][0]["bars"][0]["p"], 40000.);
+    }
+    let captures = fs::read_to_string(tmp.path().join("captures"))?;
+    assert_eq!(captures.lines().count(), 2);
+    assert!(captures.contains("events") && captures.contains("public"));
+
+    // --cycles forces all enabled watches due. Withhold the hourly pair on
+    // this turn, then let all six advance together on the next one.
+    for item in &mut list {
+        if item["settings"]["interval"] == 3600 {
+            item["enabled"] = json!(false);
+        }
+    }
+    fs::write(&path, serde_json::to_vec(&list)?)?;
+    fs::write(tmp.path().join("price"), "41000")?;
+    run(100, 410000, 410000)?;
+    assert_eq!(counts()?, (4, 6, 4));
+    assert_eq!(read(3600)?["status"], "disabled");
+    assert_eq!(read(300)?["rows"][0]["bars"][0]["p"], 41000.);
+    for item in &mut list {
+        item["enabled"] = json!(true);
+    }
+    fs::write(&path, serde_json::to_vec(&list)?)?;
+    assert_eq!(read(3600)?["rows"][0]["bars"][0]["p"], 40000.);
+    fs::write(tmp.path().join("price"), "42000")?;
+    run(90, 420000, 420000)?;
+    for interval in [300, 3600] {
+        assert_eq!(read(interval)?["rows"][0]["bars"][0]["p"], 42000.);
+    }
+    assert_eq!(counts()?, (2, 6, 2));
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("captures"))?
+            .lines()
+            .count(),
+        6
+    );
     Ok(())
 }

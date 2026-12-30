@@ -26,7 +26,7 @@ The Linux analyst can run around the clock on your own GPU or on EC2. You can al
 
 [Watch the EdgeForager walkthrough on YouTube](https://youtu.be/MAsgqPBd-dU)
 
-The 84-second walkthrough pairs a sample question with screenshots from the recorded CoreWeave scan, including the research card and Telegram alert. The permissions test at 0:58 is a separate replay.
+The 84-second walkthrough pairs a sample question with screenshots from the recorded CoreWeave scan, including the research card and Telegram alert. The permissions test at 0:58 is a separate replay. [Review the evidence behind the demo](docs/reports/README.md#hackathon-evidence).
 
 ## Track
 

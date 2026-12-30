@@ -54,10 +54,11 @@ function activityResult(run, check) {
     return {label: complete ? "Readings saved" : run.status, tone: complete ? "good" : "neutral",
       detail: received + " of " + requested + " provider actions returned data."};
   }
+  const closed = run?.closed?.length ? "Skipped closed markets · " + run.closed.join(", ") + "." : "";
   const moves = run?.event_moves;
   if (run && run.status !== "Completed" && !Number.isFinite(moves?.compared)) {
     const waiting = run.status === "Waiting for market";
-    const notes = [];
+    const notes = closed ? [closed] : [];
     if (run.missing?.length) notes.push("Missing quotes for " + run.missing.join(", ") + ".");
     if (run.stale?.length) notes.push("Waiting for fresh quotes for " + run.stale.join(", ") + ".");
     if (run.oldest_quote) notes.push("Oldest quote · " + activityTime(run.oldest_quote) + ".");
@@ -111,7 +112,7 @@ function activityResult(run, check) {
   return {
     label,
     tone: verdict === "REVIEW" ? "good" : "",
-    detail: alertOutcome(matching),
+    detail: [closed, alertOutcome(matching)].filter(Boolean).join(" "),
     report,
   };
 }

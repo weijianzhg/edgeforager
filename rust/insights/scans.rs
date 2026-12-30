@@ -220,7 +220,7 @@ pub(super) fn status(root: &Path) -> Result<V> {
     let active = activity::snapshot(&root.join("activity"))?;
     let mut out = json!({"research":research,"activity":{"collectors":active.collectors,"analyses":active.scans,"study":active.study},
         "mandates":[],"enabled":0});
-    let (reviews, latest) = crate::dashboard::review_overview(root)?;
+    let (reviews, latest) = crate::dashboard::review_overview(root, &[])?;
     out["saved_reviews"] = reviews["reviews"].clone();
     out["latest_review_card"] = json!(latest);
     let p = if home().join("profile.json").try_exists()? {

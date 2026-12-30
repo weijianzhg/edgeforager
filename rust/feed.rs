@@ -195,7 +195,16 @@ impl Job<'_> {
         Ok(match self {
             Self::Price(_, sym) => (
                 "query1.finance.yahoo.com",
-                format!("/v8/finance/chart/{}?range=5d&interval=1d", encode(sym)),
+                format!(
+                    "/v8/finance/chart/{}?range={}&interval={}",
+                    encode(sym),
+                    if p.same_time_history && !sym.ends_with("-USD") {
+                        "1mo"
+                    } else {
+                        "5d"
+                    },
+                    if p.market_insights() { "5m" } else { "1d" }
+                ),
             ),
             Self::Events => (
                 "gamma-api.polymarket.com",
@@ -426,6 +435,8 @@ fn price(ac: &str, sym: &str, v: &V) -> Result<V> {
     };
     Ok(
         json!({"asset_class":ac,"venue":venue,"symbol":sym,"name":sym,"price":round(price,1e4),"prev_close":round(prev,1e4),"change_pct":round((price-prev)*100./prev,1e3),"range_5d_low":closes.iter().copied().reduce(f64::min).unwrap_or(price),"range_5d_high":closes.iter().copied().reduce(f64::max).unwrap_or(price),"currency":m["currency"],"observed_ts":observed,
+         "us_equity_session":ac=="stocks" && m["exchangeTimezoneName"]=="America/New_York"
+            && matches!(m["instrumentType"].as_str(),Some("EQUITY"|"ETF"|"INDEX")),
          "day_volume":m["regularMarketVolume"].as_u64(),"day_low":m["regularMarketDayLow"].as_f64(),"day_high":m["regularMarketDayHigh"].as_f64()}),
     )
 }
@@ -576,6 +587,62 @@ fn rss(id: &str, bytes: &[u8]) -> Result<Vec<V>> {
     }
     Ok(posts)
 }
+// Only numeric, completed observations leave the public worker. A chart
+// timestamp labels the opening of a bar. Both clocks must reach its close.
+fn history(symbol: &str, data: &V, clock: i64, compare: bool) -> Result<V> {
+    let chart = &data["chart"]["result"][0];
+    let meta = &chart["meta"];
+    ensure!(
+        meta["symbol"] == symbol && meta["dataGranularity"] == "5m",
+        "Unexpected Yahoo series"
+    );
+    let market_time = meta["regularMarketTime"]
+        .as_i64()
+        .context("Missing provider clock")?;
+    let quote = &chart["indicators"]["quote"][0];
+    let timestamps = chart["timestamp"]
+        .as_array()
+        .context("Missing chart timestamps")?;
+    let mut bars = std::collections::BTreeMap::new();
+    let mut counts = std::collections::BTreeMap::new();
+    for (i, start) in timestamps.iter().enumerate() {
+        if let Some(close) = crate::sources::completed_5m(start, market_time, clock)
+            && let Some(price) = quote["close"][i].as_f64().filter(|p| *p > 0.)
+        {
+            let volume = quote["volume"][i]
+                .as_u64()
+                .filter(|_| !symbol.ends_with("-USD"));
+            if let Some(v) = volume {
+                counts.insert(close, v);
+            }
+            if close > clock - 86400 {
+                let mut bar = json!({"t":close/300,"p":price});
+                if let Some(v) = volume {
+                    bar["volume"] = json!(v);
+                }
+                bars.insert(close, bar);
+            }
+        }
+    }
+    // Only the rolling day leaves the collector. Use strictly earlier UTC
+    // slots for each individual close, even when the provider reorders bars.
+    if compare && !counts.is_empty() {
+        for (close, bar) in &mut bars {
+            let mut prior: Vec<_> = (1..=30)
+                .filter_map(|day| counts.get(&(close - day * 86400)).copied())
+                .take(20)
+                .collect();
+            let n = prior.len();
+            if n > 0 {
+                prior.sort_unstable();
+                let median = (prior[(n - 1) / 2] as f64 + prior[n / 2] as f64) / 2.;
+                bar["slot"] = json!({"count":n,"median":median});
+            }
+        }
+    }
+    Ok(json!({"symbol":symbol,"bars":bars.into_values().collect::<Vec<_>>()}))
+}
+
 fn parse(
     job: &Job,
     p: &Plan,
@@ -590,6 +657,9 @@ fn parse(
     }
     let v: V = serde_json::from_slice(bytes)?;
     match job {
+        Job::Price(_, sym) if p.market_insights() => {
+            prices.push(history(sym, &v, now(), p.same_time_history)?)
+        }
         Job::Price(ac, sym) => prices.push(price(ac, sym, &v)?),
         Job::Search(_) => {
             for hit in v["hits"]
@@ -760,6 +830,39 @@ pub fn worker(p: &Plan, id: &str, spot_only: bool) -> Result<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn same_time_volume_uses_only_earlier_days_and_never_exports_history() -> Result<()> {
+        let chart = json!({"chart":{"result":[{"meta":{"symbol":"GC=F","dataGranularity":"5m","regularMarketTime":260100},
+          "timestamp":[259500,173100,86700,300,259800],
+          "indicators":{"quote":[{"close":[3,2,2,2,4],"volume":[900,100,20,10,70]}]}}]}});
+        let bars = history("GC=F", &chart, 260100, true)?;
+        assert_eq!(bars["bars"].as_array().unwrap().len(), 2);
+        assert_eq!(bars["bars"][0]["slot"], json!({"count":3,"median":20.0}));
+        assert!(bars["bars"][1]["slot"].is_null());
+        assert!(history("GC=F", &chart, 260100, false)?["bars"][0]["slot"].is_null());
+        Ok(())
+    }
+
+    #[test]
+    fn market_history_filters_open_old_and_mismatched_bars() -> Result<()> {
+        let mut data = json!({"chart":{"result":[{
+            "meta":{"symbol":"BTC-USD","dataGranularity":"5m","regularMarketTime":90600},
+            "timestamp":[300,90000,90300,90600,90604],
+            "indicators":{"quote":[{"close":[1,2,3,4,5],"volume":[1,2,3,4,5]}]}
+        }]}});
+        assert_eq!(
+            history("BTC-USD", &data, 90900, false)?["bars"],
+            json!([{"t":301,"p":2.0},{"t":302,"p":3.0}])
+        );
+        assert!(history("GC=F", &data, 90900, false).is_err());
+        data["chart"]["result"][0]["meta"]["symbol"] = json!("GC=F");
+        assert_eq!(
+            history("GC=F", &data, 90500, false)?["bars"],
+            json!([{"t":301,"p":2.0,"volume":2}])
+        );
+        Ok(())
+    }
+
     #[test]
     fn only_temporary_dns_failures_retry_once_with_time_remaining() {
         use std::{io::Error, time::Instant};

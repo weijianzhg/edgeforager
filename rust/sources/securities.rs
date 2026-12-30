@@ -18,6 +18,33 @@ pub fn yahoo_history_raw(
     period: &str,
     interval: &str,
 ) -> Result<(String, String, BTreeMap<String, f64>)> {
+    let history = yahoo_bars(http, symbol, period, interval, false)?;
+    Ok((history.symbol, history.currency, history.prices))
+}
+
+struct YahooBars {
+    symbol: String,
+    currency: String,
+    prices: BTreeMap<String, f64>,
+    volumes: BTreeMap<String, u64>,
+    market_time: Option<i64>,
+}
+
+// Yahoo labels a candle by its opening time and can append a live tick.
+// Require the provider clock and the local clock to reach the close.
+pub(crate) fn completed_5m(start: &V, market_time: i64, now: i64) -> Option<i64> {
+    let start = start.as_i64()?;
+    let close = start.checked_add(300)?;
+    (start > 0 && start % 300 == 0 && close <= market_time.min(now)).then_some(close)
+}
+
+fn yahoo_bars(
+    http: &dyn Http,
+    symbol: &str,
+    period: &str,
+    interval: &str,
+    include_volume: bool,
+) -> Result<YahooBars> {
     let opts = RequestOpts {
         query: vec![
             ("range".into(), period.into()),
@@ -50,24 +77,79 @@ pub fn yahoo_history_raw(
         .as_array()
         .context("Missing Yahoo close prices")?;
     let mut prices = BTreeMap::new();
-    for (t, v) in timestamps.iter().zip(closes.iter()) {
+    let mut volumes = BTreeMap::new();
+    let market_time = result["meta"]["regularMarketTime"].as_i64();
+    let five_minute = include_volume && interval == "5m";
+    if include_volume {
+        ensure!(
+            sym.eq_ignore_ascii_case(symbol),
+            "Wrong Yahoo history symbol"
+        );
+    }
+    if five_minute {
+        ensure!(
+            market_time.is_some_and(|t| t > 0),
+            "Missing Yahoo market time"
+        );
+        ensure!(
+            result["meta"]["dataGranularity"] == "5m",
+            "Expected five-minute history"
+        );
+    }
+    let now = crate::now();
+    let volume = &result["indicators"]["quote"][0]["volume"];
+    for (i, (t, v)) in timestamps.iter().zip(closes.iter()).enumerate() {
+        if five_minute
+            && (completed_5m(t, market_time.unwrap_or_default(), now).is_none()
+                || !v.as_f64().is_some_and(|p| p > 0.))
+        {
+            continue;
+        }
         if !v.is_null() {
-            prices.insert(stamp(number_val(t)?)?, number_val(v)?);
+            let time = stamp(number_val(t)?)?;
+            if include_volume {
+                if let Some(size) = volume[i].as_u64() {
+                    volumes.insert(time.clone(), size);
+                } else {
+                    volumes.remove(&time);
+                }
+            }
+            prices.insert(time, number_val(v)?);
         }
     }
-    Ok((sym, currency, prices))
+    Ok(YahooBars {
+        symbol: sym,
+        currency,
+        prices,
+        volumes,
+        market_time,
+    })
 }
 
 fn yahoo_get_history(http: &dyn Http, p: &Map<String, V>) -> Result<V> {
     let symbol = arg_str(p, "symbol", "SPY")?;
-    let period = arg_str(p, "period", "3mo")?;
     let interval = arg_str(p, "interval", "1d")?;
-    let (sym, currency, prices) = yahoo_history_raw(http, symbol, period, interval)?;
-    Ok(json!({
-        "symbol": sym,
-        "currency": currency,
-        "prices": prices,
-    }))
+    let include_volume = arg_bool(p, "include_volume", false)?;
+    let period = arg_str(
+        p,
+        "period",
+        if include_volume && interval == "5m" {
+            "5d"
+        } else {
+            "3mo"
+        },
+    )?;
+    let history = yahoo_bars(http, symbol, period, interval, include_volume)?;
+    let mut data = json!({
+        "symbol": history.symbol,
+        "currency": history.currency,
+        "prices": history.prices,
+    });
+    if include_volume {
+        data["volumes"] = json!(history.volumes);
+        data["market_time"] = json!(history.market_time);
+    }
+    Ok(data)
 }
 
 pub fn yahoo_price_card(http: &dyn Http, symbol: &str) -> Result<V> {
@@ -718,8 +800,13 @@ fn finra_short_signal(http: &dyn Http, p: &Map<String, V>) -> Result<V> {
 pub const ACTIONS: &[ActionDef] = &[
     ActionDef {
         full_name: "yahoo.get_history",
-        signature: "(symbol='SPY', period='3mo', interval='1d')",
-        params: &[opt("symbol"), opt("period"), opt("interval")],
+        signature: "(symbol='SPY', period='3mo', interval='1d', include_volume=false)",
+        params: &[
+            opt("symbol"),
+            opt("period"),
+            opt("interval"),
+            opt("include_volume"),
+        ],
         handler: yahoo_get_history,
     },
     ActionDef {

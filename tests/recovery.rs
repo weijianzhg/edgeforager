@@ -61,6 +61,14 @@ fn a_restored_profile_can_preview_watches_read_research_and_query_committed_wal_
     }
     fs::create_dir_all(home.join("sources"))?;
     fs::write(home.join("sources/providers.json"), r#"["fred"]"#)?;
+    let panel = "state/research/study-panel";
+    fs::create_dir_all(home.join(panel))?;
+    let observations = "state/research/study-panel/observations.json";
+    fs::write(
+        home.join(observations),
+        r#"[{"entry":1796084100,"price":100.0,"later":99.0,"signal":0.4}]"#,
+    )?;
+    fs::write(home.join(panel).join("unrelated.json"), "CANARY")?;
     let path = "state/cards/card-abc.json";
     fs::write(home.join(path), json!({
         "card_id":"card-abc","snapshot_id":"quote-123","mandate_id":"tech","mandate_revision":"r1",
@@ -148,6 +156,11 @@ fn a_restored_profile_can_preview_watches_read_research_and_query_committed_wal_
     assert_eq!(fs::read_to_string(&original)?, original_bytes);
     assert_eq!(read(recovered.join("state/research-mode.json")), "stopped");
     assert_eq!(read(home.join(path)), read(recovered.join(path)));
+    assert_eq!(
+        fs::read(home.join(observations))?,
+        fs::read(recovered.join(observations))?
+    );
+    assert!(!recovered.join(panel).join("unrelated.json").exists());
     assert_eq!(
         read(recovered.join("sources/providers.json")),
         json!(["fred"])

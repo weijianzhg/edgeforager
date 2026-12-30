@@ -6,7 +6,7 @@ Run EdgeForager and Telegram alerts on the Mac itself. The analyst runs as a nat
 
 Use a native terminal on an Apple silicon Mac. Run `uname -m` and check for `arm64`. If you see `x86_64` on Apple silicon, reopen Terminal without Rosetta before installing.
 
-Follow the [standard installation steps](../README.md#install-and-get-started). The package includes the matching Linux worker, sandbox policies, model catalog and replay data. See [upgrade and uninstall](../README.md#upgrade-or-uninstall) for existing installations.
+Follow the [standard installation steps](../README.md#install-and-get-started). The package includes the matching Linux worker, sandbox policies, model catalog and replay data. See [upgrade and uninstall](desktop.md#upgrade-or-uninstall) for existing installations.
 
 ## Prepare for local scans
 
@@ -60,7 +60,7 @@ The installed executable embeds the matching sandbox worker, model catalog, poli
 
 ## Start research
 
-For a price-only watch, run [`edgeforager setup`](desktop.md#run-setup) and press Enter twice to accept the starter watch and save with local notifications. A new watch can run without model weights. Setup preserves existing profiles. To keep a trial separate, set `EDGEFORAGER_HOME` to the same new directory in every terminal before setup.
+Run [`edgeforager setup`](desktop.md#run-setup), accept both starter watches and choose a chat model for Market Insights. Press **s** to leave it paused and run only the model-free Polymarket and Kalshi watch. Setup preserves existing profiles. To keep a trial separate, set `EDGEFORAGER_HOME` to the same new directory in every terminal before setup.
 
 For model-backed private research, choose a [loopback model endpoint](private-model.md#set-up-an-operator-endpoint) or a tool-capable GGUF with a Metal-enabled llama.cpp server.
 

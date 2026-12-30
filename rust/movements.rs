@@ -6,7 +6,7 @@ use chrono::DateTime;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
 pub(crate) struct Baseline {
     pub(crate) revision: String,
     pub(crate) epoch: i64,

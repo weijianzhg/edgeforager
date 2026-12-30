@@ -46,7 +46,37 @@ function alertPanel() {
     daily: "Summarise qualifying markets on the first scan after 08:00 UTC. Skip empty days.",
     muted: "Keep research on this device. Automatic Telegram alerts are paused.",
   };
-  let saved, mode, refresh;
+  let saved, mode, refresh, titles = new Map();
+  const picker = $("a-watch"), title = $("a-title"), market = $("a-market");
+  const currentWatch = () => roster.find(m => m.id === picker.value);
+  function selectTitle() {
+    const m = currentWatch();
+    $("a-custom-title").hidden = !m || !!m.built_in;
+    title.value = titles.get(m?.id) || "";
+    title.placeholder = m?.alert_label || "";
+    preview();
+  }
+  function syncWatches() {
+    if (!saved?.authorized || $("alerts").hidden) return;
+    const watches = roster.filter(m => m.settings.markets.length);
+    const signature = JSON.stringify(watches.map(m=>[m.id,m.name,m.alert_label,m.enabled,m.settings.extras]));
+    if (picker.dataset.watches === signature) return;
+    picker.dataset.watches = signature;
+    const previous = picker.value;
+    picker.replaceChildren(...watches.map(m => new Option(m.name + (m.enabled ? "" : " (paused)"), m.id)));
+    const chosen = watches.find(m=>m.id === previous) || watches.find(m=>m.enabled) || watches[0];
+    if (chosen) picker.value = chosen.id;
+    selectTitle();
+  }
+  picker.onchange = selectTitle;
+  title.oninput = () => {
+    const label = title.value.trim().replace(/ +/g," ");
+    if (label) titles.set(picker.value,label);
+    else titles.delete(picker.value);
+    preview();
+  };
+  market.onchange = preview;
+  $("alerts").addEventListener("rosterchange", syncWatches);
   function preview() {
     const quiet = mode === "muted", daily = mode === "daily", privateOnly = $("a-private").checked;
     for (const b of modes) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
@@ -56,7 +86,20 @@ function alertPanel() {
     const bubble = $("a-text");
     bubble.replaceChildren();
     const key = privateOnly ? (daily ? "private_daily" : "private") : mode;
-    const lines = quiet ? [[true, "No automatic messages"]] : saved.examples[key];
+    const m = currentWatch();
+    const insights = m?.settings.extras?.includes("market-insights");
+    const events = m?.settings.extras?.includes("event-moves");
+    $("a-title-options").hidden = !m || daily || quiet;
+    $("a-market-option").hidden = daily || quiet || !roster.some(w=>w.settings.extras?.includes("market-insights"));
+    let lines = quiet ? [[true, "No automatic messages"]] : saved.examples[key];
+    if (m && !daily && !quiet) {
+      const label = titles.get(m.id) || m.alert_label;
+      const body = privateOnly ? [[false,"Private reminder · Check your local dashboard."]] :
+        insights ? [[false,"Yahoo Finance · Quotes may lag"],[false,""],[false,"14:20 UTC · Gold volume surges"],[false,"Volume reached 3.8× the prior hour’s average."]] :
+        events ? [[false,"Price moves over 15% · Both YES prices from 10¢ to under 90¢ · Cause unverified"],[false,""],[false,"Kalshi · Example contract"],[false,"YES 40¢ → 47¢"]] :
+        lines.slice(1);
+      lines = [[true,label + " · EdgeForager"],...body];
+    }
     for (const [bold, line] of lines) {
       if (bubble.childNodes.length) bubble.append("\n");
       const part = document.createElement(bold ? "strong" : "span");
@@ -64,9 +107,11 @@ function alertPanel() {
       bubble.append(part);
     }
     $("a-disclosure").textContent = quiet ? "You can still send a manual test." :
-      privateOnly ? "The timing of this reminder can still reveal activity." :
-      daily ? "Example only. The digest shares a market count and the time." :
-      "Illustrative quote. Telegram will receive public market facts and the time.";
+      daily ? "One combined daily digest. Market Insights is available in Immediate mode." :
+      insights && !market.checked ? "Preview only. Enable Market Insights alerts to receive these messages." :
+      !m?.enabled ? "Preview only. This mandate is paused." :
+      privateOnly ? "Telegram sees the title and timing. Details and counts stay local." :
+      "Example only. Telegram receives the title, public market facts and the time.";
   }
   function receipt(data) {
     $("a-receipt").textContent = data.test ?
@@ -86,7 +131,7 @@ function alertPanel() {
       return;
     }
     telegramState = data;
-    renderAlertMandates();
+    marketTelegram = !!data.market_insights;
     mode = data.delivery;
     $("a-state").className = data.authorized ? "tag good" : "tag neutral";
     $("a-state").textContent = data.authorized ? "Owner only · Private chat" : data.configured ? "Delivery blocked" : "Setup needed";
@@ -96,11 +141,15 @@ function alertPanel() {
     $("a-pair").open = !data.authorized;
     receipt(data);
     form.hidden = $("a-card").hidden = $("a-test").hidden = !data.authorized;
-    if (!data.authorized) return;
+    if (!data.authorized) { renderAlertMandates(); return; }
+    titles = new Map(Object.entries(data.titles || {}));
+    market.checked = !!data.market_insights;
     $("a-score").value = data.min_score;
     $("a-minutes").value = data.cooldown_seconds / 60;
     $("a-private").checked = data.private;
-    preview();
+    renderAlertMandates();
+    syncWatches();
+    selectTitle();
   }
   for (const b of modes) b.onclick = () => { mode = b.dataset.mode; preview(); };
   $("a-private").onchange = preview;
@@ -113,6 +162,8 @@ function alertPanel() {
       const payload = {
         revision: saved.revision, code: $("a-code").value.trim(), delivery: mode,
         min_score: $("a-score").valueAsNumber, private: $("a-private").checked,
+        titles: Object.fromEntries([...titles].filter(([id])=> roster.some(m=>m.id===id && !m.built_in))),
+        market_insights: market.checked,
         cooldown_seconds: Math.round($("a-minutes").valueAsNumber * 60),
       };
       $("a-code").value = "";
@@ -183,8 +234,10 @@ function hostedCommands() {
     out.textContent = "Enter your AWS region to see the probe and scan commands.";
     return;
   }
+  const scan = roster.some(m => m.enabled && m.settings.extras.includes("market-insights"))
+    ? "watch --cycles 1" : "run --live --model " + currentModel;
   out.append(commandButton("Test model", "models probe " + currentModel + " --bedrock-region " + region),
-    commandButton("Run one scan", "run --live --model " + currentModel + " --bedrock-region " + region));
+    commandButton("Run one scan", scan + " --bedrock-region " + region));
 }
 $("aws-region").oninput = hostedCommands;
 const refreshQuotes = $("refresh-quotes");
@@ -238,7 +291,7 @@ function firstRun(data) {
     $("welcome-note").textContent = "Watching " + names.join(", ") +
       (data.mandates.some(m => m.enabled && m.settings.plugins?.length)
         ? " when research is running. Provider readings appear here after each scan."
-        : " when research is running. The first scan records prices. Open Profile settings → Alerts for qualifying moves or Mandates to edit your watch.");
+        : " when research is running. The first scan records prices. Open Profile settings → Alerts for qualifying moves or Mandates to manage your watches.");
     for (const id of ["quote-tools", "profile-options", "command-note", "aws-guide"]) $(id).hidden = true;
     $("welcome-phone").hidden = !hasProfile;
     $("first-commands").replaceChildren(commandButton("Check once", "watch --cycles 1"));
@@ -298,7 +351,7 @@ function findingOptions(data) {
   ranked = {
     html: data.html, count: data.count, preview: data.activity.preview, readings,
     savedReview: data.saved_review,
-    badge: data.saved_review ? data.filters.reviews + " for review" : data.count,
+    badge: !data.count && data.filters.reviews ? data.filters.reviews + " for review" : data.count,
     welcome: data.activity.preview || (!data.count && (!hasResults || !hasProfile || needsModel || hosted)),
   };
   const selectedId = findingMandate.value;
@@ -345,10 +398,10 @@ async function loadFindings(page = 1) {
       status.textContent = !data.count ? "No current ranked findings" :
         roster.length > 1 ? "Latest decision per active mandate · Choose a mandate for history" : "";
     } else if (!data.count) {
-      status.textContent = reviews ? "No findings flagged for review." :
-        readings ? "Latest provider readings" : "No findings for this mandate.";
+      status.textContent = reviews ? "No alerts in the last 24 hours or saved findings to review." :
+        readings ? "Latest readings" : "No findings for this mandate.";
     } else {
-      status.textContent = (reviews ? "Newest first" : "Complete evidence first, then highest score") +
+      status.textContent = (reviews ? "Newest first · Alerts from the last 24 hours and saved reviews" : "Complete evidence first, then highest score") +
         (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
     }
     renderCards(cards, (data.savedReview || "") + readings + data.html);
@@ -439,6 +492,7 @@ function initialMandateId() {
 }
 function marketNames(m) {
   const s = m.settings, labels = [];
+  if (s.extras?.includes("market-insights")) labels.push("Market Insights");
   if (s.markets.includes("commodities")) labels.push(...s.commodities);
   if (s.markets.includes("prediction-markets")) {
     if (s.extras?.includes("event-moves")) {
@@ -452,7 +506,9 @@ function marketNames(m) {
   for (const p of s.plugins || []) labels.push(feeds.providerName(p.provider));
   return [...new Set(labels)].join(" · ");
 }
+let marketTelegram = false;
 function renderAlertMandates() {
+  $("alerts").dispatchEvent(new Event("rosterchange"));
   const list = $("alert-mandate-list");
   list.replaceChildren();
   for (const m of roster) {
@@ -466,6 +522,12 @@ function renderAlertMandates() {
     if (m.enabled && telegramState?.authorized && telegramState.delivery !== "muted") state.className = "tag good";
     const detail = document.createElement("div"), check = lastChecks[m.id];
     detail.append(name);
+    if (m.settings.markets.length && telegramState?.authorized && telegramState.delivery === "instant" &&
+        (marketTelegram || !m.settings.extras?.includes("market-insights"))) {
+      const heading = document.createElement("small");
+      heading.textContent = "Title · " + (telegramState.titles?.[m.id] || m.alert_label) + " · EdgeForager";
+      detail.append(heading);
+    }
     if (!m.settings.markets.length && m.settings.plugins?.length) {
       if (m.enabled) {
         state.textContent = "Readings only";
@@ -473,6 +535,19 @@ function renderAlertMandates() {
       }
       const note = document.createElement("small");
       note.textContent = "Provider readings appear in Findings without analyst alerts.";
+      detail.append(note);
+    } else if (m.settings.extras?.includes("market-insights")) {
+      if (m.enabled && (!marketTelegram || telegramState?.delivery !== "instant")) {
+        state.textContent = "Dashboard only";
+        state.className = "tag neutral";
+      }
+      const note = document.createElement("small");
+      const stats = runHealth[m.id]?.market_insights;
+      note.textContent = m.enabled && !currentModel ? "Choose a chat model to review Market Insights." :
+        runHealth[m.id]?.attention?.unavailable ? "Model review unavailable · new alerts withheld" :
+        marketTelegram && stats?.sent != null
+        ? stats.received + " markets · " + stats.new + " new alerts · " + stats.sent + " messages sent"
+        : "Open Market Insights and choose Live to review alerts.";
       detail.append(note);
     } else if (m.settings.extras?.includes("event-moves")) {
       const run = runHealth[m.id], v = run?.event_moves, note = document.createElement("small");
@@ -494,6 +569,15 @@ function renderAlertMandates() {
       waiting.textContent = "Waiting for a review with these settings";
       detail.append(waiting);
     }
+    const review = runHealth[m.id]?.attention;
+    if (review) {
+      const note = document.createElement("small");
+      const picks = review.alert?.map(group => group.join(" + ")).join(" · ");
+      note.textContent = review.unavailable ? "Model review unavailable · alerts withheld" :
+        "AI review · " + (picks || "No interruption") + " · " + (review.watch?.length ?? 0) + " on watch" +
+        (review.invalid ? " · " + review.invalid + " invalid findings withheld" : "");
+      detail.append(note);
+    }
     line.append(detail, state);
     list.append(line);
   }
@@ -511,7 +595,7 @@ function drawMandates() {
   const visible = term ? roster.filter(m =>
     [m.name, marketNames(m), m.question].some(s => s.toLowerCase().includes(term))) : roster;
   $("mandate-count").textContent = roster.filter(m => m.enabled).length + " of " + roster.length + " enabled";
-  const target = "Editing " + selected.name +
+  const target = (selected.built_in ? "Built-in · Read only · " : "Editing ") + selected.name +
     (visible.some(m => m.id === selected.id) ? "" : " · Outside search results");
   if ($("mandate-target").textContent !== target) $("mandate-target").textContent = target;
   if (!visible.length) list.textContent = "No matching mandates.";
@@ -526,7 +610,7 @@ function drawMandates() {
     name.textContent = m.name;
     status.className = "tag " + (m.enabled ? "good" : "neutral");
     status.textContent = m.enabled ? "Enabled" : "Paused";
-    detail.textContent = "Every " + duration(m.settings.interval) + " · " + marketNames(m);
+    detail.textContent = (m.built_in ? "Built-in · " : "") + "Every " + duration(m.settings.interval) + " · " + marketNames(m);
     button.title = m.name + " · " + detail.textContent;
     line.append(name, detail);
     button.append(line, status);
@@ -543,7 +627,8 @@ function drawMandates() {
   $("mandate-new").disabled = !hasProfile;
   $("mandate-toggle").disabled = !hasProfile;
   $("mandate-toggle").textContent = selected?.enabled ? "Pause mandate" : "Enable mandate";
-  $("mandate-delete").hidden = selected?.id === "default";
+  $("mandate-delete").hidden = selected?.id === "default" || !!selected?.built_in;
+  $("mandate-copy").hidden = !selected?.built_in;
   renderAlertMandates();
 }
 function chooseMandate(m) {
@@ -556,7 +641,10 @@ function chooseMandate(m) {
   lastDraft = null;
   privateForm.elements.mandate.value = m.question;
   titleField.value = m.name;
-  privateForm.querySelector("button").disabled = !hasProfile;
+  const locked = !!m.built_in;
+  titleField.readOnly = privateForm.elements.mandate.readOnly = locked;
+  privateForm.querySelector("button").disabled = locked || !hasProfile;
+  document.body.toggleAttribute("data-built-in", locked);
   const shared = m.id !== "default";
   scheduleForm.elements.retention_days.readOnly = shared;
   $("schedule-note").textContent = shared ?
@@ -612,6 +700,15 @@ $("mandate-new").onclick = () => {
   feeds.resetNew();
   $("create-error").textContent = "";
   $("new-mandate").showModal();
+};
+$("mandate-copy").onclick = () => {
+  if (!selected.built_in) return;
+  $("mandate-new").click();
+  const fields = $("mandate-create").elements;
+  fields.namedItem("title").value = selected.name + " copy";
+  fields.question.value = selected.question;
+  fields.suggest.checked = false;
+  $("copy-source").textContent = "This copy starts paused with the same feeds and schedule. You can edit it independently.";
 };
 $("create-cancel").onclick = () => $("new-mandate").close();
 $("mandate-create").onsubmit = async (e) => {
@@ -715,7 +812,7 @@ function current() {
 function preview() {
   if (!original) return;
   syncFeedControls();
-  $("schedule-link").textContent = "Every " + duration(original.interval) + " · Edit schedule →";
+  $("schedule-link").textContent = "Every " + duration(original.interval) + (selected?.built_in ? " · View schedule →" : " · Edit schedule →");
   const settings = current(),
     version = ++previewVersion;
   feeds.render();
@@ -725,6 +822,10 @@ function preview() {
     ? "This mandate saves provider readings in Findings. Add a market in Data feeds for analyst review of your instructions."
     : preset.checked ? "Price alerts use fixed rules. Editing the instructions leaves the alert conditions unchanged."
     : "Your research question guides the analyst. The public collector never receives it. If you opt into Bedrock, private prompts and tool results go to AWS.";
+  if (selected?.built_in) {
+    $("instruction-mode").textContent = "Built-in";
+    $("instruction-note").textContent = "Make a copy to customize this watch’s instructions, feeds or schedule.";
+  }
   showDirty("dirty", Object.keys({...original, ...settings}).some(k =>
     JSON.stringify(original[k]) !== JSON.stringify(settings[k])));
   const out = $("preview");
@@ -806,6 +907,7 @@ const feedLabels = {
   fed: "Federal Reserve", markets: "CNBC", jobs: "BLS jobs", cpi: "BLS CPI", hn: "Hacker News",
   releases: "BLS monthly data", macro: "Treasury yields and dollar index",
   "event-news": "Google News · fixed topics on every catalogue scan",
+  "market-insights": "Market Insights · Five-minute bars",
   "event-moves": "Polymarket & Kalshi · Price alerts",
   reference: "Independent spot quotes", books: "Event books and trades", execution: "Base quotes and receipts",
 };
@@ -820,7 +922,7 @@ function planEvidence(retry = false) {
   apply.disabled = true;
   clearTimeout(evidenceTimer);
   out.replaceChildren();
-  if (!question) return;
+  if (!question || selected?.built_in) return;
   evidenceTimer = setTimeout(async () => {
     try {
       const result = await request("/api/evidence", {question, settings, id: selected?.id, saved: savedQuestion === question, retry: retry === true});
@@ -891,7 +993,7 @@ function previewSchedule() {
   showDirty("schedule-dirty", scheduleKeys.some(k => draft[k] !== original[k]));
   out.replaceChildren();
   if (!scheduleForm.matches(":valid")) { out.textContent = "Check the interval and history limits."; return; }
-  row(out, "Scan every " + duration(draft.interval), "News and status at most once every " +
+  row(out, "Scan every " + duration(draft.interval), selected?.settings.extras?.includes("market-insights") ? "Market Insights uses five-minute bars from the last 24 hours." : "News and status at most once every " +
     duration(Math.ceil(draft.news_interval / draft.interval) * draft.interval) + ".", "div");
   if (selected && !selected.enabled) row(out, "Paused", "Enable this mandate to run it on schedule.", "div");
 }
@@ -946,8 +1048,11 @@ async function update() {
   currentModel = data.model;
   hasProfile = data.activity.research.configured;
   document.body.dataset.configured = String(hasProfile);
-  needsModel = hasProfile && !currentModel && !movesOnly(data);
+  // A missing Insights model must not block independent price checks.
+  const independent = data.mandates.filter(m => !m.settings.extras.includes("market-insights"));
+  needsModel = hasProfile && !currentModel && !movesOnly({ ...data, mandates: independent });
   if (!savingMandate) {
+    marketTelegram = !!data.market_telegram;
     roster = data.mandates;
     lastChecks = data.mandate_checks || {};
     runHealth = data.mandate_runs || {};
@@ -957,7 +1062,7 @@ async function update() {
     else drawMandates();
     const setup = document.body.dataset.cli + " setup";
     $("private-hint").textContent = currentModel ? "Model · " + currentModel :
-      hasProfile ? "Price alerts and provider-only scans run without a model. Use " + setup + " to add one." :
+      hasProfile ? "Polymarket and Kalshi price alerts run without a model. Market Insights needs a model. Use " + setup + " to add one." :
       "Create a profile with " + setup + " first.";
   }
   revision = data.activity.revision;

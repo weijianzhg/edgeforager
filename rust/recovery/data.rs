@@ -99,6 +99,7 @@ fn selected(parts: &[&str]) -> bool {
                 *file,
                 "report.json"
                     | "study.json"
+                    | "observations.json"
                     | "resources.json"
                     | "frozen.json"
                     | "quotes.jsonl"

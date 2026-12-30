@@ -512,6 +512,7 @@ mod tests {
         settings.markets = vec!["stocks".to_owned()];
         settings.interval = 300;
         Mandate {
+            built_in: false,
             id: "a".into(),
             name: "secret mandate".into(),
             question: "private".into(),

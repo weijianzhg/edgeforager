@@ -445,7 +445,10 @@ pub fn watch(a: Watch) -> Result<()> {
             &a.strategy,
         )?;
     }
-    if !a.asset_class.is_empty() || a.bedrock_region.is_some() || !crate::mandates::prices_only()? {
+    if !a.asset_class.is_empty()
+        || a.bedrock_region.is_some()
+        || crate::mandates::requires_model_at_start()?
+    {
         analyst::validate_route(model(&p)?, a.bedrock_region.as_deref())?;
     }
     // Keep the watcher lock and CLI options overnight. Start with a fresh
@@ -584,6 +587,12 @@ fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
 }
 
 fn attempt_status(row: &V, captured: bool) -> &'static str {
+    if row["attention"]["unavailable"] == true {
+        return match row["status"].as_str() {
+            Some("Model required") => "Model required",
+            _ => "Review unavailable",
+        };
+    }
     match row["status"].as_str() {
         Some("Alert delivery incomplete") => return "Alert delivery incomplete",
         Some("Deferred") => return "Deferred",
@@ -679,12 +688,15 @@ fn record_attempt(m: &crate::mandates::Mandate, row: &V, snapshot: Option<&V>) -
     }
     for k in [
         "deferred",
+        "closed",
         "stale",
         "missing",
         "oldest_quote",
         "category",
         "resources",
         "event_moves",
+        "market_insights",
+        "attention",
     ] {
         if !row[k].is_null() {
             item[k] = row[k].clone();
@@ -745,25 +757,58 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
             observation.finish();
             let plan = &observation.plan;
             report["asset_class"] = json!(if multi { "multiple" } else { plan.asset() });
-            for mandate in std::mem::take(&mut observation.mandates) {
+            let mut baselines = crate::snapshots::Batch::default();
+            let due = std::mem::take(&mut observation.mandates);
+            let shared = std::cell::OnceCell::new();
+            for mandate in &due {
                 if crate::stopping() || (watch && crate::control::paused()?) {
                     break;
                 }
 
-                if let Some(m) = &mandate
+                if let Some(m) = mandate
                     && crate::mandates::current(&m.id, &m.revision())?.is_none()
                 {
                     continue;
                 }
                 let local = mandate.as_ref().map(|m| m.for_analysis(p));
                 let scoped = local.as_ref().unwrap_or(p);
-                let newer = mandate.as_ref().and_then(|m| feed.newer(m));
+                // Keep a shared market capture intact. A newer group is consumed next.
+                let newer = mandate
+                    .as_ref()
+                    .filter(|_| !plan.market_insights() && !plan.event_moves())
+                    .and_then(|m| feed.newer(m));
                 let (capture, plan, bundle) = match &newer {
                     Some((n, p, b)) => (*n, p, Ok(b)),
                     None => (count, plan, observation.result.as_ref()),
                 };
                 let result = (|| -> Result<V> {
-                    let mut bundle = bundle.map_err(|err| anyhow::anyhow!("{err:#}"))?.clone();
+                    let bundle = bundle.map_err(|err| anyhow::anyhow!("{err:#}"))?;
+                    if plan.market_insights() {
+                        let m = mandate
+                            .as_ref()
+                            .context("Run Market Insights with the saved mandate schedule")?;
+                        let snapshot = &bundle["snapshot"];
+                        let notify = watch && decisions::production(&a.strategy);
+                        let analyst = if notify && let Ok(id) = model(scoped) {
+                            if manager.is_none() {
+                                manager = Analyst::new(id, a.bedrock_region.as_deref()).ok();
+                            }
+                            manager.as_ref().ok_or("Review unavailable")
+                        } else {
+                            Err("Model required")
+                        };
+                        let report = shared
+                            .get_or_init(|| {
+                                crate::market_insights::Shared::save(&due, snapshot, notify)
+                            })
+                            .as_ref()
+                            .map_err(|e| anyhow::anyhow!("{e:#}"))?
+                            .report(m, snapshot, analyst)?;
+                        if report["attention"]["unavailable"] == true {
+                            manager = None;
+                        }
+                        return Ok(report);
+                    }
                     if plan.providers_only() {
                         let mut summary = json!({"provider_snapshot":bundle["snapshot_id"],"feed_errors":bundle["feed_errors"]});
                         let received = (0..plan.plugins.len())
@@ -786,18 +831,21 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         ensure!(watch || received > 0, "Providers unavailable");
                         return Ok(summary);
                     }
+                    if plan.event_moves()
+                        && let Some(m) = mandate
+                        && watch
+                        && decisions::production(&a.strategy)
+                    {
+                        let _active = Marker::start(scan_work(scoped, ScanPhase::Prices)).ok();
+                        return decisions::movers::check(m, bundle, &mut baselines);
+                    }
+                    let mut bundle = bundle.clone();
                     if plan.event_moves() {
-                        if let Some(m) = &mandate
-                            && watch
-                            && decisions::production(&a.strategy)
-                        {
-                            let _active = Marker::start(scan_work(scoped, ScanPhase::Prices)).ok();
-                            return decisions::movers::check(m, &bundle);
-                        }
                         let summary = json!({"contracts":bundle["prices"].as_object().map(|v|v.len()),"feed_errors":bundle["feed_errors"]});
                         println!("{summary}");
                         return Ok(json!({"event_moves":summary}));
                     }
+                    let mut closed = vec![];
                     if watch {
                         if let Some(gap) = prices::gap(plan, &bundle, now()) {
                             decisions::settle(&bundle, &a.strategy)?;
@@ -811,7 +859,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         if specialist {
                             cool_before_turn()?;
                         }
-                        if let Some(m) = &mandate
+                        if let Some(m) = mandate
                             && crate::mandates::current(&m.id, &m.revision())?.is_none()
                         {
                             return Ok(json!({"paused":true}));
@@ -819,11 +867,13 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         if crate::stopping() || crate::control::paused()? {
                             return Ok(json!({"paused":true}));
                         }
-                        if let Some(gap) = prices::gap(plan, &bundle, now()) {
-                            return Ok(gap);
-                        }
+                        closed = match prices::check(plan, &bundle, now()) {
+                            Err(gap) => return Ok(gap),
+                            Ok(closed) => closed,
+                        };
+                        prices::restrict(&mut bundle, &closed);
                     }
-                    if let Some(m) = &mandate
+                    if let Some(m) = mandate
                         && plan.rss.is_empty()
                         && !m.settings.rss.is_empty()
                         && plan.asset() != "crypto"
@@ -841,7 +891,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         None => manager
                             .insert(Analyst::new(model(scoped)?, a.bedrock_region.as_deref())?),
                     };
-                    cycle(
+                    let mut row = cycle(
                         &mut scan,
                         plan,
                         &a.strategy,
@@ -849,7 +899,11 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         specialist,
                         bundle,
                         Some(feed),
-                    )
+                    )?;
+                    if !closed.is_empty() {
+                        row["closed"] = json!(closed);
+                    }
+                    Ok(row)
                 })();
                 if !watch {
                     return result.map(|_| ());
@@ -861,7 +915,9 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         failed |= row["status"].is_string();
                         ("price_checks", row)
                     }
-                    Ok(row) if row["event_moves"].is_object() => {
+                    Ok(row)
+                        if row["event_moves"].is_object() || row["market_insights"].is_object() =>
+                    {
                         if row["status"].is_string() || row["error"].is_string() {
                             failed = true;
                         } else {
@@ -901,7 +957,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                 row["collection_cycle"] = json!(capture);
                 row["mandate_id"] = scoped["mandate_id"].clone();
                 row["asset_class"] = json!(plan.asset());
-                if let Some(m) = &mandate
+                if let Some(m) = mandate
                     && let Err(e) = record_attempt(m, &row, bundle.ok())
                 {
                     eprintln!("Could not save mandate status. {e}");

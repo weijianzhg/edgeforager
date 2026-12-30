@@ -1,6 +1,7 @@
 //! Select saved decisions before applying any display limit. Cache only
 //! metadata, never private notes, rendered HTML or open file handles.
 use super::*;
+use crate::mandates::Mandate;
 use std::{collections::HashMap, os::unix::fs::MetadataExt, path::Path};
 
 #[derive(Clone)]
@@ -14,6 +15,7 @@ struct Entry {
     review: bool,
     score: f64,
     degraded: bool,
+    alert: Option<String>,
     observation: Option<(String, String, i64)>,
 }
 
@@ -106,6 +108,7 @@ fn index(root: &Path) -> Result<Vec<Entry>> {
                     review: card["verdict"] == "REVIEW",
                     score: score(&card),
                     degraded: degraded(&card),
+                    alert: None,
                     observation: observation_key(&card),
                 }
             }
@@ -121,7 +124,135 @@ fn newest_first(a: &Entry, b: &Entry) -> std::cmp::Ordering {
     b.completed.cmp(&a.completed).then_with(|| a.id.cmp(&b.id))
 }
 
-pub(crate) fn overview(root: &Path) -> Result<(V, Option<String>)> {
+// Alerts are observations, never scored trading decisions. Merge them only
+// into the review feed, outside the card cache and comparison history.
+fn recent_alerts(root: &Path, roster: &[Mandate]) -> Vec<Entry> {
+    let mut entries = vec![];
+    let now = crate::now();
+    let window = now - 86400..=now;
+    for m in roster {
+        let key = crate::digest(&m.id);
+        let mut add = |time: i64, id: String, line: &str| {
+            if !window.contains(&time) || line.trim().is_empty() {
+                return;
+            }
+            entries.push(Entry {
+                version: (0, 0, 0),
+                id,
+                completed: time * 1000,
+                mandate: m.id.clone(),
+                name: m.name.clone(),
+                scope: None,
+                review: true,
+                score: 0.,
+                degraded: false,
+                observation: None,
+                alert: Some(line.to_owned()),
+            });
+        };
+        if m.settings.market_insights() {
+            if let Some(saved) = crate::market_insights::saved_review(m) {
+                for alert in crate::rows(&saved["alerts"]) {
+                    if let Some(time) = alert["t"].as_i64().and_then(|t| t.checked_mul(300)) {
+                        add(
+                            time,
+                            format!("market-{key}-{}", txt(&alert["key"])),
+                            txt(&alert["line"]),
+                        );
+                    }
+                }
+            }
+            continue;
+        }
+        if !m.settings.extras.iter().any(|e| e == "event-moves") {
+            continue;
+        }
+        let base = root.join("event-moves");
+        if !base.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+            continue;
+        }
+        let dir = base.join(key);
+        if !dir.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+            continue;
+        }
+        let Ok(files) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let revision = m.revision();
+        for file in files.flatten() {
+            let name = file.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let Some(id) = name.strip_suffix(".json") else {
+                continue;
+            };
+            let time = id
+                .strip_prefix("events-rust-")
+                .and_then(|s| s.split_once('-'))
+                .and_then(|(ts, _)| ts.parse::<i64>().ok());
+            if !time.is_some_and(|t| window.contains(&t)) {
+                continue;
+            }
+            let Some((record, _)) = reports::document(&dir, name) else {
+                continue;
+            };
+            if record["revision"] != revision || record["snapshot_id"] != id {
+                continue;
+            }
+            for (i, item) in crate::rows(&record["moves"]).iter().enumerate() {
+                if let Some(time) = item["observed_ts"].as_i64() {
+                    add(time, format!("{id}-{i}"), txt(&item["line"]));
+                }
+            }
+        }
+    }
+    entries
+}
+
+fn alert_detail(line: &str) -> String {
+    let label = if line.starts_with("https://polymarket.com/event/")
+        || line.starts_with("https://kalshi.com/markets/")
+    {
+        "Open market"
+    } else if line.starts_with("https://news.google.com/rss/articles/") {
+        "Read related news"
+    } else {
+        return html_escape::encode_text(line).into_owned();
+    };
+    format!(
+        r#"<a target="_blank" rel="noopener noreferrer" href="{}">{label} ↗</a>"#,
+        html_escape::encode_double_quoted_attribute(line)
+    )
+}
+
+fn render_alert(entry: &Entry, line: &str) -> String {
+    use html_escape::encode_text;
+    let time = chrono::DateTime::from_timestamp_millis(entry.completed).unwrap();
+    let (label, link) = if entry.id.starts_with("market-") {
+        (
+            "AI alert · Values checked",
+            format!(
+                r#"<a href="/market-insights/{}">Open Market Insights →</a>"#,
+                crate::digest(&entry.mandate)
+            ),
+        )
+    } else {
+        ("Price alert · Cause unverified", String::new())
+    };
+    let (headline, details) = line.split_once('\n').unwrap_or((line, ""));
+    format!(
+        r#"<article class="review-alert"><small>{} · {}</small><h3>{}</h3><p>{}</p><small>{label}</small> {link}</article>"#,
+        encode_text(&entry.name),
+        time.format("%d %b %Y · %H:%M UTC"),
+        encode_text(headline),
+        details
+            .lines()
+            .map(alert_detail)
+            .collect::<Vec<_>>()
+            .join("\n")
+    )
+}
+
+pub(crate) fn overview(root: &Path, roster: &[Mandate]) -> Result<(V, Option<String>)> {
     let items = index(root)?;
     let latest_review = items
         .iter()
@@ -130,7 +261,7 @@ pub(crate) fn overview(root: &Path) -> Result<(V, Option<String>)> {
         .map(|i| i.id.clone());
     let mut by_mandate = std::collections::BTreeMap::new();
     let mut total = 0;
-    for item in items {
+    for item in items.into_iter().chain(recent_alerts(root, roster)) {
         let count = usize::from(item.review);
         total += count;
         let entry = by_mandate
@@ -149,7 +280,7 @@ pub(crate) fn overview(root: &Path) -> Result<(V, Option<String>)> {
     Ok((json!({"reviews":total,"mandates":mandates}), latest_review))
 }
 
-pub(super) fn page(root: &Path, query: &str, limit: usize) -> Result<Vec<u8>> {
+pub(super) fn page(root: &Path, query: &str, limit: usize, roster: &[Mandate]) -> Result<Vec<u8>> {
     let mut page = 1;
     let mut reviews = false;
     let mut selected = String::new();
@@ -162,6 +293,9 @@ pub(super) fn page(root: &Path, query: &str, limit: usize) -> Result<Vec<u8>> {
         }
     }
     let mut items = index(root)?;
+    if reviews {
+        items.extend(recent_alerts(root, roster));
+    }
     items.retain(|i| (selected.is_empty() || selected == i.mandate) && (!reviews || i.review));
     items.sort_unstable_by(newest_first);
     if !reviews {
@@ -188,12 +322,15 @@ pub(super) fn page(root: &Path, query: &str, limit: usize) -> Result<Vec<u8>> {
         .iter()
         .skip((page - 1) * size)
         .take(size)
-        .filter_map(|i| reports::saved_card(root, &i.id))
-        .filter(|(c, _)| {
-            (selected.is_empty() || mandate(c) == selected)
-                && (!reviews || c["verdict"] == "REVIEW")
+        .filter_map(|i| {
+            if let Some(line) = &i.alert {
+                return Some(render_alert(i, line));
+            }
+            let (card, _) = reports::saved_card(root, &i.id)?;
+            ((selected.is_empty() || mandate(&card) == selected)
+                && (!reviews || card["verdict"] == "REVIEW"))
+                .then(|| findings::render(&card, &staged, &history))
         })
-        .map(|(card, _)| findings::render(&card, &staged, &history))
         .collect::<String>();
     Ok(serde_json::to_vec(
         &json!({"count":items.len(),"page":page,"pages":pages,"html":html}),
@@ -203,6 +340,14 @@ pub(super) fn page(root: &Path, query: &str, limit: usize) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_links_are_limited_to_known_sources_and_escape_attributes() {
+        assert!(!alert_detail("https://kalshi.com.example.com/markets/").contains("<a"));
+        assert!(!alert_detail("<script>alert(1)</script>").contains("<script>"));
+        let link = alert_detail(r#"https://kalshi.com/markets/test" onclick="alert(1)"#);
+        assert!(link.contains("Open market") && !link.contains(r#"onclick=""#));
+    }
 
     #[test]
     fn filters_precede_ranking_and_pagination() -> Result<()> {
@@ -230,8 +375,8 @@ mod tests {
             root.join("cards/card-old.json"),
             root.join("cards/card-link.json"),
         )?;
-        let get = |query| -> Result<V> { Ok(serde_json::from_slice(&page(root, query, 1)?)?) };
-        let (counts, latest) = overview(root)?;
+        let get = |query| -> Result<V> { Ok(serde_json::from_slice(&page(root, query, 1, &[])?)?) };
+        let (counts, latest) = overview(root, &[])?;
         assert_eq!(counts["reviews"], 3);
         assert_eq!(latest.as_deref(), Some("card-recent"));
         let first = get("mandate=a&reviews=true&page=1")?;
@@ -244,7 +389,7 @@ mod tests {
         assert!(txt(&get("mandate=a&reviews=false")?["html"]).contains("#/reports/card-reject"));
         fs::remove_file(root.join("cards/card-old.json"))?;
         put("card-recent", Some("a"), "EXPIRED", 2024, 42)?;
-        let (counts, latest) = overview(root)?;
+        let (counts, latest) = overview(root, &[])?;
         assert_eq!(counts["reviews"], 1);
         assert_eq!(latest.as_deref(), Some("card-legacy"));
         assert_eq!(get("mandate=a&reviews=true")?["count"], 0);

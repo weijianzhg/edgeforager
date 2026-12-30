@@ -1,6 +1,7 @@
 //! Host-only Telegram delivery. Optional one-shot QR lookup. No command listener or agent text.
 use super::*;
-use crate::{digest, profile};
+use crate::{digest, mandates::Mandate, profile};
+use std::collections::{BTreeMap, HashSet};
 use std::{
     io::{self, IsTerminal},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
@@ -8,10 +9,75 @@ use std::{
 };
 
 const TEST: &str = "EdgeForager · Test alert\nMo is ready to send research alerts to this private chat. No action is needed.";
+// Only approved, single-line public labels may enter Telegram Markdown.
+// Never derive a label from a research question, analyst text or a card.
+fn valid_label(label: &str) -> bool {
+    !label.is_empty()
+        && label.chars().count() <= 40
+        && label.chars().any(char::is_alphanumeric)
+        && label
+            .chars()
+            .all(|c| c.is_alphanumeric() || " &-".contains(c))
+        && label.split_whitespace().collect::<Vec<_>>().join(" ") == label
+}
+
+pub(super) fn title(m: &Mandate, n: &Value) -> String {
+    if m.built_in {
+        return format!("{} · EdgeForager", m.alert_label());
+    }
+    custom_title(&m.id, n, &m.alert_label())
+}
+
+pub(super) fn main_title(n: &Value) -> String {
+    custom_title(crate::mandates::PRIMARY, n, "Main research")
+}
+
+fn custom_title(id: &str, n: &Value, default: &str) -> String {
+    let label = n["titles"][id]
+        .as_str()
+        .filter(|label| n["channel"] == "telegram" && valid_label(label))
+        .unwrap_or(default);
+    format!("{label} · EdgeForager")
+}
+
+fn check_titles(roster: &[Mandate], titles: &BTreeMap<String, String>) -> Result<()> {
+    let mut used = HashSet::new();
+    for (id, label) in titles {
+        ensure!(
+            roster.iter().any(|m| !m.built_in && m.id == *id),
+            "Choose a current custom mandate."
+        );
+        ensure!(
+            valid_label(label),
+            "Use a Telegram title of up to 40 letters, numbers, spaces, hyphens or ampersands."
+        );
+    }
+    for m in roster {
+        let label = titles
+            .get(&m.id)
+            .cloned()
+            .unwrap_or_else(|| m.alert_label());
+        ensure!(
+            used.insert(label.to_lowercase()),
+            "Choose a different Telegram title for each mandate."
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn reminder(title: &str) -> String {
+    format!("{title}\nPrivate reminder · Check your local dashboard.")
+}
+
 // Keep plain text for the CLI and other channels. Telegram's direct API
 // takes UTF-16 entity offsets, while OpenClaw renders Markdown itself.
 fn lines(text: &str) -> impl Iterator<Item = (bool, &str)> {
-    let market = text.starts_with("EdgeForager · Research alert\n")
+    let market = (text
+        .lines()
+        .next()
+        .is_some_and(|line| line.ends_with(" · EdgeForager"))
+        && text.contains("\nNext check\n"))
+        || text.starts_with("EdgeForager · Research alert\n")
         || text.starts_with("EdgeForager · DEMO · Historical replay\n");
     text.lines()
         .enumerate()
@@ -359,6 +425,7 @@ fn pair(qr: bool) -> Result<()> {
     let pairing = Uuid::new_v4().to_string();
     let mut n = alerts::notifications(&p["notifications"])
         .or_else(|_| alerts::notifications(&Value::Null))?;
+    clear_immediate_options(&mut n);
     n["mode"] = json!("telegram-bot");
     n["channel"] = json!("telegram");
     n["openclaw_profile"] = json!("");
@@ -376,6 +443,13 @@ fn pair(qr: bool) -> Result<()> {
         "Paired. Only a private reminder will be sent. Review delivery settings under Alerts."
     );
     Ok(())
+}
+
+pub(super) fn clear_immediate_options(n: &mut Value) {
+    if let Some(map) = n.as_object_mut() {
+        map.remove("titles");
+        map.remove("market_insights");
+    }
 }
 
 pub(super) fn identity(n: &Value) -> String {
@@ -402,6 +476,8 @@ fn revision(n: &Value) -> String {
             n["delivery"],
             n["min_score"],
             n["scheduled_only"],
+            n["titles"],
+            n["market_insights"],
             n["cooldown_seconds"]
         ])
         .to_string(),
@@ -417,6 +493,7 @@ fn status(n: &Value) -> Value {
     json!({"configured":n["channel"]=="telegram" && n["mode"]!="local","authorized":authorized(n),
        "dedicated":n["mode"]=="telegram-bot","delivery":n["delivery"],"private":n["scheduled_only"],
        "min_score":n["min_score"],"cooldown_seconds":n["cooldown_seconds"],"test":receipt,
+       "titles":n["titles"],"market_insights":crate::market_insights::telegram_enabled(n),
        "preview":alerts::REMINDER,"examples":previews(),"revision":revision(n)})
 }
 fn previews() -> Value {
@@ -447,6 +524,7 @@ pub fn command(cmd: AlertCommand) -> Result<()> {
         AlertCommand::Status => {
             let mut status = summary()?;
             status.as_object_mut().unwrap().remove("examples");
+            status.as_object_mut().unwrap().remove("titles");
             println!("{status:#}");
         }
         AlertCommand::Code => {
@@ -491,6 +569,8 @@ struct Preferences {
     code: String,
     delivery: String,
     private: bool,
+    titles: Option<BTreeMap<String, String>>,
+    market_insights: Option<bool>,
     min_score: f64,
     cooldown_seconds: i64,
 }
@@ -509,6 +589,13 @@ pub fn update(data: &Value) -> Result<Value> {
         authorized(&n) && (60..=86400).contains(&req.cooldown_seconds),
         "Check the owner chat and cooldown"
     );
+    if let Some(titles) = req.titles {
+        check_titles(&crate::mandates::load()?, &titles)?;
+        n["titles"] = json!(titles);
+    }
+    if let Some(enabled) = req.market_insights {
+        n["market_insights"] = json!(enabled);
+    }
     n["delivery"] = json!(req.delivery);
     n["scheduled_only"] = json!(req.private);
     n["min_score"] = json!(req.min_score);
@@ -534,23 +621,59 @@ pub fn update(data: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     #[test]
+    fn per_watch_titles_are_public_stable_and_distinct() -> Result<()> {
+        let starter = crate::templates::market_starter(0)?;
+        let mut a = starter.clone();
+        a.built_in = false;
+        a.id = "custom-a".into();
+        a.name = "PRIVATE NAME".into();
+        a.question = "PRIVATE QUESTION".into();
+        let mut b = a.clone();
+        b.id = "custom-b".into();
+        let n = json!({"channel":"telegram"});
+        let first = title(&a, &n);
+        assert_ne!(first, title(&b, &n));
+        assert!(first.starts_with("Watch ") && !first.contains("PRIVATE"));
+        a.name = "Renamed".into();
+        assert_eq!(first, title(&a, &n));
+        let list = [starter, a, b];
+        let aliases = |k: &str, v: &str| BTreeMap::from([(k.to_owned(), v.to_owned())]);
+        assert!(check_titles(&list, &aliases("custom-a", "market insights")).is_err());
+        assert!(check_titles(&list, &aliases(&list[0].id, "Override")).is_err());
+        assert!(check_titles(&list, &aliases("unknown", "Title")).is_err());
+        let mut settings = json!({"channel":"telegram","titles":{"custom-a":"Energy & Finance","custom-b":"Bad\nTitle"}});
+        assert_eq!(title(&list[0], &settings), "Market Insights · EdgeForager");
+        let text = reminder(&title(&list[1], &settings));
+        assert!(
+            markdown(&text).starts_with("**Energy & Finance · EdgeForager**\nPrivate reminder")
+        );
+        assert_eq!(entities(&text).len(), 1);
+        assert!(!text.contains("PRIVATE"));
+        assert_eq!(title(&list[2], &settings), title(&list[2], &n));
+        settings["channel"] = json!("whatsapp");
+        assert_eq!(title(&list[1], &settings), first);
+        Ok(())
+    }
+    #[test]
     fn pairing_link_requires_a_unique_private_sender_and_exact_nonce() {
-        let msg = |id: u64| json!({"message":{"chat":{"type":"private","id":id},"from":{"id":id,"is_bot":false},"text":"/start fresh"}});
+        let fresh = Uuid::new_v4().simple().to_string();
+        let old = Uuid::new_v4().simple().to_string();
+        let msg = |id: u64| json!({"message":{"chat":{"type":"private","id":id},"from":{"id":id,"is_bot":false},"text":format!("/start {fresh}")}});
         let one = msg(123456);
-        assert_eq!(linked_owner(&json!([one]), "fresh").unwrap(), "123456");
-        assert!(linked_owner(&json!([one]), "old").is_err());
-        assert!(linked_owner(&json!([one, msg(654321)]), "fresh").is_err());
+        assert_eq!(linked_owner(&json!([one]), &fresh).unwrap(), "123456");
+        assert!(linked_owner(&json!([one]), &old).is_err());
+        assert!(linked_owner(&json!([one, msg(654321)]), &fresh).is_err());
         for (key, value) in [
             ("chat", json!({"id":123456,"type":"group"})),
             ("from", json!({"id":123456,"is_bot":true})),
             ("from", json!({"id":654321,"is_bot":false})),
             ("forward_origin", json!({})),
             ("via_bot", json!({})),
-            ("text", json!("/start fresh-more")),
+            ("text", json!(format!("/start {fresh}-more"))),
         ] {
             let mut bad = one.clone();
             bad["message"][key] = value;
-            assert!(linked_owner(&json!([bad]), "fresh").is_err());
+            assert!(linked_owner(&json!([bad]), &fresh).is_err());
         }
     }
 
@@ -615,7 +738,7 @@ mod tests {
     fn both_telegram_routes_emphasize_the_same_lines() {
         let text = alerts::example();
         let md = markdown(&text);
-        assert!(md.starts_with("**EdgeForager · Research alert**\n**NVDA · $153.60 (+2.40%)**"));
+        assert!(md.starts_with("**Main research · EdgeForager**\n**NVDA · $153.60 (+2.40%)**"));
         assert!(md.contains("\n**Next check**\n"));
         assert_eq!(md.replace("**", ""), text);
         let encoded: Vec<_> = text.encode_utf16().collect();
@@ -631,7 +754,7 @@ mod tests {
         assert_eq!(
             headings,
             [
-                "EdgeForager · Research alert",
+                "Main research · EdgeForager",
                 "NVDA · $153.60 (+2.40%)",
                 "Next check"
             ]

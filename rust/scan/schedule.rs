@@ -42,12 +42,21 @@ struct Group {
     key: String,
     news_interval: u64,
 }
+fn plan_key(plan: &Plan) -> Result<String> {
+    if plan.market_insights() {
+        let mut normalized = plan.clone();
+        normalized.stocks.sort();
+        normalized.commodities.sort();
+        return Ok(serde_json::to_string(&normalized)?);
+    }
+    Ok(serde_json::to_string(plan)?)
+}
 fn groups(roster: Vec<Mandate>) -> Result<Vec<Group>> {
     let mut groups: Vec<Group> = Vec::new();
     let mut index = HashMap::<String, usize>::new();
     for m in roster.into_iter().filter(|m| m.enabled) {
         let full = m.settings.plan("", true)?;
-        let key = serde_json::to_string(&full)?;
+        let key = plan_key(&full)?;
         let news_interval = m.settings.news_interval;
         if let Some(&i) = index.get(&key) {
             groups[i].news_interval = groups[i].news_interval.min(news_interval);
@@ -144,8 +153,33 @@ impl Cadence {
         self.slots
             .retain(|id, _| active.iter().any(|m| m.id == *id));
         let mut ready = Vec::new();
-        let total = active.len();
-        for (idx, m) in active.into_iter().enumerate() {
+        // Stagger public plans, not individual questions. Matching plans start on
+        // one phase, then each mandate advances by its own interval.
+        let mut starts = HashMap::new();
+        if stagger && active.iter().any(|m| !self.slots.contains_key(&m.id)) {
+            let mut phases = HashMap::new();
+            for m in &active {
+                let key = m
+                    .settings
+                    .plan("", true)
+                    .and_then(|p| plan_key(&p))
+                    .unwrap_or_else(|_| m.id.clone());
+                let index = phases.len() as u64;
+                let phase = phases.entry(key).or_insert_with(|| {
+                    self.slots
+                        .get(&m.id)
+                        .map(|s| s.next.max(clock))
+                        .unwrap_or_else(|| {
+                            clock
+                                + Duration::from_secs(
+                                    (index * STAGGER_SECONDS).min(m.settings.interval / 2),
+                                )
+                        })
+                });
+                starts.insert(m.id.clone(), *phase);
+            }
+        }
+        for m in active {
             let step = override_interval.unwrap_or(m.settings.interval).max(1);
             let slot = self.slots.entry(m.id.clone()).or_insert_with(|| {
                 let remaining = persisted
@@ -163,16 +197,13 @@ impl Cadence {
                             step - elapsed
                         }
                     });
-                let offset = match remaining {
-                    Some(rem) if rem > 0 => rem,
-                    _ if stagger && total > 1 && idx > 0 => {
-                        (idx as u64 * STAGGER_SECONDS).min(step / 2)
-                    }
-                    _ => 0,
+                let next = match remaining {
+                    Some(rem) => clock + Duration::from_secs(rem),
+                    None => starts.get(&m.id).copied().unwrap_or(clock),
                 };
                 Slot {
                     interval: step,
-                    next: clock + Duration::from_secs(offset),
+                    next,
                 }
             });
             if slot.interval != step {
@@ -455,7 +486,7 @@ pub(super) fn produce(
                 (groups(due)?, active_keys, active_ids)
             } else {
                 let full = s.plan(market, true)?;
-                let key = serde_json::to_string(&full)?;
+                let key = plan_key(&full)?;
                 let mut active_keys = std::collections::HashSet::new();
                 active_keys.insert(key.clone());
                 (
@@ -480,10 +511,11 @@ pub(super) fn produce(
             }
             count += 1;
             let mut observations = vec![];
-            let admission = if requested
-                .iter()
-                .all(|group| group.full.event_moves() || group.full.providers_only())
-            {
+            let admission = if requested.iter().all(|group| {
+                group.full.event_moves()
+                    || group.full.market_insights()
+                    || group.full.providers_only()
+            }) {
                 V::Null
             } else {
                 check_admission(persist)?
@@ -605,6 +637,7 @@ mod tests {
         let base = Settings::defaults()?;
         let roster = (0..300)
             .map(|i| Mandate {
+                built_in: false,
                 id: i.to_string(),
                 name: format!("Study {i}"),
                 question: format!("Private question {i}"),
@@ -644,6 +677,7 @@ mod tests {
     #[test]
     fn separate_questions_share_only_identical_public_plans() -> Result<()> {
         let m = Mandate {
+            built_in: false,
             id: "a".into(),
             name: "Private title".into(),
             enabled: true,
@@ -710,10 +744,50 @@ mod tests {
         assert!(feed.eligible(100, 120, 1, 185).is_none());
     }
     #[test]
+    fn shared_plan_keeps_independent_five_minute_and_hourly_turns() -> Result<()> {
+        let fast = crate::templates::market_starter(0)?;
+        let mut hourly = fast.clone();
+        hourly.id = "hourly".into();
+        hourly.built_in = false;
+        hourly.settings.interval = 3600;
+        hourly.settings.stocks.reverse();
+        let mut other = fast.clone();
+        other.id = "other".into();
+        other.built_in = false;
+        other.question = "Another watch".into();
+        let roster = vec![fast, hourly, other];
+        let t = Instant::now();
+        let mut cadence = Cadence::default();
+        for minute in 0..=120 {
+            let due = cadence.due(
+                roster.clone(),
+                t + Duration::from_secs(minute * 60),
+                1000 + minute as i64 * 60,
+                None,
+                None,
+                true,
+            );
+            assert_eq!(due.iter().any(|m| m.id == "hourly"), minute % 60 == 0);
+            assert_eq!(
+                due.len(),
+                if minute % 60 == 0 {
+                    3
+                } else if minute % 5 == 0 {
+                    2
+                } else {
+                    0
+                }
+            );
+            assert_eq!(groups(due)?.len(), usize::from(minute % 5 == 0));
+        }
+        Ok(())
+    }
+    #[test]
     fn per_mandate_cadence_and_staggering() -> Result<()> {
         let mut base = Settings::defaults()?;
         base.interval = 300;
         let dex = Mandate {
+            built_in: false,
             id: "dex".into(),
             name: "Base DEX".into(),
             enabled: true,
@@ -723,9 +797,11 @@ mod tests {
         let mut comm = dex.clone();
         comm.id = "comm".into();
         comm.settings.interval = 1200;
+        comm.settings.markets = vec!["commodities".into()];
         let mut ai = dex.clone();
         ai.id = "ai".into();
         ai.settings.interval = 1800;
+        ai.settings.markets = vec!["stocks".into()];
         let roster = vec![ai.clone(), comm.clone(), dex.clone()];
         let t0 = Instant::now();
         let mut cadence = Cadence::default();
@@ -858,6 +934,7 @@ mod tests {
         let mut comm_settings = Settings::defaults()?;
         comm_settings.markets = vec!["commodities".into()];
         let comm = Mandate {
+            built_in: false,
             id: "comm".into(),
             name: "Commodities".into(),
             enabled: true,
@@ -865,6 +942,7 @@ mod tests {
             settings: comm_settings,
         };
         let dex = Mandate {
+            built_in: false,
             id: "dex".into(),
             name: "Base DEX".into(),
             enabled: true,

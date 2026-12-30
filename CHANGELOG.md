@@ -4,13 +4,46 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
-- Try the [offline demo](README.md#try-the-offline-demo), check your setup with `doctor` and preview a watch with `watch --dry-run`.
-- Inspect the [status, decision history and differences between investigations](docs/history.md) from the terminal.
-- Measure local research quality, swarm verification and scaling efficiency with the [local benchmark suite](docs/benchmark.md) (`benchmark inspect`, `benchmark eval` and `benchmark audit`).
-- [Search and preview research templates](docs/mandates.md) locally. Installed mandates start paused.
-- [Back up a profile](docs/recovery.md) and recover it in a new directory without replacing the working copy.
-- Prepare [Homebrew and Debian packages](docs/packages.md) alongside the standalone installers. Older releases retain their original assets.
-- Improve feed search, flag suggestions for review and recover interrupted study reviews. Improve gateway readiness and external model memory checks on Apple silicon.
+- Measure research quality, swarm verification and scaling efficiency with the [local benchmark suite](docs/benchmark.md) (`benchmark inspect`, `benchmark eval` and `benchmark audit`).
+
+## 0.7.0 · Draft
+
+### Added
+
+- Run `edgeforager demo` to [explore 22 simulated markets](README.md#try-the-offline-demo). Follow a price move from the chart to the alert and open **Why & evidence** to check the numbers. Switch to **Live** with an enabled Market Insights watch.
+- Fresh setup offers two starters. Polymarket and Kalshi check prices every ten minutes without a model. Market Insights uses your configured chat model every five minutes. Skip model selection to leave Market Insights paused.
+- [Compare AI alerts, Watch and Rules](docs/mandates.md#mandate-guided-market-insights-review) on the same readings. See the price windows, both volume baselines and changes in hourly return correlation. Replay a saved day against the rules.
+- **Findings → For review** includes the past 24 hours of alerts from both watches. [Telegram messages](docs/telegram.md#market-insights-delivery) identify the mandate. Market Insights delivery is opt-in.
+
+### Changed and fixed
+
+- Pause a built-in mandate or make an editable copy. Watches due together can share one public snapshot while keeping separate schedules, comparison points and alert histories.
+- Scheduled mixed-market scans identify scheduled closures and rank open instruments. Missing or invalid target quotes and stale open-market prices still block analysis.
+- Read timestamp-aligned volume with `yahoo.get_history` or [backfill completed five-minute bars](docs/operations.md#five-minute-price-and-volume-history). Five-minute volume survives a quote or longer bar at the same timestamp.
+- The private analyst can check local history and test competing explanations over multiple steps. The Agent map shows each active reviewer's position in the team.
+- Updated the analyst, verifier, WSL image and full EC2 setup to OpenClaw 2026.12.22. On WSL, [refresh the image](docs/wsl.md#verify-the-sandbox-and-run) before scanning.
+
+[Full release notes and upgrade instructions](deploy/release/notes/v0.7.0.md)
+
+## [0.6.0](https://github.com/weijianzhg/edgeforager/releases/tag/v0.6.0) · 2026-12-28
+
+### Added
+
+- Check your setup with `doctor` and preview enabled watches with `watch --dry-run`.
+- Use [`status`, `why`, `history` and `diff`](docs/history.md) to inspect watch health, explain alerts and compare saved decisions.
+- [Preview and install five research templates](docs/mandates.md) or share your own JSON mandate. Installed copies start paused.
+- [Back up, restore or roll back a profile](docs/recovery.md). Recovery checks the backup and creates a separate profile with research stopped and notifications set to local. Backups are unencrypted.
+- Install with a [Homebrew formula or Debian package](docs/packages.md), or try the experimental [Windows 11 installer for WSL 2](docs/wsl.md).
+
+### Changed and fixed
+
+- Find selected feeds by symbol, review suggested feeds without losing schedule edits, and get a warning before leaving unsaved mandate changes.
+- Retry a failed manual study review from saved drafts. Detect truncated model replies and verify that reviewers received the correct evidence.
+- Preserve panel observations during recovery and evaluate pinned verification examples at the original block time.
+- Improve Apple silicon builds, test the collector during gateway setup and account for memory pressure when using external models. Model switches now reject missing or empty local files.
+- Add contributor templates, a [roadmap](ROADMAP.md) and [governance guide](GOVERNANCE.md). Refresh installation guidance and links to the original hackathon evidence.
+
+[Full release notes and upgrade instructions](deploy/release/notes/v0.6.0.md)
 
 ## [0.5.0](https://github.com/weijianzhg/edgeforager/releases/tag/v0.5.0) · 2026-12-27
 

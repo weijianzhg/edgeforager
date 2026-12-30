@@ -480,6 +480,9 @@ pub fn configure_alerts(existing: &Value) -> Result<Value> {
     n["target"] = json!(id);
     n["openclaw_profile"] = json!(acct.profile);
     n["scheduled_only"] = json!(reminder);
+    if super::telegram::identity(&n) != super::telegram::identity(existing) {
+        super::telegram::clear_immediate_options(&mut n);
+    }
     n["pairing"] = Value::Null;
     if acct.channel != "telegram" && n["delivery"] == "daily" {
         n["delivery"] = json!("instant");

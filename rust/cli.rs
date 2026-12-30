@@ -68,12 +68,8 @@ enum Cmd {
         #[command(subcommand)]
         action: crate::templates::Commands,
     },
-    /// Explore sample research offline without opening your profile
-    Demo {
-        /// Local HTTP port. Use 0 to pick a free port
-        #[arg(long, default_value_t = 18896)]
-        port: u16,
-    },
+    /// Explore simulated markets and switch to an enabled Market Insights watch
+    Demo(crate::demo::Options),
     /// Check the local analyst installation and explain how to fix problems
     ///
     /// Queries gateway status and, when needed, the selected local endpoint's
@@ -259,7 +255,7 @@ impl Collection {
 pub fn run() -> Result<()> {
     let command = Analyst::parse();
     // Demo assets are embedded. Skip installation lookup and bundle extraction.
-    if let Analyst::Shared(demo @ Cmd::Demo { .. }) = command {
+    if let Analyst::Shared(demo @ Cmd::Demo(_)) = command {
         return shared(demo);
     }
     let _resources = crate::live::is_installed()
@@ -292,7 +288,7 @@ fn shared(command: Cmd) -> Result<()> {
         Cmd::Recovery(command) => return command.run(),
         #[cfg(analyst_host)]
         Cmd::Mandates { action } => return action.run(),
-        Cmd::Demo { port } => return crate::demo::run(port),
+        Cmd::Demo(options) => return options.run(),
         #[cfg(analyst_host)]
         Cmd::Doctor { json, sandbox } => return crate::doctor::run(json, sandbox),
         Cmd::Maintenance(command) => return command.run(),

@@ -297,7 +297,10 @@ fn stock_benchmarks_are_bounded_and_legacy_plans_stay_stable() {
 fn watch_preview_uses_enabled_public_plans_even_while_stopped() {
     let dir = tempfile::tempdir().unwrap();
     let h = dir.path();
-    ok(h, &["setup", "--non-interactive"]);
+    ok(
+        h,
+        &["setup", "--non-interactive", "--model", "inkling-2-mini"],
+    );
     let path = h.join("mandates.json");
     let mut roster: V = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     roster[0]["name"] = json!("PRIVATE NAME");
@@ -314,7 +317,10 @@ fn watch_preview_uses_enabled_public_plans_even_while_stopped() {
         serde_json::from_str::<V>(&output).unwrap()
     };
     let plans = preview(&[]);
-    assert_eq!(plans.as_array().unwrap().len(), 1);
+    assert_eq!(plans.as_array().unwrap().len(), 2);
+    assert_eq!(plans[1]["extras"], json!(["market-insights"]));
+    assert_eq!(plans[1]["stocks"].as_array().unwrap().len(), 12);
+    assert_eq!(plans[1]["commodities"].as_array().unwrap().len(), 10);
     assert_eq!(plans[0]["venues"], json!(["Polymarket", "Kalshi"]));
     assert_eq!(plans[0]["base"], false);
     assert_eq!(plans[0]["google_news_topics"].as_array().unwrap().len(), 5);

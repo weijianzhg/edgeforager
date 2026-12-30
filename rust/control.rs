@@ -254,7 +254,7 @@ pub fn change(data: &Value) -> Result<()> {
             if watching || (old == Paused && busy) || (timer && !hours::open()?) {
                 return save(Enabled);
             }
-            if !crate::mandates::prices_only()? {
+            if crate::mandates::requires_model_at_start()? {
                 let p = profile()?;
                 let model = p["active_chat_model"]
                     .as_str()

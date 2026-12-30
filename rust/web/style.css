@@ -1112,6 +1112,10 @@ body:not([data-page="findings"]) #markets { display: none; }
 #a-actions { grid-template-columns: minmax(0, 1fr) auto; margin-top: 16px; }
 #a-actions #a-code { margin: 0; }
 #a-form :disabled { opacity: 0.48; }
+#a-title-options { margin-top: 14px; }
+#a-watch { display: block; width: 100%; min-width: 0; text-overflow: ellipsis; color: inherit; font: inherit; background: var(--bg); padding: 10px; margin: 6px 0 12px; border: 1px solid var(--line); border-radius: 10px; }
+#a-market-option { margin: 12px 0; }
+#a-bubble #a-text { min-width: 0; overflow-wrap: anywhere; }
 #a-bubble { display: flex; align-items: flex-start; gap: 12px; padding: 18px; background: #10152c; border: 1px solid var(--line); border-radius: 18px; margin: 20px 0 14px; }
 #a-bubble img { object-fit: contain; }
 #a-bubble #a-text { margin: 3px 0 0; white-space: pre-line; }

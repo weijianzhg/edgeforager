@@ -26,9 +26,9 @@ timeout 15 openshell gateway info -o json |
   ' >/dev/null || fail "Start the local Docker-backed OpenShell gateway. See docs/wsl.md."
 
 # No checkout, private profile or model files enter the build context.
-image=localhost/edgeforager-openclaw:2026.12.16
+image=localhost/edgeforager-openclaw:2026.12.22
 docker build --network=none --tag "$image" - <<'DOCKERFILE'
-FROM ghcr.io/openclaw/openclaw:2026.12.16@sha256:66683153cbaeca24ef0ffcacffd189b4a106747830ef6ee3bf5a7d7a53588dfa
+FROM ghcr.io/openclaw/openclaw:2026.12.22@sha256:dd00c94d73eb53d490a149841f0f4dd09781b3cc0f2ce282f9a89f404b75ce20
 WORKDIR /sandbox
 DOCKERFILE
 
@@ -48,8 +48,12 @@ timeout 30 openshell sandbox exec --no-login-shell "$name" -- sh -ec '
   test "$(id -u)" != 0
   test "$PWD" = /sandbox
   mkdir /sandbox/workspace
-  command -v openclaw >/dev/null
-'
+  version=$(openclaw --version)
+  case "$version" in
+    "OpenClaw $1"|"OpenClaw $1 "*) ;;
+    *) echo "Expected OpenClaw $1 in the sandbox" >&2; exit 1 ;;
+  esac
+' sh "${image##*:}"
 echo 'Sandbox check passed.'
 if [[ ${EDGEFORAGER_OPENSHELL_DOCKER:-} != 1 ]]; then
   echo 'Run export EDGEFORAGER_OPENSHELL_DOCKER=1 in your shell.'

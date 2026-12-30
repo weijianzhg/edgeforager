@@ -1,0 +1,98 @@
+{
+  "model": "Qwen4-35B-A3B",
+  "notes": {
+    "BTC-5995252": {
+      "evidence": [
+        "Related markets rose together.",
+        "The move appears in overlapping price windows.",
+        "Trading volume spiked alongside the price move."
+      ],
+      "text": "Bitcoin and Ethereum rose together as Bitcoin volume spiked. The overlapping windows can capture the same move more than once."
+    },
+    "NVDA-5995255": {
+      "evidence": [
+        "Volume rose sharply relative to the preceding hour's average.",
+        "An isolated burst does not establish a trend.",
+        "The latest burst exceeded every individual interval in its prior hour."
+      ],
+      "text": "NVIDIA volume rose sharply, exceeding every individual interval in its prior hour. An isolated volume spike does not establish a trend or indicate price direction."
+    },
+    "CL-NG-5995248": {
+      "evidence": [
+        "The correlation between the two markets’ returns weakened from a strong reading across adjacent hours.",
+        "The sample is short and does not establish a permanent change."
+      ],
+      "text": "WTI crude and natural gas returns were strongly correlated in the first hour. That link weakened in the next hour, too short a period to establish a lasting change."
+    },
+    "SI-5995248": {
+      "evidence": [
+        "The bid–ask spread widened relative to the preceding hour."
+      ],
+      "text": "Silver's bid-ask spread widened relative to the preceding hour. The gap between the best quoted buy and sell prices grew."
+    },
+    "CL-NG-5995236": {
+      "evidence": [
+        "The correlation between the two markets’ returns became strong across adjacent hours.",
+        "The sample is short and does not establish a permanent change."
+      ],
+      "text": "WTI crude and natural gas returns moved much more closely together in the latest hour. Two hours of data cannot tell us if that link will last."
+    },
+    "ZC-5995211-60m": {
+      "evidence": [
+        "A sharp price decline.",
+        "The move appears in overlapping price windows."
+      ],
+      "text": "Corn experienced a sharp price decline visible across overlapping price windows, which may include the same price change."
+    },
+    "GC-5995257": {
+      "evidence": [
+        "Related markets rose together.",
+        "The move appears in overlapping price windows.",
+        "Trading volume spiked alongside the price move."
+      ],
+      "text": "Gold and silver rose together as gold trading volume spiked. The overlapping time windows can include the same move."
+    },
+    "GC-SI-5995257": {
+      "evidence": [
+        "The correlation between the two markets’ returns became strong across adjacent hours.",
+        "The sample is short and does not establish a permanent change."
+      ],
+      "text": "Gold and silver returns moved much more closely together in the latest hour. Two hours of data cannot tell us if that link will last."
+    },
+    "AAPL-5995259": {
+      "evidence": [
+        "Related markets fell together.",
+        "The move appears in overlapping price windows."
+      ],
+      "text": "Apple and Microsoft fell together. The declines show up across overlapping windows, so they may reflect a single move."
+    },
+    "NG-5995259": {
+      "evidence": [
+        "The bid–ask spread widened relative to the preceding hour."
+      ],
+      "text": "Natural gas bid–ask spread widened relative to the preceding hour. The gap between the best quoted buy and sell prices grew."
+    },
+    "AAPL-MSFT-5995259": {
+      "evidence": [
+        "The correlation between the two markets’ returns became strong across adjacent hours.",
+        "The sample is short and does not establish a permanent change."
+      ],
+      "text": "Apple and Microsoft returns became strongly correlated in the latest hour. The two-hour sample is too short to establish a permanent change."
+    },
+    "SOL-5995265": {
+      "evidence": [
+        "A sharp price increase.",
+        "The move appears in overlapping price windows.",
+        "Trading volume spiked alongside the price move."
+      ],
+      "text": "Solana’s price jumped as its trading volume spiked. The overlapping windows can include the same increase."
+    },
+    "CL-5995268": {
+      "evidence": [
+        "A sharp price decline.",
+        "The move appears in overlapping price windows."
+      ],
+      "text": "WTI crude experienced a sharp price decline visible across overlapping price windows, which may include the same price change."
+    }
+  }
+}

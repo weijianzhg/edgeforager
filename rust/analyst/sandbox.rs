@@ -147,18 +147,42 @@ fn docker_enabled() -> bool {
 
 fn agent_image(docker: bool) -> &'static str {
     if docker {
-        "localhost/edgeforager-openclaw:2026.12.16"
+        "localhost/edgeforager-openclaw:2026.12.22"
     } else {
-        "ghcr.io/openclaw/openclaw:2026.12.16"
+        "ghcr.io/openclaw/openclaw:2026.12.22"
     }
 }
 
 #[test]
-fn docker_build_uses_the_same_openclaw_release_as_the_vm() {
+fn openclaw_release_matches_vm_wsl_and_ec2() {
+    let vm = agent_image(false);
+    let version = vm.strip_prefix("ghcr.io/openclaw/openclaw:").unwrap();
+    assert_eq!(version, "2026.12.22");
+    assert_eq!(
+        agent_image(true),
+        format!("localhost/edgeforager-openclaw:{version}")
+    );
     let script = include_str!("../../deploy/wsl.sh");
-    assert!(script.contains(&format!("FROM {}@sha256:", agent_image(false))));
-    assert!(script.contains(&format!("image={}", agent_image(true))));
+    let digest = script
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("FROM {vm}@sha256:")))
+        .unwrap();
+    assert_eq!(
+        digest,
+        "dd00c94d73eb53d490a149841f0f4dd09781b3cc0f2ce282f9a89f404b75ce20"
+    );
+    assert!(
+        script
+            .lines()
+            .any(|line| line == format!("image={}", agent_image(true)))
+    );
     assert!(script.contains("WORKDIR /sandbox\n"));
+    let ec2 = include_str!("../../deploy/ec2/prepare-ubuntu.sh");
+    assert!(
+        ec2.lines()
+            .any(|line| line == format!("openclaw_version={version}"))
+    );
+    assert!(ec2.contains(r#"-g "openclaw@$openclaw_version""#));
 }
 
 pub(super) struct Sandbox {

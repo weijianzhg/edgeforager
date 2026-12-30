@@ -48,6 +48,7 @@ const BUILTIN: &[(&str, &[u8])] = catalogue!(
     "base-price-gap",
     "gold-silver",
     "inflation-surprises",
+    "market-insights",
     "prediction-prices",
     "semiconductors"
 );
@@ -71,6 +72,8 @@ struct Template {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Feeds {
     Quotes {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        market_insights: bool,
         #[serde(default)]
         stocks: Vec<String>,
         #[serde(default)]
@@ -152,6 +155,7 @@ impl Template {
         };
         match &self.feeds {
             Feeds::Quotes {
+                market_insights,
                 stocks,
                 commodities,
                 benchmark,
@@ -162,6 +166,9 @@ impl Template {
                     !stocks.is_empty() || !commodities.is_empty(),
                     "Supply stocks or commodities."
                 );
+                if *market_insights {
+                    settings.extras.push("market-insights".into());
+                }
                 if !stocks.is_empty() {
                     settings.markets.push("stocks".into());
                     settings.stocks = stocks.clone();
@@ -208,6 +215,7 @@ impl Template {
         let mut notes = vec!["Live scans require OpenShell. Providers see public requests, your IP address and timing.".into()];
         match &self.feeds {
             Feeds::Quotes {
+                market_insights,
                 stocks,
                 commodities,
                 benchmark,
@@ -220,6 +228,10 @@ impl Template {
                     symbols.push(symbol.symbol().into());
                 }
                 notes.push(format!("Yahoo Finance quotes for {}", symbols.join(", ")));
+                if *market_insights {
+                    notes.push("Market Insights collects five-minute bars and uses your configured chat model to prioritize and review findings against the instructions.".into());
+                    return notes;
+                }
                 for (key, url) in RSS {
                     if rss.iter().any(|id| id == key) {
                         notes.push(format!("RSS from {url}"));
@@ -272,6 +284,24 @@ impl Template {
         }
         Ok(())
     }
+}
+
+pub(crate) fn market_instructions() -> Result<String> {
+    Ok(read_template("market-insights")?.instructions())
+}
+
+pub(crate) fn market_starter(retention_days: u64) -> Result<mandates::Mandate> {
+    let entry = read_template("market-insights")?;
+    let mut settings = entry.settings()?;
+    settings.retention_days = retention_days;
+    Ok(mandates::Mandate {
+        built_in: true,
+        id: uuid::Uuid::new_v4().simple().to_string(),
+        enabled: true,
+        question: entry.instructions(),
+        name: entry.name,
+        settings,
+    })
 }
 
 fn read_template(source: &str) -> Result<Template> {

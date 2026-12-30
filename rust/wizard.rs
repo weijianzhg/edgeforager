@@ -74,11 +74,14 @@ pub fn tip(text: &str) {
 }
 
 pub fn watch_prompt() -> Result<bool> {
-    status("Optional watch  ·  Polymarket and Kalshi every 10 minutes");
-    status("Each scan can make hundreds of public requests, including fixed");
-    status("Google News searches. The watch never calls a model or trades.");
+    status("Two optional starter watches");
+    status("Market Insights  ·  22 Yahoo Finance symbols every 5 minutes");
+    status("Polymarket and Kalshi  ·  every 10 minutes with Google News");
+    status(
+        "Scans can make hundreds of public requests. Polymarket and Kalshi run without a model. Market Insights uses your configured chat model. Neither trades.",
+    );
     loop {
-        let reply = ask("Enable market watch? [Y/n]")?;
+        let reply = ask("Enable both watches? [Y/n]")?;
         if matches!(reply.to_ascii_lowercase().as_str(), "q" | "quit") {
             bail!(SetupCancelled);
         }

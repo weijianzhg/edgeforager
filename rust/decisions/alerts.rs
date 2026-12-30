@@ -1,4 +1,4 @@
-//! Opt-in outbound boundary. Only host-provided public facts reach a channel.
+//! Opt-in outbound boundary. Only approved labels and host-provided public facts reach a channel.
 use super::*;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -40,7 +40,7 @@ pub fn notifications(config: &Value) -> Result<Value> {
         .as_object()
         .context("Invalid notification settings")?
     {
-        if n.get(k).is_some() {
+        if n.get(k).is_some() || matches!(k.as_str(), "titles" | "market_insights") {
             n[k] = v.clone();
         }
     }
@@ -230,6 +230,12 @@ pub(super) fn dispatch(
 
 // Group eligible observations into 08:00 UTC windows. Store only opaque topic
 // keys, never quotes or free text. A new route or policy starts a fresh bucket.
+fn digest_route(n: &Value) -> String {
+    // Editing an immediate alert title must not orphan a queued daily digest.
+    let mut route = n.clone();
+    telegram::clear_immediate_options(&mut route);
+    crate::digest(route.to_string())
+}
 fn window(t: i64) -> i64 {
     (t - 8 * 3600).div_euclid(86400)
 }
@@ -242,7 +248,7 @@ pub(super) fn enqueue<'a>(
     let mut db = crate::db_open(path)?;
     let tx = db.transaction()?;
     tx.execute("CREATE TABLE IF NOT EXISTS digest (route TEXT, period INTEGER, topic TEXT, PRIMARY KEY(route,period,topic))",[])?;
-    let route = crate::digest(n.to_string());
+    let route = digest_route(n);
     let period = window(t);
     {
         let mut insert = tx.prepare("INSERT OR IGNORE INTO digest VALUES(?,?,?)")?;
@@ -253,6 +259,7 @@ pub(super) fn enqueue<'a>(
     tx.commit()?;
     Ok("digest-queued")
 }
+const DEMO_TITLE: &str = "EdgeForager · DEMO · Historical replay";
 pub(super) const REMINDER: &str =
     "EdgeForager · Private reminder\nOpen Findings → For review on your local dashboard.";
 pub(super) fn digest_message(private: bool, count: i64) -> String {
@@ -284,7 +291,7 @@ fn flush(
     db.execute("DELETE FROM digest WHERE period < ?", [period])?;
     let count: i64 = db.query_row(
         "SELECT count(*) FROM digest WHERE route=? AND period=?",
-        params![crate::digest(n.to_string()), period],
+        params![digest_route(n), period],
         |r| r.get(0),
     )?;
     if count == 0 {
@@ -367,19 +374,25 @@ fn rescore(
 fn strong(a: &Value) -> bool {
     matches!(strval(&a["conviction_tier"]), "MEDIUM" | "HIGH") && positive(&a["expected_edge_bps"])
 }
-fn facts(card: &Value) -> Option<(String, i64, String)> {
+fn facts(card: &Value, n: &Value) -> Option<(String, i64, String, Option<String>)> {
     // Re-read eligibility at delivery, including pauses or edits made during
     // analysis. Never fall back to a different mandate for a named finding.
     if let Some(id) = card["mandate_id"].as_str() {
         let m = crate::mandates::current(id, card["mandate_revision"].as_str()?).ok()??;
-        return scoped_facts(card, Some(&m.settings));
+        let (topic, observed, text) = scoped_facts(card, Some(&m.settings))?;
+        let title = (n["channel"] == "telegram").then(|| telegram::title(&m, n));
+        return Some((topic, observed, text, title));
     }
     let plan = if card["authoritative_numbers"]["mode"] == "multi-asset" {
         Some(crate::plan::Settings::load().ok()?)
     } else {
         None
     };
-    scoped_facts(card, plan.as_ref())
+    let (topic, observed, text) = scoped_facts(card, plan.as_ref())?;
+    // Non-roster CLI runs use the main profile, never an arbitrary name
+    // supplied on a card by an analyst.
+    let title = (n["channel"] == "telegram").then(|| telegram::main_title(n));
+    Some((topic, observed, text, title))
 }
 fn scoped_facts(
     card: &Value,
@@ -497,15 +510,10 @@ fn quote_text(symbol: &str, price: f64, change: f64, top: &Value) -> String {
     text
 }
 
-fn render(date: &DateTime<Utc>, text: &str, demo: bool) -> String {
-    let title = if demo {
-        "DEMO · Historical replay"
-    } else {
-        "Research alert"
-    };
+fn render(date: &DateTime<Utc>, text: &str, title: &str) -> String {
     let (headline, body) = text.split_once('\n').unwrap_or((text, ""));
     format!(
-        "EdgeForager · {title}\n{headline}\n{}\n{body}\n\nNo trade was placed.",
+        "{title}\n{headline}\n{}\n{body}\n\nNo trade was placed.",
         date.format("%d %b %Y %H:%M:%S UTC")
     )
 }
@@ -520,16 +528,16 @@ pub(super) fn example() -> String {
     render(
         &DateTime::from_timestamp(1796392800, 0).unwrap(),
         &quote,
-        false,
+        "Main research · EdgeForager",
     )
 }
 
 pub fn demo_preview(card: &Value) -> Result<String> {
-    let (_, observed, text) = facts(card).context("Invalid demo facts")?;
+    let (_, observed, text, _) = facts(card, &Value::Null).context("Invalid demo facts")?;
     Ok(render(
         &DateTime::<Utc>::from_timestamp(observed, 0).context("Invalid demo timestamp")?,
         &text,
-        true,
+        DEMO_TITLE,
     ))
 }
 
@@ -567,7 +575,7 @@ fn reason(card: &Value, n: &Value, check: Option<&Recheck>, demo: bool) -> &'sta
     if !strong(a) || !number(&a["alpha_score"]).is_some_and(|x| (min..=100.).contains(&x)) {
         return "below-threshold";
     }
-    let Some((topic, mut observed, mut text)) = facts(card) else {
+    let Some((topic, mut observed, mut text, title)) = facts(card, n) else {
         return "invalid-card";
     };
     let mut max_age = n["max_age_seconds"].as_i64().unwrap_or_default();
@@ -604,9 +612,20 @@ fn reason(card: &Value, n: &Value, check: Option<&Recheck>, demo: bool) -> &'sta
             .unwrap_or("state-unavailable");
     }
     let message = if n["scheduled_only"] == true {
-        REMINDER.to_owned()
+        title
+            .as_deref()
+            .map(telegram::reminder)
+            .unwrap_or_else(|| REMINDER.to_owned())
     } else {
-        render(&date, &text, demo)
+        render(
+            &date,
+            &text,
+            if demo {
+                DEMO_TITLE
+            } else {
+                title.as_deref().unwrap_or("EdgeForager · Research alert")
+            },
+        )
     };
     let expires_at = (!demo).then(|| observed.saturating_add(max_age));
     dispatch(
@@ -845,6 +864,7 @@ mod tests {
             enqueue(&path, &n, [topic], t - 1)?;
         }
         assert_eq!(flush(&path, &n, t - 1, |_| panic!())?, "empty");
+        n["titles"] = json!({"default":"New name"});
         let mut other = n.clone();
         other["target"] = json!("456789");
         assert_eq!(flush(&path, &other, t, |_| panic!())?, "empty");

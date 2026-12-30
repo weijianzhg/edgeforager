@@ -1,0 +1,9 @@
+@font-face{font-family:Inter;font-weight:100 900;src:url(/Inter.woff2)}
+@font-face{font-family:Mono;font-weight:100 900;src:url(/Mono.woff2)}
+:root{--font-inter:Inter;--font-jetbrains-mono:Mono}
+*{box-sizing:border-box;margin:0;padding:0;border:0 solid}
+button,select,a{font:inherit;color:inherit;background:none;text-decoration:none}
+img,svg{display:block;max-width:100%;height:auto}
+h1,h2,h3,h4{font:inherit}table{border-collapse:collapse}
+button{letter-spacing:inherit}
+body{background:#090a16;-webkit-font-smoothing:antialiased}

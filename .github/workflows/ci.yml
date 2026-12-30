@@ -18,18 +18,35 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
+      docs: ${{ steps.scope.outputs.docs }}
       mac: ${{ steps.scope.outputs.mac }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: Check for changes to the Mac analyst or installer
+      - name: Select checks and validate documentation-only changes
         id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if ! git diff --quiet HEAD^ HEAD -- Cargo.toml Cargo.lock build.rs rust/ tests/ mandates/ config/ policies/ edgeforager install.sh setup.sh deploy/macos-analyst.sh deploy/release/macos-worker.sh .github/workflows/ci.yml; then
+          # Compare the whole PR or push. A shallow checkout may lack the
+          # previous tip after a multi-commit push, so default to full CI.
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo 'mac=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Keep both required checks on the PR. Disable rename detection
+          # so moving code into a Markdown path still runs the build.
+          if git diff --quiet --no-renames "$BASE" HEAD -- . ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md'; then
+            echo 'docs=true' >> "$GITHUB_OUTPUT"
+            git diff --check "$BASE" HEAD
+            exit 0
+          fi
+          if ! git diff --quiet "$BASE" HEAD -- Cargo.toml Cargo.lock build.rs rust/ tests/ mandates/ config/ policies/ edgeforager install.sh setup.sh deploy/macos-analyst.sh deploy/release/macos-worker.sh .github/workflows/ci.yml; then
             echo 'mac=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Test and package the Rust EC2 launcher
+        if: steps.scope.outputs.docs != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y musl-tools zip unzip
@@ -63,10 +80,15 @@ jobs:
           target/debug/edgeforager alerts test --help
 
   rust:
+    needs: launcher
+    if: ${{ !cancelled() && needs.launcher.outputs.docs != 'true' }}
     timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Prepare Rust toolchain
         run: rustup update stable --no-self-update && rustup default stable
       - name: Check launcher and prerequisites
@@ -85,7 +107,13 @@ jobs:
         run: |
           cargo fmt --all -- --check
           cargo test --locked --all-targets
-          node --test tests/*.test.cjs
+          node --test tests/*.test.cjs market-alerts/*.test.mjs market-alerts/ui/*.test.mjs
+      - name: Verify embedded market dashboard and Telegram rules
+        working-directory: market-alerts/ui
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          git diff --exit-code --stat -- ../../rust/demo/market.js ../../rust/demo/market.css ../../rust/decisions/market-notes.cjs
       - name: Exercise release installer and replay through a symlink
         run: |
           export RUSTUP_HOME="$(rustup show home)"

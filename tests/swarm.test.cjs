@@ -109,10 +109,22 @@ test("one C team includes rules and each assigned agent, counting only the activ
   const activity = { jobs: [job], scans: 1, research: {} };
   const groups = swarmGroups(activity, [{id:"a", name:"Stock checks"}]);
   assert.equal(groups.verify.rows.map(r => r.name + " " + r.state).join(", "),
-    "Rules worker Done, Verification agent 1 Done, Verification agent 2 Working, Verification agent 3 Waiting");
-  assert.equal(working(groups.verify), "Verification agent 2");
-  assert.equal(context.researchStatus(activity, groups)[2], "Verification agent 2");
+    "Rules worker Done, Verification agent 1 Done, Verification agent 2 of 3 Working, Verification agent 3 Waiting");
+  assert.equal(working(groups.verify), "Verification agent 2 of 3");
+  assert.equal(context.researchStatus(activity, groups)[2], "Verification agent 2 of 3");
   assert.equal(groups.scan.rows.length, 0);
-  job.agents = 100000;
-  assert.equal(swarmGroups(activity, []).verify.rows.length, 1);
+  assert.equal(groups.verify.rows.find(r => r.state === "Working").detail, "Stock checks");
+});
+
+test("each active reviewer uses its own scan's team size or a generic label", () => {
+  const review = (agent, agents) => ({ kind: "scan", phase: "reviewing", agent, agents });
+  const jobs = [review(2, 2), review(1, 3)];
+  const groups = swarmGroups({ jobs, scans: 2, research: {} }, []);
+  assert.equal(working(groups.verify), "Verification agent 2 of 2, Verification agent 1 of 3");
+
+  for (const job of [review(1, 100000), review(3, 2), review(1)]) {
+    const { verify } = swarmGroups({ jobs: [job], scans: 1, research: {} }, []);
+    assert.equal(verify.rows.length, 1);
+    assert.equal(working(verify), "Verification agent");
+  }
 });

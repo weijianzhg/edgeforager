@@ -3,112 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EdgeForager · Offline demo</title>
+  <title>Market insights · EdgeForager</title>
   <link rel="icon" href="/favicon.svg">
-  <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/demo.css">
-  <script defer src="/demo.js"></script>
+  <link rel="stylesheet" href="/market.css">
+  <script defer src="/market.js"></script>
 </head>
-<body data-examples="{{examples}}">
-  <div class="intro">
-    <header class="wrap line">
-      <img src="/logo.svg" alt="EdgeForager" width="172">
-      <span class="eyebrow">Offline demo</span>
-    </header>
-    <div class="wrap lead">
-      <div>
-        <h1>Research <em>desk.</em></h1>
-        <p>Explore four examples. Nothing here uses your profile or sends an alert.</p>
-      </div>
-      <img src="/mo.png" alt="">
-    </div>
-  </div>
-  <main class="wrap">
-    <noscript>Enable JavaScript to explore the offline examples.</noscript>
-    <div class="cases" role="group" aria-label="Research examples">
-      <button aria-pressed="true" aria-controls="rates"><span>01 · Price alert</span>Fed rate cut</button>
-      <button aria-pressed="false" aria-controls="stocks"><span>02 · Investigation</span>CoreWeave vs QQQ</button>
-      <button aria-pressed="false" aria-controls="replay"><span>03 · Verification</span>WETH price gap</button>
-      <button aria-pressed="false" aria-controls="silver"><span>04 · Saved report</span>Silver forecasts</button>
-    </div>
-    <div class="desk">
-      <article id="rates">
-        <div class="line"><span>Simulated · Polymarket</span><span id="verdict" class="tag"></span></div>
-        <h2>Will the Fed cut rates in June?</h2>
-        <div class="figure" aria-live="polite">
-          <div><span>YES price · 10 minutes</span><strong>40¢ → <span id="price"></span></strong></div>
-          <div><span>Relative move</span><strong id="percent"></strong></div>
-        </div>
-        <div class="choices" role="group" aria-label="Simulated market conditions">
-          <button aria-pressed="true">Original scan</button>
-          <button aria-pressed="false">Smaller move</button>
-          <button aria-pressed="false">Thin liquidity</button>
-        </div>
-        <p id="reason" role="status"></p>
-        <details>
-          <summary>Check the alert rules</summary>
-          <p>Compare two YES prices from the same contract, each from 10¢ to below 90¢. A move must exceed 15% in either direction. Both best asks need at least $100 available before fees.</p>
-          <p>EdgeForager ran its price and liquidity checks on three simulated order books. The YES side holds $240 in each example.</p>
-        </details>
-      </article>
-      <article id="stocks" hidden>
-        <div class="line"><span>Recorded · 22 Dec 2026 · 16:51 UTC</span><span class="tag">For review</span></div>
-        <h2>Was CoreWeave falling faster than QQQ?</h2>
-        <div class="figure">
-          <div><span>CRWV · $52.015</span><strong>−5.19%</strong></div>
-          <div><span>QQQ</span><strong>−1.67%</strong></div>
-        </div>
-        <p>CoreWeave fell <b>3.52 percentage points</b> more than the benchmark from the previous close. The figures alone cannot explain why.</p>
-        <details>
-          <summary>Review the analyst’s hypothesis</summary>
-          <p>The stock could continue to weaken relative to QQQ. A single comparison can also catch a temporary dip.</p>
-          <p><b>Next check</b> If CRWV breaks its $51.70 session low, does the next quote stay below it? This saved snapshot leaves that question open.</p>
-        </details>
-      </article>
-      <article id="replay" hidden>
-        <div class="line"><span>Recorded · Base · 5 Dec 2026</span><span id="result" class="tag"></span></div>
-        <h2>Would the price gap last a minute?</h2>
-        <p>Check the same 0.07 WETH quote from PancakeSwap to Uniswap at each recorded block.</p>
-        <div class="figure" aria-live="polite">
-          <div><span>Net spread · USDC</span><strong id="net"></strong></div>
-          <div><span>Block</span><strong id="block"></strong></div>
-        </div>
-        <div class="choices" role="group" aria-label="Replay time"></div>
-        <p id="calculation"></p>
-        <details>
-          <summary>How the verifier checks the hypothesis</summary>
-          <p>EdgeForager recalculated each spread from its bundled quotes. It kept the original route and size fixed, then deducted estimated network costs. These observations cannot establish whether a trade could have filled.</p>
-          <p>The gap disappeared by the next block and remained negative at the one-minute check. This single example falsifies the prediction for this quote.</p>
-        </details>
-      </article>
-      <article id="silver" hidden>
-        <div class="line"><span>Completed study · Jan–Mar 2026</span><span class="tag neutral">Inconclusive</span></div>
-        <h2>Could prediction markets beat the morning trend on silver?</h2>
-        <div class="figure">
-          <div><span>Market · correct days</span><strong>18 / 28</strong></div>
-          <div><span>Trend · correct days</span><strong>17 / 28</strong></div>
-        </div>
-        <p>In January and February the market won by one day. A second look showed that both methods agreed on 23 of 28 days. Only five calls separated them.</p>
-        <details>
-          <summary>Reveal the March test results</summary>
-          <p><b>Both got 5 of 12 right.</b> These dates were set aside before evaluation. The small initial advantage disappeared on the later sample.</p>
-          <p>The study found no convincing evidence that the market improved on the morning trend. More independent observations would help test the idea.</p>
-          <small>EdgeForager model comparison · 21 December 2026</small>
-        </details>
-      </article>
-      <div class="actions line">
-        <small id="position"></small>
-        <button class="primary" id="next"></button>
-      </div>
-    </div>
-  </main>
-  <div class="wrap setup">
-    <details>
-      <summary>How do I start my own research?</summary>
-      <p>Press Ctrl+C in the demo terminal. On a supported analyst installation, run these commands in order. Live scans need a connected OpenShell gateway and contact public data providers.</p>
-      <code>edgeforager setup</code>
-      <code>edgeforager dashboard</code>
-    </details>
-  </div>
+<body data-mode="offline">
+  <div id="app">Loading EdgeForager market insights…</div>
+  <noscript>Enable JavaScript in this browser to explore the local market demo.</noscript>
 </body>
 </html>

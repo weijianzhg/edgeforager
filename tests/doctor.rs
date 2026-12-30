@@ -127,6 +127,7 @@ fn checks_active_mandates_without_writing_or_disclosing_profile_data() -> Result
     assert!(status.status.success(), "{status:?}");
     let path = home.join(".edgeforager/profile.json");
     let mut p: V = serde_json::from_slice(&fs::read(&path)?)?;
+    assert!(p["active_chat_model"].is_null());
     p["active_chat_model"] = json!("PRIVATE-CANARY-model");
     let original = p.to_string();
     fs::write(&path, &original)?;
@@ -135,6 +136,15 @@ fn checks_active_mandates_without_writing_or_disclosing_profile_data() -> Result
     let v = report(&mut cmd, true)?;
     assert_eq!(check(&v, "model")["status"], "skip");
     assert_eq!(fs::read_to_string(&path)?, original);
+
+    // An enabled Insights mandate must trigger a model check even if the
+    // main research profile is paused and price alerts need no model.
+    let roster = home.join(".edgeforager/mandates.json");
+    let mut entries: V = serde_json::from_slice(&fs::read(&roster)?)?;
+    entries[1]["enabled"] = json!(true);
+    fs::write(roster, entries.to_string())?;
+    let v = report(&mut cmd, false)?;
+    assert_eq!(check(&v, "model")["status"], "fail");
 
     p["mandate_enabled"] = json!(true);
     p["notifications"] = json!({"mode":"PRIVATE-CANARY-channel"});

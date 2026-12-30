@@ -100,3 +100,9 @@ test("provider-only runs show received counts without a verdict or a previous al
   run.provider_check.received = 2;
   assert.equal(result(run,check).label, "Readings saved");
 });
+
+test("closed instruments are visible alongside the open-market decision", () => {
+  const run = { status: "Completed", card_id: "card-1", verdict: "REJECT", closed: ["NVDA", "MSFT"] };
+  assert.match(result(run, check).detail, /NVDA, MSFT.*didn’t cover costs/);
+  assert.match(result({ ...run, status: "Waiting for market" }).detail, /NVDA, MSFT/);
+});

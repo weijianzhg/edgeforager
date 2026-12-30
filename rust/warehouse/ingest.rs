@@ -817,7 +817,8 @@ pub(crate) fn import_documents_jsonl_file(db: &mut Connection, path: &Path) -> R
 
 /// Backfill historical OHLCV bars from Yahoo Finance's public chart endpoint.
 /// Bars are tagged with `backfill: true` in `extra_json` and deduplicated by
-/// `(instrument_id, event_ts)` so re-running backfill is idempotent.
+/// instrument and timestamp. Keep completed five-minute bars separate from
+/// quotes and coarser history, even when their timestamps coincide.
 pub(crate) fn backfill_yahoo(
     db: &mut Connection,
     symbols: &[String],
@@ -826,12 +827,19 @@ pub(crate) fn backfill_yahoo(
 ) -> Result<V> {
     ensure!(!symbols.is_empty(), "Provide at least one Yahoo symbol");
     ensure!(
-        matches!(range, "5d" | "1mo" | "3mo" | "6mo" | "1y" | "2y" | "5y"),
+        matches!(
+            range,
+            "1d" | "5d" | "1mo" | "3mo" | "6mo" | "1y" | "2y" | "5y"
+        ),
         "Unsupported Yahoo range: {range}"
     );
     ensure!(
-        matches!(interval, "1h" | "1d" | "1wk"),
+        matches!(interval, "5m" | "1h" | "1d" | "1wk"),
         "Unsupported Yahoo interval: {interval}"
+    );
+    ensure!(
+        interval != "5m" || matches!(range, "1d" | "5d" | "1mo"),
+        "For five-minute bars, choose --range 1d, 5d or 1mo"
     );
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
@@ -866,102 +874,211 @@ pub(crate) fn backfill_yahoo(
             .as_array()
             .and_then(|a| a.first())
             .with_context(|| format!("Missing chart result for {sym}"))?;
-        let meta = &result["meta"];
-        let itype = meta["instrumentType"].as_str().unwrap_or("EQUITY");
-        // Match the canonical asset_class and venue names used by live OpenShell A
-        // captures so backfilled bars and live quotes form one continuous series.
-        let (asset_class, venue) = if sym.ends_with("=F") || itype == "FUTURE" {
-            ("commodities", "futures-energy")
-        } else {
-            ("stocks", "equities-public")
-        };
-        let instrument_id = format!("{venue}:{sym}");
-        let timestamps = result["timestamp"]
-            .as_array()
-            .with_context(|| format!("Missing timestamps for {sym}"))?;
-        let quote = result["indicators"]["quote"]
-            .as_array()
-            .and_then(|a| a.first())
-            .with_context(|| format!("Missing quote indicators for {sym}"))?;
-        let closes = quote["close"].as_array();
-        let opens = quote["open"].as_array();
-        let highs = quote["high"].as_array();
-        let lows = quote["low"].as_array();
-        let vols = quote["volume"].as_array();
-
-        let tx = db.transaction()?;
-        let first_ts = timestamps
-            .iter()
-            .filter_map(V::as_i64)
-            .min()
-            .unwrap_or_else(crate::now);
-        upsert_instrument(
-            &tx,
-            &instrument_id,
-            asset_class,
-            venue,
-            sym,
-            &json!({
-                "currency": meta["currency"],
-                "exchange": meta["exchangeName"],
-                "instrument_type": itype,
-                "long_name": meta["longName"],
-            }),
-            first_ts,
-        )?;
-
-        let mut inserted = 0u64;
-        for (i, ts_v) in timestamps.iter().enumerate() {
-            let Some(ts) = ts_v.as_i64().filter(|&t| t > 0) else {
-                continue;
-            };
-            let Some(close) = closes
-                .and_then(|a| a.get(i))
-                .and_then(V::as_f64)
-                .filter(|v| v.is_finite() && *v > 0.0)
-            else {
-                continue;
-            };
-            let exists: Option<i64> = tx
-                .query_row(
-                    "SELECT id FROM observations WHERE instrument_id=?1 AND event_ts=?2 LIMIT 1",
-                    params![instrument_id, ts],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            if exists.is_some() {
-                continue;
-            }
-            let vol = vols
-                .and_then(|a| a.get(i))
-                .and_then(V::as_f64)
-                .filter(|v| v.is_finite());
-            let extra = json!({
-                "backfill": true,
-                "interval": interval,
-                "open": opens.and_then(|a| a.get(i)).and_then(V::as_f64),
-                "high": highs.and_then(|a| a.get(i)).and_then(V::as_f64),
-                "low": lows.and_then(|a| a.get(i)).and_then(V::as_f64),
-            });
-            tx.execute(
-                "INSERT INTO observations(instrument_id, event_ts, seen_ts, snapshot_id, mid, bid, ask, volume_24h, extra_json)
-                 VALUES (?1, ?2, ?2, ?3, ?4, NULL, NULL, ?5, ?6)",
-                params![instrument_id, ts, snap_id, close, vol, extra.to_string()],
-            )?;
-            inserted += 1;
-        }
-        tx.commit()?;
+        let (instrument_id, inserted) =
+            store_chart(db, sym, interval, &snap_id, result, crate::now())?;
         total_inserted += inserted;
-        per_symbol.insert(
-            instrument_id,
-            json!({"bars_inserted": inserted, "total_bars": timestamps.len()}),
-        );
+        per_symbol.insert(instrument_id, json!({"bars_inserted":inserted, "total_bars":result["timestamp"].as_array().map(Vec::len)}));
     }
-
     Ok(json!({
         "range": range,
         "interval": interval,
         "total_inserted": total_inserted,
         "instruments": per_symbol,
     }))
+}
+
+fn store_chart(
+    db: &mut Connection,
+    sym: &str,
+    interval: &str,
+    snap_id: &str,
+    result: &V,
+    received: i64,
+) -> Result<(String, u64)> {
+    let meta = &result["meta"];
+    let five = interval == "5m";
+    let market_time = meta["regularMarketTime"].as_i64().unwrap_or_default();
+    if five {
+        ensure!(
+            meta["symbol"]
+                .as_str()
+                .is_some_and(|s| s.eq_ignore_ascii_case(sym))
+                && meta["dataGranularity"] == "5m"
+                && market_time > 0,
+            "Missing or mismatched five-minute chart for {sym}"
+        );
+    }
+    let itype = meta["instrumentType"].as_str().unwrap_or("EQUITY");
+    // Match the canonical asset_class and venue names used by live OpenShell A
+    // captures so backfilled bars and live quotes form one continuous series.
+    let (asset_class, venue) = if sym.ends_with("=F") || itype == "FUTURE" {
+        ("commodities", "futures-energy")
+    } else {
+        ("stocks", "equities-public")
+    };
+    let instrument_id = format!("{venue}:{sym}");
+    let timestamps = result["timestamp"]
+        .as_array()
+        .with_context(|| format!("Missing timestamps for {sym}"))?;
+    let quote = result["indicators"]["quote"]
+        .as_array()
+        .and_then(|a| a.first())
+        .with_context(|| format!("Missing quote indicators for {sym}"))?;
+    let closes = quote["close"].as_array();
+    let opens = quote["open"].as_array();
+    let highs = quote["high"].as_array();
+    let lows = quote["low"].as_array();
+    let vols = quote["volume"].as_array();
+
+    let tx = db.transaction()?;
+    let first_ts = if five {
+        received
+    } else {
+        timestamps
+            .iter()
+            .filter_map(V::as_i64)
+            .min()
+            .unwrap_or_else(crate::now)
+    };
+    upsert_instrument(
+        &tx,
+        &instrument_id,
+        asset_class,
+        venue,
+        sym,
+        &json!({
+            "currency": meta["currency"],
+            "exchange": meta["exchangeName"],
+            "instrument_type": itype,
+            "long_name": meta["longName"],
+        }),
+        first_ts,
+    )?;
+
+    let mut inserted = 0u64;
+    for (i, ts_v) in timestamps.iter().enumerate() {
+        let event = if five {
+            crate::sources::completed_5m(ts_v, market_time, received)
+        } else {
+            ts_v.as_i64().filter(|&t| t > 0)
+        };
+        let Some(ts) = event else {
+            continue;
+        };
+        let Some(close) = closes
+            .and_then(|a| a.get(i))
+            .and_then(V::as_f64)
+            .filter(|v| v.is_finite() && *v > 0.0)
+        else {
+            continue;
+        };
+        let exists: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM observations WHERE instrument_id=?1 AND event_ts=?2
+                 AND (snapshot_id GLOB 'yahoo-backfill-*-5m') = ?3 LIMIT 1",
+                params![instrument_id, ts, five],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if exists.is_some() {
+            continue;
+        }
+        let vol = vols
+            .and_then(|a| a.get(i))
+            .and_then(V::as_f64)
+            .filter(|v| v.is_finite());
+        let mut extra = json!({
+            "backfill": true,
+            "interval": interval,
+            "open": opens.and_then(|a| a.get(i)).and_then(V::as_f64),
+            "high": highs.and_then(|a| a.get(i)).and_then(V::as_f64),
+            "low": lows.and_then(|a| a.get(i)).and_then(V::as_f64),
+        });
+        // A bar's contract/share count is not a rolling 24-hour total.
+        let (seen, volume_24h) = if five {
+            extra["bar_volume"] = json!(vols.and_then(|a| a.get(i)).and_then(V::as_u64));
+            (received, None)
+        } else {
+            (ts, vol)
+        };
+        tx.execute(
+            "INSERT INTO observations(instrument_id, event_ts, seen_ts, snapshot_id, mid, bid, ask, volume_24h, extra_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, ?6, ?7)",
+            params![instrument_id, ts, seen, snap_id, close, volume_24h, extra.to_string()],
+        )?;
+        inserted += 1;
+    }
+    tx.commit()?;
+
+    Ok((instrument_id, inserted))
+}
+
+#[test]
+fn five_minute_bars_are_complete_idempotent_and_visible_only_after_import() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(super::SCHEMA_SQL)?;
+    let data = json!({
+        "meta":{"symbol":"GC=F","regularMarketTime":2110,"dataGranularity":"5m"},
+        "timestamp":[900,1200,1500,1800,2100,2110],
+        "indicators":{"quote":[{"close":[110,null,120,130,140,141],"volume":[10,42,null,0,12,13]}]}
+    });
+    let save = |db: &mut Connection, s: &str| {
+        store_chart(db, s, "5m", "yahoo-backfill-5d-5m", &data, 2400)
+    };
+    assert!(save(&mut db, "SI=F").is_err());
+    let (id, n) = save(&mut db, "GC=F")?;
+    assert_eq!(n, 3);
+    assert_eq!(save(&mut db, "GC=F")?.1, 0);
+    let query = |before| super::query::series(&db, &id, 0, before, 100);
+    assert_eq!(query(2399)?["count"], 0);
+    let set = query(2400)?;
+    let bars = set["rows"].as_array().unwrap();
+    assert_eq!(bars.len(), 3);
+    assert_eq!(bars[0]["event_ts"], 1200);
+    assert_eq!(bars[0]["bar_volume"], 10);
+    assert!(bars[1]["bar_volume"].is_null());
+    assert_eq!(bars[2]["bar_volume"], 0);
+    assert_eq!(bars[2]["mid"], 130.);
+    assert!(
+        bars.iter()
+            .all(|b| b["volume_24h"].is_null() && b["interval"] == "5m")
+    );
+    Ok(())
+}
+
+#[test]
+fn five_minute_volume_survives_an_hourly_observation_at_the_same_time() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(super::SCHEMA_SQL)?;
+    let hourly =
+        json!({"timestamp":[3600],"indicators":{"quote":[{"close":[101],"volume":[900]}]}});
+    let five = json!({
+        "meta":{"symbol":"GC=F","regularMarketTime":3600,"dataGranularity":"5m"},
+        "timestamp":[3300],"indicators":{"quote":[{"close":[100],"volume":[12]}]}
+    });
+    let (id, _) = store_chart(&mut db, "GC=F", "1h", "yahoo-backfill-5d-1h", &hourly, 7200)?;
+    let save = |db: &mut Connection, range: &str| {
+        store_chart(
+            db,
+            "GC=F",
+            "5m",
+            &format!("yahoo-backfill-{range}-5m"),
+            &five,
+            7300,
+        )
+    };
+    assert_eq!(save(&mut db, "1d")?.1, 1);
+    assert_eq!(save(&mut db, "5d")?.1, 0);
+    let result = super::query::series(&db, &id, 0, 7300, 10)?;
+    let rows = result["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .any(|r| r["mid"] == 100. && r["bar_volume"] == 12)
+    );
+    assert!(
+        rows.iter()
+            .any(|r| r["mid"] == 101. && r["bar_volume"].is_null())
+    );
+    Ok(())
 }

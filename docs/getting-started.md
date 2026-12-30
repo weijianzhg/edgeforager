@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Features and dashboard](features.md) · [FAQ](faq.md) · [Troubleshooting](#troubleshooting)
 
-Start with a Polymarket and Kalshi watch on your own computer. On Windows 11, follow the [experimental WSL 2 instructions](wsl.md). On Linux and [Apple silicon Macs](macos.md), the [standard installer](../README.md#install-and-get-started) provides the complete package. Intel Macs are unsupported. Use the PATH command printed by the installer. For a checkout or extracted package, replace `edgeforager` with `./edgeforager` from its root.
+Start with Market Insights and a Polymarket and Kalshi watch on your own computer. On Windows 11, follow the [experimental WSL 2 instructions](wsl.md). On Linux and [Apple silicon Macs](macos.md), the [standard installer](../README.md#install-and-get-started) provides the complete package. Intel Macs are unsupported. Use the PATH command printed by the installer. For a checkout or extracted package, replace `edgeforager` with `./edgeforager` from its root.
 
 | Your environment | Where to start | What to look for |
 |---|---|---|
@@ -20,6 +20,8 @@ For private research, choose a [local model or endpoint](#local-inference) or [A
 
 Use `edgeforager --help` to see the commands in your installed build. For a first look without a gateway, [try the offline demo](../README.md#try-the-offline-demo). Use `edgeforager demo --port 0` for a free local port and open the printed address.
 
+The dashboard replays simulated markets by default. To watch real quotes on your computer, see [live mode and the optional standalone scanner](../market-alerts/README.md).
+
 For live research, run `edgeforager doctor` with the same profile and environment you use for scans. It checks the installation, available resources, profile, gateway and relevant model and alert settings. It can query gateway status and the configured local model list. It sends no research prompt, market request or test notification.
 
 - `edgeforager doctor --json` reports the checks for scripts. A failed check gives a nonzero exit status.
@@ -35,7 +37,7 @@ edgeforager setup
 edgeforager dashboard
 ```
 
-Press Enter to accept the default watch and again to save. Open the [dashboard](http://127.0.0.1:18895/) and choose **Start research**. Look in **Alerts** after the first scan. The watch can run without installing model weights. [Pair Telegram](telegram.md) if you want phone alerts. For an existing profile, follow the [manual setup instructions](operations.md#prediction-market-price-alerts).
+Accept both starter watches, choose a chat model for Market Insights and press Enter to save. Press **s** at model selection to start with Polymarket and Kalshi alone. In [Findings](http://127.0.0.1:18895/), choose **Start research**. Open **Market Insights** and select **Live** for five-minute readings. Look in **Findings → For review** for the last 24 hours of alerts. Polymarket and Kalshi check prices every ten minutes without a model. For an existing profile, see the [manual setup instructions](operations.md#prediction-market-price-alerts).
 
 ## From live quotes to a research card
 
@@ -77,7 +79,7 @@ The test host was an Ubuntu 24.04 x86_64 `m8i.2xlarge` in Ireland with nested vi
 ./install.sh --preview
 ```
 
-To prepare for research too, use `./deploy/ec2/prepare-ubuntu.sh --install` without the preview flag. This also installs missing AWS CLI v2, Node and OpenClaw tools. The script checks the public preview prerequisites. [Bedrock access](ec2-developer.md#add-amazon-ergo) is optional and separate.
+To prepare for research too, use `./deploy/ec2/prepare-ubuntu.sh --install` without the preview flag. This installs missing AWS CLI v2 and Node tools and pins OpenClaw to 2026.12.22 under `$HOME/.local`. On this dedicated host, rerunning the full installer replaces a different OpenClaw version in that prefix. Preview mode skips OpenClaw. The script checks the public preview prerequisites. [Bedrock access](ec2-developer.md#add-amazon-ergo) is optional and separate.
 
 If the gateway cannot use KVM after the group change, sign out of all sessions, sign back in and repeat the first command before continuing. A lingering systemd user manager may also need a fresh session. After a reboot, use `systemctl --user start openshell-gateway`. For the [Bedrock probe and live scan](#first-look-with-amazon-ergo), open a second session in the checkout using the same profile. Stop the instance when finished to avoid idle compute charges. Storage can still cost money.
 
@@ -95,7 +97,7 @@ In the JSON output, `strategy` should show one signal, one observed follow-up an
 
 ## Analyst commands
 
-Use `edgeforager --help` to check which [commands](../README.md#commands) your package includes. Run `export PATH="$HOME/.local/share/edgeforager:$PATH"` in each terminal. Check `command -v edgeforager` before starting a scan. In a checkout or extracted Ubuntu package you can use `./edgeforager` from the project directory.
+Use `edgeforager --help` to check which [commands](#command-reference) your package includes. Run `export PATH="$HOME/.local/share/edgeforager:$PATH"` in each terminal. Check `command -v edgeforager` before starting a scan. In a checkout or extracted Ubuntu package you can use `./edgeforager` from the project directory.
 
 | Task | Commands and requirements |
 |---|---|
@@ -113,6 +115,29 @@ ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:18895:127.0.0.1:18895 research-host
 ```
 
 Inside the SSH session, open the Linux checkout and follow [the analyst setup](#from-live-quotes-to-a-research-card). Keep the connection open for the [private dashboard](http://127.0.0.1:18895/). The Linux host runs the analyst and stores its profile and research.
+
+### Command reference
+
+These commands describe the current checkout. Packaged releases may differ.
+
+| Command | What it does |
+|---|---|
+| `edgeforager demo` | Explore the interactive market dashboard offline |
+| `edgeforager doctor` | Check the installation and see suggested fixes |
+| `edgeforager status --json` | Inspect watch activity and saved checks |
+| `edgeforager why --last-scan` | [Explain the latest watch check](history.md) |
+| `edgeforager history CRWV` | List saved CoreWeave decisions |
+| `edgeforager diff CRWV` | Compare two [research snapshots](history.md) |
+| `edgeforager mandates search` | Find [research templates](mandates.md) to preview and install paused |
+| `edgeforager backup` | [Save or recover a profile](recovery.md) |
+| `edgeforager watch --dry-run` | Preview enabled watches before contacting market providers |
+| `edgeforager setup` | Create or edit your private profile |
+| `edgeforager dashboard` | Serve the local research dashboard at [127.0.0.1:18895](http://127.0.0.1:18895/) |
+| `edgeforager run` | Analyze one snapshot |
+| `edgeforager watch --cycles 1` | Check all enabled mandates once |
+| `edgeforager watch` | Repeat scans on the saved schedule |
+| `edgeforager alerts pair --qr` | [Pair a private Telegram chat](telegram.md) |
+| `edgeforager alerts test` | Send one test to the paired chat |
 
 ## Collection controls
 
@@ -137,7 +162,7 @@ export EDGEFORAGER_HOME="$HOME/.edgeforager-demo"
 ./edgeforager collect --dry-run
 ```
 
-Use `collection --dry-run` with proposed changes to see the settings without saving. Use `watch --dry-run` to preview the distinct public plans for enabled mandates, including the starter watch. The preview includes news even if it is not due yet. Use `collect --dry-run` for one collection from Main research, even when that mandate is paused. Once OpenShell is ready, `./edgeforager collect` fetches one live snapshot without running the analyst.
+Use `collection --dry-run` with proposed changes to see the settings without saving. Use `watch --dry-run` to preview the distinct public plans for enabled mandates, including both starter watches. The preview includes news even if it is not due yet. Use `collect --dry-run` for one collection from Main research, even when that mandate is paused. Once OpenShell is ready, `./edgeforager collect` fetches one live snapshot without running the analyst.
 
 | Control | Behavior |
 |---|---|
@@ -179,7 +204,7 @@ To remove the limit, uncheck the box and save. You can also [manage working hour
 ## Prepare for analyst scans
 
 1. Install [OpenClaw](https://docs.openclaw.ai/install) and [OpenShell](https://github.com/ai-openshell/openshell) on the host. Start the OpenShell gateway and check the tools below. On Linux, microVMs need access to `/dev/kvm`. On [Apple silicon](macos.md), use the local Mac gateway.
-2. Allow the gateway to pull `docker.io/library/debian:trixie-slim` for the public collector and `ghcr.io/openclaw/openclaw:2026.12.16` for the analyst. The [collector policy](../policies/collector.yaml) lists approved endpoints. The [analyst policy](../policies/agent.yaml) has no public network destinations.
+2. Allow the gateway to pull `docker.io/library/debian:trixie-slim` for the public collector and `ghcr.io/openclaw/openclaw:2026.12.22` for the analyst and verifier. The [collector policy](../policies/collector.yaml) lists approved endpoints. The [analyst policy](../policies/agent.yaml) has no public network destinations.
 3. Choose local inference or Bedrock. The host relays model requests from the sandbox. OpenClaw and the analyst’s tools run inside OpenShell B.
 
 ```bash

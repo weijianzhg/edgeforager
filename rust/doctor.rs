@@ -99,7 +99,7 @@ impl Report {
                 "No profile yet. Run edgeforager setup before a live watch.",
             );
             self.add("notifications", "skip", "No profile to check.");
-            self.add("model", "skip", "The starter watch needs no model.");
+            self.add("model", "skip", "The starter watches need no model.");
             return None;
         }
         let Ok(p) = profile() else {

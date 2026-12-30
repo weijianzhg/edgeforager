@@ -84,7 +84,7 @@
             <h2>Research mandates <small id="mandate-count"></small></h2>
             <button type="button" id="mandate-new">+ New mandate</button>
           </div>
-          <p>Choose a mandate to set its instructions, data feeds and scan frequency.</p>
+          <p>Built-in mandates have fixed settings. Pause them or make a copy to customize.</p>
           <div id="mandate-options">
             <input type="search" id="mandate-search" hidden aria-label="Find a mandate" placeholder="Search by name, symbol or question" />
             <div id="mandate-list" role="group" aria-label="Select a research mandate"></div>
@@ -99,7 +99,8 @@
           </div>
           <div class="mandate-controls">
             <button type="button" id="mandate-toggle"></button>
-            <button type="button" id="mandate-delete">Delete</button>
+            <button type="button" id="mandate-copy" hidden>Make a copy</button>
+            <button type="button" id="mandate-delete" hidden>Delete</button>
           </div>
         </div>
         <div id="profile-heading" hidden>
@@ -206,7 +207,7 @@
           <p id="a-route"></p>
           <article id="mandate-alerts">
             <b>Telegram by mandate</b>
-            <p>All enabled mandates share your delivery preferences below. Only fresh findings that pass validation, portfolio and score checks qualify. Base also requires a second quote.</p>
+            <p>Each immediate message starts with its Telegram title. Telegram never receives your private mandate name or instructions automatically.</p>
             <div id="alert-mandate-list"></div>
           </article>
           <div class="layout">
@@ -227,6 +228,10 @@
                     <input type="number" min="1" max="1440" id="a-minutes" step="any" required />
                   </label>
                 </div>
+                <div id="a-market-option" hidden>
+                  <label class="check"><input type="checkbox" id="a-market" />Include Market Insights alerts</label>
+                  <small>Immediate delivery for new groups on all enabled Market Insights watches, including custom copies. The watcher needs a configured chat model and Node 24 or later.</small>
+                </div>
                 <label class="check"><input type="checkbox" id="a-private" />Send a private reminder only</label>
                 <small>Score and cooldown apply to trading reviews. The Polymarket and Kalshi price alert checks each scan independently. Holdings, position sizes and analyst notes stay local.</small>
               </article>
@@ -243,6 +248,13 @@
             <div>
               <article class="preview" id="a-card" hidden>
                 <div class="eyebrow">Phone preview</div>
+                <div id="a-title-options" hidden>
+                  <label>Mandate<select id="a-watch"></select></label>
+                  <div id="a-custom-title" hidden>
+                    <label>Telegram title<input id="a-title" type="text" maxlength="40" autocomplete="off" /></label>
+                    <small>Visible in Telegram, including private reminders. Use letters, numbers, spaces, hyphens or &amp;. Leave blank for the default title.</small>
+                  </div>
+                </div>
                 <div id="a-bubble">
                   <img src="/mo-solo.png" width="52" height="52" alt="" />
                   <p id="a-text"></p>
@@ -436,6 +448,9 @@
                 <div id="gallery"></div>
                 <div id="native-feeds" hidden>
                 <div class="feed-group" data-category="Markets">
+                  <div class="feed">
+                    <label class="check"><input type="checkbox" name="extras" value="market-insights" />Market Insights <small>Five-minute bars and model-reviewed alerts. Use with stocks or commodity symbols only.</small></label>
+                  </div>
                   <div class="feed">
                     <label class="check"><input type="checkbox" name="markets" value="stocks" />Stocks &amp; ETFs <small>Yahoo Finance</small></label>
                     <label class="sub" data-for="stocks">Ticker symbols<input name="stocks" placeholder="NVDA, AMD, TSLA" autocomplete="off" /></label>

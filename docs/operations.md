@@ -128,7 +128,7 @@ A single run uses deterministic screening by default. `--live-decision` requests
 
 ### Change the research rules
 
-Save the analyst's question in **Mandates → Instructions**. The watcher reloads enabled mandates and their public feeds each cycle. Market and news intervals are independent per mandate. The timer uses saved due times and can wait up to 15 seconds for an imminent slot. Only continuous watch staggers the initial turns. On a skipped RSS refresh, non-crypto scans can use cached, screened headlines from selected sources known before the cutoff. These are marked cached and do not count as fresh catalysts. Manually created mandates start paused. Each can be edited or paused separately. Restart any active watcher after changing the model or portfolio. The following example sets a minimum edge of 10 basis points and an edge-to-cost ratio of 2.
+Save the analyst's question in **Mandates → Instructions**. The watcher reloads enabled mandates and their public feeds each cycle. Market and news intervals are independent per mandate. The timer uses saved due times and can wait up to 15 seconds for an imminent slot. Continuous watch staggers distinct public plans. Mandates that use the same public plan share a collection when due together. Each keeps its own interval, comparison point and alert history. A five-minute scan leaves the hourly watch unchanged until its next turn. The shared database keeps distinct snapshots while a watch still refers to them. Subsequent successful writes clear expired and unreferenced snapshots. On a skipped RSS refresh, non-crypto scans can use cached, screened headlines from selected sources known before the cutoff. These are marked cached and do not count as fresh catalysts. Manually created mandates start paused. Each can be edited or paused separately. Restart any active watcher after changing the model or portfolio. The following example sets a minimum edge of 10 basis points and an edge-to-cost ratio of 2.
 
 ```bash
 ./edgeforager config show
@@ -161,9 +161,9 @@ Omit `--cycles 5` to keep scanning until interrupted. One watcher runs per data 
 
 ### Prediction market price alerts
 
-On a fresh profile, Linux `setup` offers an enabled Polymarket and Kalshi mandate with related news every ten minutes. **Start research** runs it. The CLI’s main research mandate starts paused. Use `watch --cycles 1` to sample the enabled roster once. Single-plan commands such as `collect` and `run --live` still use the main collection.
+On a fresh analyst profile, `setup` offers two starter watches. Polymarket and Kalshi checks contracts with related news every ten minutes. [Market Insights](../market-alerts/README.md) collects five-minute bars for 22 symbols. Choose a chat model during setup to run both with **Start research**. Skipping model selection leaves Market Insights paused. The CLI’s main research mandate starts paused. Use `watch --cycles 1` to sample the enabled roster once. Single-plan commands such as `collect` and `run --live` still use the main collection.
 
-Answer **no** or pass `--no-starter` to skip the example. Unattended setup includes it unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. In **Mandates → Instructions**, select the watch to rename, edit, pause or delete it. Change its interval under **Scan schedule** and related news under **Data feeds**. Editing the question leaves the fixed price and liquidity thresholds unchanged.
+Answer **no** or pass `--no-starter` to skip both starters. Unattended setup includes them unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. Under **Mandates**, you can pause or re-enable either built-in. Its name, instructions, feeds and schedule are fixed. Choose **Make a copy** to create an editable, paused mandate with the same settings. Editing instructions alone leaves fixed alert rules unchanged.
 
 To add it manually, open **Mandates → Data feeds** for a dedicated mandate. Open **Predictions → Price alerts** and confirm that this preset will replace the other feeds and event IDs when saved. Select **Include related news** if you want article links. Check the public request preview, save and enable the mandate.
 
@@ -198,10 +198,10 @@ Check **Alerts** for venue counts and **Activity** for coverage. The local `stat
 
 Open [Profile settings → Alerts](http://127.0.0.1:18895/#/alerts) on the host. New profiles start with local delivery only. The preview uses an illustrative quote. It never sends a message.
 
-* **Immediate** sends each qualifying trading review once per cooldown. [Prediction market price alerts](#prediction-market-price-alerts) use the separate movement and liquidity checks above. The defaults are a score of 70 or higher and 60 minutes per market.
+* **Immediate** messages start with a [public Telegram title](telegram.md#give-each-mandate-a-recognizable-title). Set custom titles in the phone preview and save with the owner code. Each qualifying trading review is sent once per cooldown. [Prediction market price alerts](#prediction-market-price-alerts) use the separate movement and liquidity checks above. The defaults are a score of 70 or higher and 60 minutes per market.
 * **Daily digest** counts distinct qualifying markets in a 24-hour period ending at 08:00 UTC. The first completed watch cycle after the cutoff checks the previous period and skips empty days. A paused scanner cannot send a digest. Only the most recent complete period is eligible. Changes to the destination or settings can exclude earlier observations.
 * **Muted** pauses automatic delivery. A manual test still sends a real message.
-* **Send a private reminder only** omits public market details and counts. Telegram still sees the time and destination. The other templates share public market facts or the digest count. Holdings, order sizes and analyst text stay out of alerts.
+* **Send a private reminder only** keeps the title and omits market details and counts. Telegram still sees the time and destination. The other templates share public market facts or the digest count. Holdings, order sizes and analyst text stay out of alerts.
 
 Run `edgeforager alerts code` in the owner's terminal to save preferences. Paste the single-use code into **Owner approval** within five minutes. The dashboard cannot set a recipient or a bot token. Keep the host account private. Anyone able to execute commands as that operating-system user can manage alerts. The loopback dashboard session alone does not authenticate an individual.
 
@@ -289,7 +289,27 @@ The scheduled local watcher checks memory and temperature before starting work. 
 
 Yahoo Finance can leave the latest daily close blank overnight, including for the QQQ benchmark. When the regular-session quote matches that daily bar, EdgeForager uses its price and original timestamp. The previous close comes from the session metadata or the immediately preceding bar. A missing reference still blocks the comparison.
 
-Scheduled checks with missing, invalid or more than one-hour-old stock, futures or required benchmark prices record insufficient evidence without creating a scored card. The dashboard separates these checks from the last decision with fresh prices. For stock-only mandates, stale closes outside 15:00–20:00 UTC on weekdays, or on weekends, are treated as waiting for the market. This conservative notification window does not account for exchange holidays. Missing quotes and collection failures remain visible. The ledger preserves the failure category and resource measurements when available.
+### Scheduled market closures
+
+The watcher keeps every instrument in the original capture. Before scoring, it removes instruments on a scheduled break or outside their session. Activity lists the excluded symbols. The analyst and verifier see the remaining instruments and the list of closures. A required US benchmark is skipped when all the stock targets are closed. If every market is closed, the watch records **Waiting for market** without creating a decision.
+
+Missing or invalid target quotes still block a scan. An open target must have a price from the current session no more than one hour old. A delayed first quote after a break may therefore hold the scan until trading data arrives. Unknown schedules retain the existing freshness checks. Capture and alert deadlines are unchanged.
+
+The bundled 2026–30 schedule covers US stocks, ETFs and indices identified by the Yahoo New York timezone, grain futures (ZW, ZC and ZS) and energy and metals futures (CL, NG, GC and SI). It includes weekends, holidays, early closes, daylight saving changes and scheduled breaks. It cannot detect unscheduled halts. Cryptocurrency pairs do not use a futures calendar. To refresh the calendar, review the date bounds and run `uv run scripts/market_sessions.py`. The generator uses [pandas_market_calendars 5.7.3](https://github.com/rsheftel/pandas_market_calendars) under the MIT license. The application needs no Python runtime.
+
+### Five-minute price and volume history
+
+```sh
+./edgeforager sources signal yahoo get_history --params '{"symbol":"GC=F","interval":"5m","period":"5d","include_volume":true}'
+./edgeforager warehouse backfill-yahoo --symbols 'GC=F,SI=F' --range 5d --interval 5m
+./edgeforager warehouse query series --instrument 'futures-energy:GC=F' --limit 13
+```
+
+These public history requests send the selected ticker, period and interval to Yahoo Finance. The CLI runs the requests on the host. Scheduled provider actions continue to run inside the collector. Enabling volume reads the same chart response without an additional request.
+
+By default `get_history` returns the existing price history. With `include_volume` enabled, prices and volumes share UTC opening timestamps and `market_time` gives the provider timestamp in Unix seconds. A missing volume has no entry. A reported zero remains zero. Five-minute bars must be aligned and complete according to both clocks. Prices can be delayed. Check for gaps before computing returns or volume baselines. A scheduled history action with volume keeps the latest 25 price timestamps and their available volumes, marking longer histories as truncated.
+
+The warehouse accepts `--range 1d`, `5d` or `1mo` with `--interval 5m`. It records the bar close as `event_ts` and import time as `seen_ts`. A five-minute count appears as `bar_volume` with `interval` set to `5m`. The `volume_24h` field stays empty. A five-minute bar can coexist with a quote or longer bar at the same timestamp. Importing the same five-minute bar again skips it, even across different date ranges. Backfill is a manual operation. A quote-only watch still requests the original public feeds.
 
 ## Integration tests
 

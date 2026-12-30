@@ -37,7 +37,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     let home = dir.path();
     let run_setup = || {
         cli_command(home)
-            .args(["setup", "--non-interactive"])
+            .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
             .output()
     };
     assert!(run_setup()?.status.success());
@@ -137,7 +137,11 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     }
 
     let list = roster(&dash)?;
-    assert_eq!(list.as_array().unwrap().len(), 2);
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    let insights = &list[2];
+    assert_eq!(insights["enabled"], true);
+    assert_eq!(insights["settings"]["interval"], 300);
+    assert!(dash.get_raw("/market.js")?.status().is_success());
     assert_eq!(list[0]["enabled"], false);
     let starter = &list[1];
     assert_eq!(starter["enabled"], true);
@@ -184,45 +188,64 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     assert_eq!(started["watching"], true);
     assert_eq!(stopped["mode"], "stopped");
 
-    // User edits, pauses, and deletions survive subsequent non-interactive setup runs.
-    let id = &starter["id"];
-    let edited: Value = dash
-        .post_json(
+    // The server, as well as the editor, protects both starter definitions.
+    for built in [starter, insights] {
+        assert_eq!(built["built_in"], true);
+        for action in ["edit", "feeds", "delete"] {
+            let mut settings = built["settings"].clone();
+            settings["interval"] = json!(3600);
+            let denied = dash.post_json("/api/mandates", &json!({
+                "id":built["id"], "revision":built["revision"], "action":action,
+                "built_in":false, "name":"My watch", "question":"New question", "settings":settings
+            }))?;
+            assert!(!denied.status().is_success());
+            assert!(denied.text()?.contains("Built-in"));
+        }
+        let toggle = |watch: &Value, enabled: bool| -> Result<Value> {
+            Ok(dash
+                .post_json(
+                    "/api/mandates",
+                    &json!({"action":"enable", "id":watch["id"],
+                "revision":watch["revision"],"enabled":enabled}),
+                )?
+                .error_for_status()?
+                .json()?)
+        };
+        let paused = toggle(built, false)?;
+        assert_eq!(paused["enabled"], false);
+        assert!(run_setup()?.status.success());
+        assert!(roster(&dash)?.as_array().unwrap().contains(&paused));
+        assert_eq!(toggle(&paused, true)?, *built);
+        let copy: Value = dash
+            .post_json(
+                "/api/mandates",
+                &json!({"action":"create","from":built["id"],
+            "revision":built["revision"],"name":"Editable copy","question":built["question"]}),
+            )?
+            .error_for_status()?
+            .json()?;
+        assert_ne!(copy["built_in"], true);
+        assert_eq!(copy["enabled"], false);
+        assert_eq!(copy["settings"], built["settings"]);
+        let mut settings = copy["settings"].clone();
+        settings["interval"] = json!(3600);
+        let edited: Value = dash
+            .post_json(
+                "/api/mandates",
+                &json!({"action":"feeds","id":copy["id"],
+            "revision":copy["revision"],"settings":settings}),
+            )?
+            .error_for_status()?
+            .json()?;
+        assert_eq!(edited["settings"]["interval"], 3600);
+        dash.post_json(
             "/api/mandates",
-            &json!({
-                "action": "edit",
-                "id": id,
-                "revision": starter["revision"],
-                "name": "My watch",
-                "question": "Custom question"
-            }),
+            &json!({"action":"delete","id":edited["id"],
+            "revision":edited["revision"]}),
         )?
-        .error_for_status()?
-        .json()?;
-    let paused: Value = dash
-        .post_json(
-            "/api/mandates",
-            &json!({
-                "action": "enable",
-                "id": id,
-                "revision": edited["revision"],
-                "enabled": false
-            }),
-        )?
-        .error_for_status()?
-        .json()?;
-    assert!(run_setup()?.status.success());
-    assert_eq!(roster(&dash)?[1], paused);
-    assert_eq!(paused["enabled"], false);
-    assert_eq!(paused["name"], "My watch");
-
-    dash.post_json(
-        "/api/mandates",
-        &json!({"action": "delete", "id": id, "revision": paused["revision"]}),
-    )?
-    .error_for_status()?;
-    assert!(run_setup()?.status.success());
-    assert_eq!(roster(&dash)?.as_array().unwrap().len(), 1);
+        .error_for_status()?;
+        assert_eq!(roster(&dash)?, list);
+    }
     Ok(())
 }
 
@@ -735,11 +758,29 @@ fn alert_settings_require_authorized_owner_and_single_use_code() -> Result<()> {
     unsafe_change["target"] = json!("98765432");
     assert_eq!(dash.post_json("/api/alerts", &unsafe_change)?.status(), 400);
 
+    for invalid in [
+        "Unsafe\nMessage",
+        "https://example.com",
+        "**spoof**",
+        "  ",
+        "a very very long title with over forty characters",
+    ] {
+        let mut invalid_change = change.clone();
+        invalid_change["titles"] = json!({"default":invalid});
+        assert_eq!(
+            dash.post_json("/api/alerts", &invalid_change)?.status(),
+            400
+        );
+    }
+    change["titles"] = json!({"default":"Energy & Finance"});
+    change["market_insights"] = json!(true);
     let saved: Value = dash
         .post_json("/api/alerts", &change)?
         .error_for_status()?
         .json()?;
     assert_eq!(saved["delivery"], "daily");
+    assert_eq!(saved["titles"]["default"], "Energy & Finance");
+    assert_eq!(dash.get_json("/api/alerts")?["market_insights"], true);
 
     // Reusing a spent code or using an expired code must fail.
     change["revision"] = saved["revision"].clone();

@@ -45,14 +45,22 @@ if ! command -v cargo >/dev/null; then
   chmod +x "$temp/rustup-init"
   "$temp/rustup-init" -y --profile minimal --default-toolchain 1.100.1
 fi
-if (( ! preview )) && ! command -v openclaw >/dev/null; then
+openclaw_version=2026.12.22
+openclaw_matches() {
+  local version
+  version=$(openclaw --version) || return 1
+  [[ "$version" == "OpenClaw $openclaw_version" || "$version" == "OpenClaw $openclaw_version "* ]]
+}
+if (( ! preview )) && { ! command -v openclaw >/dev/null || ! openclaw_matches; }; then
   if ! command -v node >/dev/null; then
     node=node-v26.15.1-linux-x64
     fetch "https://nodejs.org/dist/v26.15.1/$node.tar.xz" node.tar.xz 382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
     mkdir -p "$HOME/.local"
     tar -xJf "$temp/node.tar.xz" -C "$HOME/.local" --strip-components 1
   fi
-  npm install --prefix "$HOME/.local" -g openclaw@2026.12.16 --no-fund --no-audit
+  npm install --prefix "$HOME/.local" -g "openclaw@$openclaw_version" --no-fund --no-audit
+  hash -r
+  openclaw_matches || { echo "Expected OpenClaw $openclaw_version after installation." >&2; exit 1; }
 fi
 if ! command -v openshell >/dev/null; then
   fetch https://github.com/ai-openshell/openshell/releases/download/v0.1.12/openshell_0.1.12-1_amd64.deb openshell.deb 569556584c17f2a4e79a99ccf2ab0699a513819f640913b204715966ff1d7384

@@ -332,11 +332,17 @@ fn coverage(db: &Connection, ceiling: Option<i64>) -> Result<V> {
 
 // Older Base captures stored the calculation but left the normalized mid empty.
 // Recover it at read time so existing point-in-time slices stay immutable.
-fn saved_base(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<V> {
+fn saved_extra(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<V> {
     Ok(serde_json::from_str(&row.get::<_, String>(column)?).unwrap_or_default())
 }
 
-fn series(db: &Connection, instrument: &str, since: i64, before: i64, limit: u32) -> Result<V> {
+pub(super) fn series(
+    db: &Connection,
+    instrument: &str,
+    since: i64,
+    before: i64,
+    limit: u32,
+) -> Result<V> {
     let mut stmt = db.prepare(
         "SELECT event_ts, seen_ts, mid, bid, ask, volume_24h, snapshot_id, extra_json
          FROM observations
@@ -355,8 +361,16 @@ fn series(db: &Connection, instrument: &str, since: i64, before: i64, limit: u32
             "volume_24h": row.get::<_, Option<f64>>(5)?,
             "snapshot_id": row.get::<_, String>(6)?,
         });
+        if point["snapshot_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("yahoo-backfill-") && id.ends_with("-5m"))
+        {
+            let extra = saved_extra(row, 7)?;
+            point["interval"] = json!("5m");
+            point["bar_volume"] = json!(extra["bar_volume"].as_u64());
+        }
         if instrument == super::BASE_PAIR {
-            let extra = saved_base(row, 7)?;
+            let extra = saved_extra(row, 7)?;
             let calc = &extra["calc"];
             if point["mid"].is_null() {
                 point["mid"] = json!(super::base_mid(calc));
@@ -791,7 +805,7 @@ fn load_series(db: &Connection, inst: &str, since: i64, before: i64) -> Result<V
     while let Some(row) = rows.next()? {
         let price = match row.get::<_, Option<f64>>(1)? {
             Some(p) => Some(p),
-            None => super::base_mid(&saved_base(row, 2)?["calc"]),
+            None => super::base_mid(&saved_extra(row, 2)?["calc"]),
         };
         if let Some(price) = price {
             out.push((row.get(0)?, price));

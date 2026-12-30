@@ -203,7 +203,14 @@ pub(super) fn review(
 ) -> Result<()> {
     step(3, "Review and save");
     if starter {
-        status("Polymarket and Kalshi every 10 minutes. Main research starts paused.");
+        if p["active_chat_model"].is_string() {
+            status("Polymarket and Kalshi every 10 minutes. Market Insights every 5 minutes.");
+        } else {
+            status(
+                "Polymarket and Kalshi every 10 minutes. Market Insights installed paused until you add a model.",
+            );
+        }
+        status("Main research starts paused. Manage each watch under Mandates.");
     } else {
         status(&format!(
             "{}  ·  every {} seconds",
@@ -213,7 +220,7 @@ pub(super) fn review(
     }
     if let Some(id) = p["active_chat_model"].as_str() {
         status(&format!("Research model  ·  {id}"));
-    } else if !starter && !s.extras.iter().any(|e| e == "event-moves") {
+    } else if !s.extras.iter().any(|e| e == "event-moves") {
         status("No model selected. You can add one later with edgeforager setup.");
     }
     let can_edit = edit_alerts && io::stdin().is_terminal() && io::stdout().is_terminal();
@@ -238,7 +245,7 @@ pub(super) fn review(
     }
 }
 
-pub(super) fn finish(prices_only: bool, model: Option<&str>, hosted: bool) {
+pub(super) fn finish(starter: bool, prices_only: bool, model: Option<&str>, hosted: bool) {
     println!(
         "  │
   ╰─ {} {BOLD}Setup complete{RESET}   {} {BOLD}Mo{RESET}  See you in the dashboard!
@@ -247,7 +254,11 @@ pub(super) fn finish(prices_only: bool, model: Option<&str>, hosted: bool) {
         marker("✓"),
         marker("✦")
     );
-    if !prices_only && model.is_none() {
+    if starter && model.is_none() {
+        println!(
+            "  Polymarket and Kalshi are ready. To use Market Insights, choose a model with edgeforager setup, then enable it under Mandates."
+        );
+    } else if !prices_only && model.is_none() {
         println!("  Add a model before starting research with edgeforager setup.");
     } else if !prices_only && hosted {
         println!("  Choose your AWS region in Findings before running a paid scan.");
@@ -255,9 +266,12 @@ pub(super) fn finish(prices_only: bool, model: Option<&str>, hosted: bool) {
         println!("  Preview public requests with edgeforager collect --dry-run.");
     }
     println!("  Run {BOLD}edgeforager dashboard{RESET} and visit http://127.0.0.1:18895/");
-    if prices_only {
+    if prices_only || starter {
         println!("  Preview enabled public requests with edgeforager watch --dry-run.");
         println!("  Choose Start research to record the first prices.");
+        if starter && model.is_some() {
+            println!("  Open Market Insights under Findings and select Live to see your scans.");
+        }
     }
     println!("  Live scans need a connected OpenShell gateway.");
 }

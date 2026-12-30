@@ -63,7 +63,7 @@ function swarmGroups(activity, roster) {
         Number.isInteger(job.agent) && job.agent >= 1 && job.agent <= job.agents) {
       groups.verify.rows.push({name: "Rules worker", detail, state: "Done"});
       for (let i = 1; i <= job.agents; i++) groups.verify.rows.push({
-        name: "Verification agent " + i, detail,
+        name: "Verification agent " + i + (i === job.agent ? " of " + job.agents : ""), detail,
         state: i < job.agent ? "Done" : i === job.agent ? "Working" : "Waiting",
       });
     } else groups[key].rows.push({

@@ -2,6 +2,7 @@
 //! and eligibility independently of the research workspace.
 mod alerts;
 mod channels;
+pub(crate) mod market;
 mod memory;
 mod monitor;
 pub(crate) mod movers;

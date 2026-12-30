@@ -12,6 +12,7 @@ mod research;
 #[cfg_attr(not(analyst_host), allow(dead_code))]
 pub(crate) mod scheduled;
 mod securities;
+pub(crate) use securities::completed_5m;
 #[cfg(test)]
 mod tests;
 

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Market Insights · Five-minute cross-market watch",
+  "author": "EdgeForager",
+  "license": "Apache-2.0",
+  "question": "Which unusual moves across crypto, metals, energy and grain futures, and US technology, pharmaceutical, energy and financial stocks warrant attention now?",
+  "method": "Review the completed observations together. Alert only on exceptional, active developments: a meaningful price move (around 1% or more and still moving in the latest 5–15 minutes) corroborated by related markets, a sharp correlation shift, or heavy active-session volume. A synchronized move of 1% or more across major crypto peers (such as BTC and ETH) warrants an alert even without volume data. Put developing, single-market, or inconclusive activity on watch. Stay quiet during routine trading, normal opens and closes, or when an hourly move has stalled in the latest 5–15 minutes. Combine related instruments into one finding and cite the most informative readings.",
+  "invalidation": "Do not alert on small price drifts or thin overnight futures volume spikes where contract volume is small or price barely moved. Do not treat overlapping windows as independent evidence or rely on missing history. Do not infer causes, trade direction from volume, or recommend trades.",
+  "example_output": "Illustrative only — BTC-USD and ETH-USD rose 1.4% and 1.2% over the same five minutes. Both changes merit review. The cause is unknown.",
+  "interval_seconds": 300,
+  "feeds": {
+    "kind": "quotes",
+    "market_insights": true,
+    "stocks": ["NVDA", "AAPL", "MSFT", "LLY", "JNJ", "PFE", "XOM", "CVX", "COP", "JPM", "BAC", "GS"],
+    "commodities": ["BTC-USD", "ETH-USD", "SOL-USD", "GC=F", "SI=F", "CL=F", "NG=F", "ZW=F", "ZC=F", "ZS=F"]
+  }
+}
