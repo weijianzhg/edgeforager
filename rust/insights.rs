@@ -255,6 +255,10 @@ fn receipt(root: &Path, id: &str) -> V {
             "withheld",
             "The score or conviction did not clear the alert threshold.",
         ),
+        (Some(false), "agent-withheld") => (
+            "withheld",
+            "The alerting agent decided this finding did not warrant an interruption.",
+        ),
         (Some(false), "cooldown") => ("withheld", "The alert cooldown was still active."),
         (Some(false), "duplicate") => (
             "withheld",

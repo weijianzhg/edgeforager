@@ -333,7 +333,37 @@ fn cycle(
     current["notifications"] = profile()?["notifications"].clone();
     let card = &result["card"];
     ensure!(!crate::stopping(), "Scan cancelled before delivery");
-    let delivery = decisions::deliver(card, later.as_ref(), &settled, &current, &result["rules"])?;
+    let composed = if decisions::production(strategy)
+        && card["verdict"] == "REVIEW"
+        && decisions::notifications(&current["notifications"]).is_ok_and(|n| {
+            n["mode"] != "local" && n["delivery"] == "instant" && n["scheduled_only"] != true
+        }) {
+        match crate::attention::compose_research_alert(manager, &current, card) {
+            Ok(Some(alert)) => Some(Ok(alert)),
+            Ok(None) => Some(Err(())),
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
+    let agent_text = match &composed {
+        Some(Ok(alert)) => Some(Some(alert.rendered.as_str())),
+        Some(Err(())) => Some(None),
+        None => None,
+    };
+    let delivery = decisions::deliver_with_agent(
+        card,
+        later.as_ref(),
+        &settled,
+        &current,
+        &result["rules"],
+        agent_text,
+    )?;
+    if delivery["delivered_externally"] == true
+        && let Some(Ok(alert)) = &composed
+    {
+        crate::attention::record_research_alert(alert);
+    }
     // Checkpoints can involve several replays, outside the alert deadline.
     research::validation::after_collection(&b);
     let id = card["card_id"].as_str().context("Missing card ID")?;

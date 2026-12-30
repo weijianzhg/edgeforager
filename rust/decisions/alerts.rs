@@ -541,7 +541,13 @@ pub fn demo_preview(card: &Value) -> Result<String> {
     ))
 }
 
-fn reason(card: &Value, n: &Value, check: Option<&Recheck>, demo: bool) -> &'static str {
+fn reason(
+    card: &Value,
+    n: &Value,
+    check: Option<&Recheck>,
+    demo: bool,
+    agent_text: Option<Option<&str>>,
+) -> &'static str {
     if n["mode"] == "local" || n["delivery"] == "muted" {
         return "disabled";
     }
@@ -616,6 +622,14 @@ fn reason(card: &Value, n: &Value, check: Option<&Recheck>, demo: bool) -> &'sta
             .as_deref()
             .map(telegram::reminder)
             .unwrap_or_else(|| REMINDER.to_owned())
+    } else if !demo && let Some(agent_choice) = agent_text {
+        let Some(body) = agent_choice else {
+            return "agent-withheld";
+        };
+        let heading = title
+            .as_deref()
+            .unwrap_or("EdgeForager · Research alert");
+        format!("{heading}\n{body}")
     } else {
         render(
             &date,
@@ -678,25 +692,32 @@ fn screen(card: &Value, c: Option<&Recheck>, min: f64, status: &str) -> Value {
         "confirmed":confirmed,"sent":sent})
 }
 
-fn notify(card: &Value, profile: &Value, check: Option<&Recheck>, demo: bool) -> Value {
+fn notify(
+    card: &Value,
+    profile: &Value,
+    check: Option<&Recheck>,
+    demo: bool,
+    agent_text: Option<Option<&str>>,
+) -> Value {
     let Ok(n) = notifications(&profile["notifications"]) else {
         return json!({"delivered_externally":false,"reason":"invalid-config"});
     };
-    let status = reason(card, &n, check, demo);
+    let status = reason(card, &n, check, demo, agent_text);
     json!({"delivered_externally":status=="sent","reason":status,"mode":n["mode"],"channel":n["channel"],"scheduled_only":n["scheduled_only"]})
 }
 pub fn demo_alert(card: &Value, profile: &Value) -> Result<Value> {
-    Ok(notify(card, profile, None, true))
+    Ok(notify(card, profile, None, true, None))
 }
-pub fn deliver(
+pub fn deliver_with_agent(
     card: &Value,
     later: Option<&Value>,
     settled: &Value,
     profile: &Value,
     rules: &Value,
+    agent_text: Option<Option<&str>>,
 ) -> Result<Value> {
     let check = later.and_then(|b| rescore(card, b, settled, profile, rules));
-    let mut out = notify(card, profile, check.as_ref(), false);
+    let mut out = notify(card, profile, check.as_ref(), false, agent_text);
     if card["source_mode"] == LIVE
         && production(strval(&card["strategy_id"]))
         && card["authoritative_numbers"]["mode"] == "base-dex"
@@ -778,12 +799,12 @@ mod tests {
         ] {
             assert!(preview.contains(s));
         }
-        assert_eq!(reason(&card, &n, None, false), "missing-recheck");
+        assert_eq!(reason(&card, &n, None, false, None), "missing-recheck");
         card["authoritative_numbers"]["usdc_balance_status"] = json!("unknown");
-        assert_eq!(reason(&card, &n, None, false), "unverified-funding");
+        assert_eq!(reason(&card, &n, None, false, None), "unverified-funding");
         card["source_mode"] = json!("archive");
-        assert_eq!(reason(&card, &n, None, false), "wrong-source");
-        assert_eq!(reason(&card, &n, None, true), "demo-disabled");
+        assert_eq!(reason(&card, &n, None, false, None), "wrong-source");
+        assert_eq!(reason(&card, &n, None, true, None), "demo-disabled");
         Ok(())
     }
     #[test]
