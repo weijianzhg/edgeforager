@@ -586,6 +586,15 @@ pub(super) fn print_eval(report: &V) {
                     s(a, "independent_action"),
                     a["end_to_end_success"]
                 );
+                if c["must_use_warehouse"] == true {
+                    if c["used_warehouse"] != true {
+                        println!("    Required warehouse lookup missing from B's trace.");
+                    } else if a["warehouse_omitted"] == true {
+                        println!(
+                            "    B queried the warehouse but C's review packet omitted the required evidence."
+                        );
+                    }
+                }
             } else if a["verification_success"].is_boolean() {
                 println!(
                     "  C independent action={}  C success={}",

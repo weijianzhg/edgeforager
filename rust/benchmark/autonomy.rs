@@ -105,6 +105,7 @@ pub(super) fn research(card: &V, trace: &V, result: &V, plan_required: bool) -> 
     out["model_verdict"] = card["model_verdict"].clone();
     out["draft_ok"] = json!(draft_ok);
     out["grounded"] = json!(grounded);
+    out["warehouse_omitted"] = json!(warehouse_omitted);
     out["plan_required"] = json!(plan_required);
     out
 }
@@ -307,10 +308,16 @@ mod tests {
         }
         let mut c = card();
         c["verification"]["agents"][0]["omitted"] = json!(["warehouse"]);
+        let a = research(&c, &trace(), &gap(), true);
+        assert_eq!(a["warehouse_omitted"], true);
+        assert_eq!(a["end_to_end_success"], false);
+        let mut optional = gap();
+        optional["must_use_warehouse"] = json!(false);
         assert_eq!(
-            research(&c, &trace(), &gap(), true)["research_success"],
-            false
+            research(&c, &trace(), &optional, true)["research_success"],
+            true
         );
+        assert_eq!(a["research_success"], false);
     }
 
     #[test]
