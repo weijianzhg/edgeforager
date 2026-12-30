@@ -10,6 +10,8 @@ Maintainers review changes against the [vision](VISION.md), [roadmap](ROADMAP.md
 
 ## Responsibility and continuity
 
-The [repository owner](https://github.com/weijianzhg) manages repository access and delegates review or release work. Contributors interested in maintaining an area can point to prior reviews, fixes or replications and describe the scope they can support. When handing off an area, document outstanding issues, tests and release responsibilities. Transfer access through GitHub and remove permissions no longer needed. Keep credentials private.
+[@weijianzhg](https://github.com/weijianzhg) is the repository owner and current maintainer with access to repository settings, release administration and private reports. Update this list when granting or revoking sensitive access. The owner manages repository access and delegates review or release work. Contributors interested in maintaining an area can point to prior reviews, fixes or replications and describe the scope they can support. When handing off an area, document outstanding issues, tests and release responsibilities. Transfer access through GitHub and remove permissions no longer needed. Keep credentials private.
+
+Required checks must pass. If a maintainer proceeds despite an optional check that failed, was cancelled or is still queued, record the reason and alternative verification on the pull request. Keep all release checks in place for tags.
 
 Maintainers select a tested commit, review the generated draft and publish through [GitHub Releases](CONTRIBUTING.md#release-the-private-analyst). Published fixes get a new version. The [changelog](CHANGELOG.md) records user-visible changes and migration steps.

@@ -8,6 +8,12 @@ Include the EdgeForager version, operating system, local or hosted model configu
 
 Our target is to acknowledge reports within five working days. We will coordinate with you on next steps, disclosure timing and any credit you would like to receive.
 
+## Coordinated disclosure
+
+The maintainer checks which versions and configurations are affected, agrees on a private update schedule with the reporter and coordinates a fix or mitigation with affected upstream projects. We aim to publish when a fix is available. If users face immediate harm, we may publish protective steps sooner. We will discuss delays and credit with the reporter before publication.
+
+We publish confirmed vulnerabilities in [GitHub Security Advisories](https://github.com/weijianzhg/edgeforager/security/advisories) and link them in the [release notes](https://github.com/weijianzhg/edgeforager/releases). Each notice should identify affected versions, how to check exposure, impact, workarounds, fixed versions and any CVE. We omit private reports and identifying details unless the reporter agrees.
+
 ## Reporting ordinary bugs
 
 For a defect with no security or privacy impact, search [existing issues](https://github.com/weijianzhg/edgeforager/issues) first. If you find no match, [open an issue](https://github.com/weijianzhg/edgeforager/issues/new) with the version, operating system, minimal steps using sample data, expected result and actual result. Leave out raw logs and private data. If you are unsure whether a bug affects security, use the private channel above.
@@ -36,6 +42,8 @@ gh attestation verify edgeforager-linux-x64 \
 A match links these bytes to the repository, workflow and tag. If verification fails, stop and check the file and tag. Older releases may lack attestations. A checksum from the same download site can detect corruption but cannot independently establish who built the file.
 
 ## Reproduce the security checks
+
+The [security review](docs/security-review.md) maps external interfaces to risks, safeguards and remaining exposure.
 
 Run these from a Linux checkout with Rust installed. They use test profiles and synthetic inputs.
 

@@ -68,6 +68,8 @@ Keep costs, funding checks and position limits deterministic. Test exact thresho
 
 ## Before opening a pull request
 
+Review [dependency selection and security risks](docs/security-review.md) when changing build inputs or trust boundaries.
+
 - Describe the user-visible change, reproduction steps and tests. Identify any missing hardware or service checks.
 - Flag changes to network access, retention, model routing or alerts. Document new endpoints and permissions.
 - Remove credentials, private paths, positions, recipient IDs and raw logs from screenshots and fixtures.
@@ -89,6 +91,7 @@ Use [GitHub Releases](https://github.com/weijianzhg/edgeforager/releases) in thi
 
 1. Choose a tested commit on `main`. Check the version in `Cargo.toml` and `Cargo.lock`. Push the matching new `vMAJOR.MINOR.PATCH` tag on that commit.
 2. The [release workflow](.github/workflows/release.yml) builds the analyst for Linux x64, Linux ARM64 and Apple silicon. It tests fresh installs, upgrades and corrupt downloads. A tag creates a **draft** after all checks pass. Pull requests touching release tooling exercise the same packaging without release permissions.
-3. Review the notes, three executables, two Debian packages, `edgeforager.rb`, `install.sh`, `edgeforager-windows.cmd`, `LICENSES.txt` and `SHA256SUMS`. Check the tag and commit. Publish the draft as the latest release only when ready. Fix a published build with a new version.
+3. Describe functional and security changes in the release notes, including affected versions, workarounds and any public advisories. [Verify provenance](SECURITY.md#verify-a-release) for each draft asset before publishing.
+4. Review the notes, three executables, two Debian packages, `edgeforager.rb`, `install.sh`, `edgeforager-windows.cmd`, `LICENSES.txt` and `SHA256SUMS`. Check the tag and commit. Publish the draft as the latest release only when ready. Fix a published build with a new version.
 
 After publishing, test the [README installation commands](README.md#install-and-get-started) from a clean account without GitHub credentials. Check that the installer selects the right asset and verifies its checksum. Keep setup separate so users can install before configuring OpenClaw.
