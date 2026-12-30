@@ -25,6 +25,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - uses: ./.github/actions/security
       - name: Select checks and validate documentation-only changes
         id: scope
         env:

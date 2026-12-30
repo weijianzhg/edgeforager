@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - deploy/release/**
+      - .github/actions/security/**
       - Install.cmd
       - deploy/windows/**
       - deploy/wsl.sh
@@ -16,7 +17,17 @@ permissions:
   contents: read
 
 jobs:
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/security
+
   build:
+    needs: security
     strategy:
       fail-fast: false
       matrix:
@@ -84,8 +95,9 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then args+=("$GITHUB_REF_NAME"); fi
           cargo +stable run --locked --example analyst_release -- prepare "${args[@]}"
           mv packages/*.deb dist/
+          python3 -B .github/actions/security/inventory.py dist
           cd dist
-          sha256sum edgeforager_*.deb >> SHA256SUMS
+          sha256sum edgeforager_*.deb edgeforager-*.cdx.json >> SHA256SUMS
           bash -n install.sh
           sha256sum -c SHA256SUMS
       - name: Parse both Windows installer entry points

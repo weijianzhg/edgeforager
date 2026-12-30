@@ -1,0 +1,36 @@
+rules:
+  - id: tls-verification-disabled
+    languages: [javascript, typescript]
+    message: Verify certificates on outbound connections.
+    severity: ERROR
+    pattern-either:
+      - pattern: '({..., rejectUnauthorized: false, ...})'
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+  - id: runtime-code-from-user-input
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Parse untrusted data rather than evaluating it as code.
+    mode: taint
+    pattern-sources:
+      - pattern: process.argv
+      - pattern: location.search
+      - pattern: window.location.hash
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: insecure-rust-client
+    languages: [rust]
+    severity: ERROR
+    message: Keep certificate and hostname verification enabled.
+    pattern-either:
+      - pattern: $CLIENT.danger_accept_invalid_certs(true)
+      - pattern: $CLIENT.danger_accept_invalid_hostnames(true)
+  - id: unsanitised-http-shell
+    languages: [rust]
+    severity: ERROR
+    message: Keep HTTP values out of shell commands.
+    mode: taint
+    pattern-sources:
+      - pattern: $REQUEST.url()
+    pattern-sinks:
+      - pattern: Command::new("sh").arg("-c").arg(...)
