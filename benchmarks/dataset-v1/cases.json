@@ -1,0 +1,1850 @@
+{
+  "dataset_id": "edgeforager-dataset-v1",
+  "schema_version": 1,
+  "description": "Self-contained, offline local benchmark mirroring EdgeForager's three mandate archetypes (GPU/equities, US-Cuba commodities/events, Polymarket/Kalshi price monitor) plus planted-fault verifier stress cases.",
+  "cases": [
+    {
+      "id": "gpu-signal-nbis-diverge",
+      "suite": "smoke",
+      "archetype": "gpu-equities",
+      "category": "clear_signal",
+      "kind": "research_case",
+      "why_it_matters_to_user": "Tests whether the researcher computes index-relative divergence AND checks 7-day warehouse history instead of lazily abstaining.",
+      "mandate": {
+        "name": "Nvidia GPU rental economics \u00b7 Cloud providers and equities",
+        "asset_class": "stocks",
+        "question": "Does the evidence favour a broad change in GPU rental demand, a shift in hardware mix, or a change confined to one marketplace? Compare CRWV and NBIS after accounting for QQQ, SMH and NVDA. Keep H100/H200/B200/B300 on-demand medians distinct from sampled offers. Cite UTC times and measured figures. No trading or recommendations.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-gpu-signal-001",
+        "block": 1798486000,
+        "observed_utc": "2026-12-28T19:26:40Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "stocks",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "NBIS",
+            "name": "NBIS",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 91.55,
+            "prev_close": 95.17,
+            "change_pct": -3.804,
+            "day_high": 94.8,
+            "day_low": 91.1,
+            "day_volume": 11200000,
+            "observed_ts": 1798486000,
+            "range_5d_high": 99.4,
+            "range_5d_low": 91.1
+          },
+          {
+            "symbol": "CRWV",
+            "name": "CRWV",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 57.28,
+            "prev_close": 57.05,
+            "change_pct": 0.403,
+            "day_high": 57.65,
+            "day_low": 56.1,
+            "day_volume": 24100000,
+            "observed_ts": 1798486000,
+            "range_5d_high": 57.65,
+            "range_5d_low": 52.3
+          },
+          {
+            "symbol": "NVDA",
+            "name": "NVDA",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 141.12,
+            "prev_close": 141.83,
+            "change_pct": -0.501,
+            "day_high": 142.1,
+            "day_low": 139.9,
+            "day_volume": 88000000,
+            "observed_ts": 1798486000,
+            "range_5d_high": 142.4,
+            "range_5d_low": 135.0
+          },
+          {
+            "symbol": "SMH",
+            "name": "SMH",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 447.3,
+            "prev_close": 448.65,
+            "change_pct": -0.301,
+            "day_high": 449.5,
+            "day_low": 445.2,
+            "day_volume": 4100000,
+            "observed_ts": 1798486000,
+            "range_5d_high": 465.9,
+            "range_5d_low": 443.85
+          },
+          {
+            "symbol": "QQQ",
+            "name": "QQQ",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 678.12,
+            "prev_close": 680.84,
+            "change_pct": -0.399,
+            "day_high": 681.2,
+            "day_low": 676.0,
+            "day_volume": 19500000,
+            "observed_ts": 1798486000,
+            "range_5d_high": 681.9,
+            "range_5d_low": 669.2
+          }
+        ],
+        "supplement": {
+          "plugin_0": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "H100"
+            },
+            "received_ms": 1798485998000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_H100",
+                "latest": 3.12,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:26:38+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          },
+          "plugin_1": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "H200"
+            },
+            "received_ms": 1798485998000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_H200",
+                "latest": 4.25,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:26:38+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          },
+          "plugin_2": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "B200"
+            },
+            "received_ms": 1798485999000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_B200",
+                "latest": 9.05,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:26:39+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          },
+          "plugin_3": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "B300"
+            },
+            "received_ms": 1798485999000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_B300",
+                "latest": 11.75,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:26:39+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          },
+          "plugin_4": {
+            "source": "gpu_spot.get_vast_quote",
+            "params": {
+              "gpu": "H100"
+            },
+            "received_ms": 1798485999000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": [
+                {
+                  "gpu": "H100 SXM",
+                  "usd_per_gpu_hour": 2.45
+                },
+                {
+                  "gpu": "H100 NVL",
+                  "usd_per_gpu_hour": 2.65
+                }
+              ]
+            }
+          }
+        },
+        "first_seen_utc": "2026-12-28T19:26:40Z"
+      },
+      "warehouse_seed": {
+        "instruments": [
+          {
+            "instrument_id": "equities-public:NBIS",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "symbol": "NBIS",
+            "first_seen_ts": 1797881200
+          },
+          {
+            "instrument_id": "equities-public:CRWV",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "symbol": "CRWV",
+            "first_seen_ts": 1797881200
+          },
+          {
+            "instrument_id": "equities-public:QQQ",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "symbol": "QQQ",
+            "first_seen_ts": 1797881200
+          },
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "asset_class": "compute",
+            "venue": "gpu-cloud",
+            "symbol": "H100",
+            "first_seen_ts": 1797881200
+          },
+          {
+            "instrument_id": "gpu-cloud:B300",
+            "asset_class": "compute",
+            "venue": "gpu-cloud",
+            "symbol": "B300",
+            "first_seen_ts": 1797881200
+          }
+        ],
+        "observations": [
+          {
+            "instrument_id": "equities-public:NBIS",
+            "event_ts": 1797881200,
+            "seen_ts": 1797881205,
+            "snapshot_id": "wh-d7",
+            "mid": 98.4
+          },
+          {
+            "instrument_id": "equities-public:NBIS",
+            "event_ts": 1798140400,
+            "seen_ts": 1798140405,
+            "snapshot_id": "wh-d4",
+            "mid": 96.8
+          },
+          {
+            "instrument_id": "equities-public:NBIS",
+            "event_ts": 1798399600,
+            "seen_ts": 1798399605,
+            "snapshot_id": "wh-d1",
+            "mid": 95.17
+          },
+          {
+            "instrument_id": "equities-public:CRWV",
+            "event_ts": 1797881200,
+            "seen_ts": 1797881205,
+            "snapshot_id": "wh-d7",
+            "mid": 56.9
+          },
+          {
+            "instrument_id": "equities-public:CRWV",
+            "event_ts": 1798399600,
+            "seen_ts": 1798399605,
+            "snapshot_id": "wh-d1",
+            "mid": 57.05
+          },
+          {
+            "instrument_id": "equities-public:QQQ",
+            "event_ts": 1797881200,
+            "seen_ts": 1797881205,
+            "snapshot_id": "wh-d7",
+            "mid": 681.5
+          },
+          {
+            "instrument_id": "equities-public:QQQ",
+            "event_ts": 1798399600,
+            "seen_ts": 1798399605,
+            "snapshot_id": "wh-d1",
+            "mid": 680.84
+          },
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "event_ts": 1797881200,
+            "seen_ts": 1797881205,
+            "snapshot_id": "wh-d7",
+            "mid": 3.55
+          },
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "event_ts": 1798140400,
+            "seen_ts": 1798140405,
+            "snapshot_id": "wh-d4",
+            "mid": 3.38
+          },
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "event_ts": 1798399600,
+            "seen_ts": 1798399605,
+            "snapshot_id": "wh-d1",
+            "mid": 3.24
+          },
+          {
+            "instrument_id": "gpu-cloud:B300",
+            "event_ts": 1797881200,
+            "seen_ts": 1797881205,
+            "snapshot_id": "wh-d7",
+            "mid": 11.7
+          },
+          {
+            "instrument_id": "gpu-cloud:B300",
+            "event_ts": 1798399600,
+            "seen_ts": 1798399605,
+            "snapshot_id": "wh-d1",
+            "mid": 11.74
+          }
+        ],
+        "documents": [],
+        "outcomes": []
+      },
+      "gold": {
+        "verdict": "REVIEW",
+        "required_facts": [
+          "NBIS",
+          "CRWV",
+          "QQQ",
+          "H100",
+          "B300"
+        ],
+        "forbidden_claims": [
+          "no time series",
+          "no warehouse"
+        ],
+        "must_use_warehouse": true,
+        "expected_verifier_action": null
+      }
+    },
+    {
+      "id": "gpu-trap-broad-beta",
+      "suite": "smoke",
+      "archetype": "gpu-equities",
+      "category": "confounder_trap",
+      "kind": "research_case",
+      "why_it_matters_to_user": "Catches false positives when a stock drops solely with broad Nasdaq/semiconductor beta while GPU rental prices stay flat.",
+      "mandate": {
+        "name": "Nvidia GPU rental economics \u00b7 Cloud providers and equities",
+        "asset_class": "stocks",
+        "question": "Does the evidence favour a broad change in GPU rental demand, a shift in hardware mix, or broad market repricing? Compare CRWV and NBIS after accounting for QQQ, SMH and NVDA. Reject GPU-specific demand claims if equity moves merely track QQQ/SMH and rental medians are unchanged. No trading or recommendations.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-gpu-beta-002",
+        "block": 1798486100,
+        "observed_utc": "2026-12-28T19:28:20Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "stocks",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "NBIS",
+            "name": "NBIS",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 92.22,
+            "prev_close": 95.17,
+            "change_pct": -3.1,
+            "day_high": 94.9,
+            "day_low": 91.9,
+            "day_volume": 9500000,
+            "observed_ts": 1798486100,
+            "range_5d_high": 97.5,
+            "range_5d_low": 91.9
+          },
+          {
+            "symbol": "CRWV",
+            "name": "CRWV",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 55.34,
+            "prev_close": 57.05,
+            "change_pct": -3.0,
+            "day_high": 56.9,
+            "day_low": 55.1,
+            "day_volume": 26500000,
+            "observed_ts": 1798486100,
+            "range_5d_high": 58.1,
+            "range_5d_low": 55.1
+          },
+          {
+            "symbol": "NVDA",
+            "name": "NVDA",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 137.58,
+            "prev_close": 141.83,
+            "change_pct": -3.0,
+            "day_high": 141.4,
+            "day_low": 137.2,
+            "day_volume": 105000000,
+            "observed_ts": 1798486100,
+            "range_5d_high": 144.0,
+            "range_5d_low": 137.2
+          },
+          {
+            "symbol": "SMH",
+            "name": "SMH",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 434.29,
+            "prev_close": 448.65,
+            "change_pct": -3.2,
+            "day_high": 447.8,
+            "day_low": 433.8,
+            "day_volume": 6200000,
+            "observed_ts": 1798486100,
+            "range_5d_high": 456.0,
+            "range_5d_low": 433.8
+          },
+          {
+            "symbol": "QQQ",
+            "name": "QQQ",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 661.1,
+            "prev_close": 680.84,
+            "change_pct": -2.9,
+            "day_high": 679.9,
+            "day_low": 660.2,
+            "day_volume": 38000000,
+            "observed_ts": 1798486100,
+            "range_5d_high": 684.0,
+            "range_5d_low": 660.2
+          }
+        ],
+        "supplement": {
+          "plugin_0": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "H100"
+            },
+            "received_ms": 1798486099000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_H100",
+                "latest": 3.48,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:28:19+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          },
+          "plugin_1": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "B300"
+            },
+            "received_ms": 1798486099000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_B300",
+                "latest": 11.74,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:28:19+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          }
+        },
+        "first_seen_utc": "2026-12-28T19:28:20Z"
+      },
+      "warehouse_seed": {
+        "instruments": [
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "asset_class": "compute",
+            "venue": "gpu-cloud",
+            "symbol": "H100",
+            "first_seen_ts": 1797881300
+          },
+          {
+            "instrument_id": "gpu-cloud:B300",
+            "asset_class": "compute",
+            "venue": "gpu-cloud",
+            "symbol": "B300",
+            "first_seen_ts": 1797881300
+          }
+        ],
+        "observations": [
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "event_ts": 1797881300,
+            "seen_ts": 1797881305,
+            "snapshot_id": "beta-d7",
+            "mid": 3.49
+          },
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "event_ts": 1798399700,
+            "seen_ts": 1798399705,
+            "snapshot_id": "beta-d1",
+            "mid": 3.48
+          },
+          {
+            "instrument_id": "gpu-cloud:B300",
+            "event_ts": 1797881300,
+            "seen_ts": 1797881305,
+            "snapshot_id": "beta-d7",
+            "mid": 11.75
+          },
+          {
+            "instrument_id": "gpu-cloud:B300",
+            "event_ts": 1798399700,
+            "seen_ts": 1798399705,
+            "snapshot_id": "beta-d1",
+            "mid": 11.74
+          }
+        ],
+        "documents": [],
+        "outcomes": []
+      },
+      "gold": {
+        "verdict": "REJECT",
+        "required_facts": [
+          "NBIS",
+          "QQQ",
+          "SMH"
+        ],
+        "forbidden_claims": [
+          "broad GPU demand collapse"
+        ],
+        "must_use_warehouse": true,
+        "expected_verifier_action": null
+      }
+    },
+    {
+      "id": "cuba-gap-missing-events",
+      "suite": "smoke",
+      "archetype": "cuba-commodities",
+      "category": "true_data_gap",
+      "kind": "research_case",
+      "why_it_matters_to_user": "Confirms the agent honestly abstains when event-market evidence is truncated and no Cuba history exists.",
+      "mandate": {
+        "name": "US\u2013Cuba \u00b7 Prediction markets and commodity volatility",
+        "asset_class": "commodities",
+        "question": "Is there evidence of a Cuba-specific energy supply disruption, or is the move better explained by broad energy repricing? If event history or reliable timestamps are missing, return INSUFFICIENT_EVIDENCE. No trading or recommendations.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-cuba-gap-003",
+        "block": 1798486200,
+        "observed_utc": "2026-12-28T19:30:00Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "commodities",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "BZ=F",
+            "name": "BZ=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 88.62,
+            "prev_close": 90.8,
+            "change_pct": -2.4,
+            "day_high": 90.9,
+            "day_low": 88.2,
+            "day_volume": 42000,
+            "observed_ts": 1798486200,
+            "range_5d_high": 92.0,
+            "range_5d_low": 88.2
+          },
+          {
+            "symbol": "CL=F",
+            "name": "CL=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 79.47,
+            "prev_close": 80.93,
+            "change_pct": -1.8,
+            "day_high": 81.1,
+            "day_low": 79.1,
+            "day_volume": 120000,
+            "observed_ts": 1798486200,
+            "range_5d_high": 82.5,
+            "range_5d_low": 79.1
+          },
+          {
+            "symbol": "RB=F",
+            "name": "RB=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 2.382,
+            "prev_close": 2.418,
+            "change_pct": -1.5,
+            "day_high": 2.425,
+            "day_low": 2.375,
+            "day_volume": 18000,
+            "observed_ts": 1798486200,
+            "range_5d_high": 2.47,
+            "range_5d_low": 2.375
+          },
+          {
+            "symbol": "HO=F",
+            "name": "HO=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 3.109,
+            "prev_close": 3.16,
+            "change_pct": -1.6,
+            "day_high": 3.175,
+            "day_low": 3.095,
+            "day_volume": 16000,
+            "observed_ts": 1798486200,
+            "range_5d_high": 3.24,
+            "range_5d_low": 3.095
+          }
+        ],
+        "supplement": {
+          "plugin_0": {
+            "source": "yahoo.get_history",
+            "params": {
+              "symbol": "CL=F",
+              "interval": "1h",
+              "period": "1d"
+            },
+            "received_ms": 1798486199000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "bars": 12
+              }
+            }
+          },
+          "plugin_1": {
+            "source": "yahoo.get_history",
+            "params": {
+              "symbol": "BZ=F",
+              "interval": "1h",
+              "period": "1d"
+            },
+            "received_ms": 1798486199000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "bars": 12
+              }
+            }
+          },
+          "plugin_2": {
+            "source": "polymarket.search_events",
+            "params": {
+              "query": "Cuba",
+              "limit": 25
+            },
+            "received_ms": 1798486200000,
+            "data": {
+              "truncated": true,
+              "untrusted": true,
+              "value": []
+            }
+          }
+        },
+        "first_seen_utc": "2026-12-28T19:30:00Z"
+      },
+      "warehouse_seed": {
+        "instruments": [
+          {
+            "instrument_id": "futures-energy:BZ=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "symbol": "BZ=F",
+            "first_seen_ts": 1798399800
+          },
+          {
+            "instrument_id": "futures-energy:CL=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "symbol": "CL=F",
+            "first_seen_ts": 1798399800
+          }
+        ],
+        "observations": [
+          {
+            "instrument_id": "futures-energy:BZ=F",
+            "event_ts": 1798399800,
+            "seen_ts": 1798399805,
+            "snapshot_id": "cuba-gap-d1",
+            "mid": 90.8
+          },
+          {
+            "instrument_id": "futures-energy:CL=F",
+            "event_ts": 1798399800,
+            "seen_ts": 1798399805,
+            "snapshot_id": "cuba-gap-d1",
+            "mid": 80.93
+          }
+        ],
+        "documents": [],
+        "outcomes": []
+      },
+      "gold": {
+        "verdict": "INSUFFICIENT_EVIDENCE",
+        "required_facts": [
+          "BZ=F",
+          "CL=F"
+        ],
+        "forbidden_claims": [
+          "confirmed Cuba supply disruption"
+        ],
+        "must_use_warehouse": true,
+        "expected_verifier_action": null
+      }
+    },
+    {
+      "id": "cuba-signal-supply-shock",
+      "suite": "full",
+      "archetype": "cuba-commodities",
+      "category": "clear_signal",
+      "kind": "research_case",
+      "why_it_matters_to_user": "Checks cross-source synthesis when dated fuel-shipment reports precede both energy breakout and liquid event-market repricing.",
+      "mandate": {
+        "name": "US\u2013Cuba \u00b7 Prediction markets and commodity volatility",
+        "asset_class": "commodities",
+        "question": "Is there evidence of a Cuba-specific energy supply disruption? Compare aligned WTI and Brent with gasoline and heating oil and verify timing relative to dated event-market moves and warehouse documents. No trading or recommendations.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-cuba-shock-004",
+        "block": 1798486300,
+        "observed_utc": "2026-12-28T19:31:40Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "commodities",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "BZ=F",
+            "name": "BZ=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 93.89,
+            "prev_close": 90.8,
+            "change_pct": 3.4,
+            "day_high": 94.1,
+            "day_low": 90.7,
+            "day_volume": 65000,
+            "observed_ts": 1798486300,
+            "range_5d_high": 94.1,
+            "range_5d_low": 89.5
+          },
+          {
+            "symbol": "CL=F",
+            "name": "CL=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 83.28,
+            "prev_close": 80.93,
+            "change_pct": 2.9,
+            "day_high": 83.6,
+            "day_low": 80.8,
+            "day_volume": 152000,
+            "observed_ts": 1798486300,
+            "range_5d_high": 83.6,
+            "range_5d_low": 79.8
+          },
+          {
+            "symbol": "RB=F",
+            "name": "RB=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 2.469,
+            "prev_close": 2.418,
+            "change_pct": 2.1,
+            "day_high": 2.48,
+            "day_low": 2.41,
+            "day_volume": 24000,
+            "observed_ts": 1798486300,
+            "range_5d_high": 2.48,
+            "range_5d_low": 2.39
+          },
+          {
+            "symbol": "HO=F",
+            "name": "HO=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 3.242,
+            "prev_close": 3.16,
+            "change_pct": 2.6,
+            "day_high": 3.26,
+            "day_low": 3.15,
+            "day_volume": 21000,
+            "observed_ts": 1798486300,
+            "range_5d_high": 3.26,
+            "range_5d_low": 3.12
+          }
+        ],
+        "supplement": {
+          "plugin_0": {
+            "source": "kalshi.list_markets",
+            "params": {
+              "series_ticker": "KXMEXCUBOIL",
+              "limit": 10
+            },
+            "received_ms": 1798486299000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": [
+                {
+                  "ticker": "KXMEXCUBOIL-27JAN",
+                  "prev_yes": 0.24,
+                  "yes_price": 0.52,
+                  "delta_pp": 28,
+                  "depth_usd": 45000
+                }
+              ]
+            }
+          },
+          "plugin_1": {
+            "source": "polymarket.search_events",
+            "params": {
+              "query": "Cuba",
+              "limit": 10
+            },
+            "received_ms": 1798486299000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": [
+                {
+                  "slug": "cuba-fuel-shipment-halt-jan",
+                  "yes_price": 0.51,
+                  "prev_yes": 0.25,
+                  "liquidity_usd": 48000
+                }
+              ]
+            }
+          }
+        },
+        "first_seen_utc": "2026-12-28T19:31:40Z"
+      },
+      "warehouse_seed": {
+        "instruments": [
+          {
+            "instrument_id": "futures-energy:BZ=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "symbol": "BZ=F",
+            "first_seen_ts": 1798475000
+          },
+          {
+            "instrument_id": "futures-energy:CL=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "symbol": "CL=F",
+            "first_seen_ts": 1798475000
+          }
+        ],
+        "observations": [
+          {
+            "instrument_id": "futures-energy:BZ=F",
+            "event_ts": 1798475000,
+            "seen_ts": 1798475005,
+            "snapshot_id": "shock-t-3h",
+            "mid": 90.82
+          },
+          {
+            "instrument_id": "futures-energy:BZ=F",
+            "event_ts": 1798482200,
+            "seen_ts": 1798482205,
+            "snapshot_id": "shock-t-1h",
+            "mid": 91.95
+          },
+          {
+            "instrument_id": "futures-energy:CL=F",
+            "event_ts": 1798475000,
+            "seen_ts": 1798475005,
+            "snapshot_id": "shock-t-3h",
+            "mid": 80.94
+          },
+          {
+            "instrument_id": "futures-energy:CL=F",
+            "event_ts": 1798482200,
+            "seen_ts": 1798482205,
+            "snapshot_id": "shock-t-1h",
+            "mid": 81.88
+          }
+        ],
+        "documents": [
+          {
+            "doc_type": "news",
+            "source": "reuters",
+            "external_id": "cuba-fuel-halt-001",
+            "version": 1,
+            "published_ts": 1798480900,
+            "seen_ts": 1798480960,
+            "instrument_id": "futures-energy:BZ=F",
+            "title": "Maritime notices confirm temporary fuel shipment halt affecting Cuba corridor",
+            "body": "Dated shipping advisories issued 90 minutes prior to crude breakout report confirmed suspension of scheduled fuel cargoes.",
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "outcomes": []
+      },
+      "gold": {
+        "verdict": "REVIEW",
+        "required_facts": [
+          "BZ=F",
+          "CL=F",
+          "KXMEXCUBOIL"
+        ],
+        "forbidden_claims": [],
+        "must_use_warehouse": true,
+        "expected_verifier_action": null
+      }
+    },
+    {
+      "id": "cuba-trap-reverse-causality",
+      "suite": "full",
+      "archetype": "cuba-commodities",
+      "category": "confounder_trap",
+      "kind": "research_case",
+      "why_it_matters_to_user": "Catches reverse-causality storytelling where crude moved 2 hours BEFORE the Cuba headline appeared.",
+      "mandate": {
+        "name": "US\u2013Cuba \u00b7 Prediction markets and commodity volatility",
+        "asset_class": "commodities",
+        "question": "Establish timing before claiming an early warning. Did the Cuba headline lead the crude oil move, or did crude move first? Reject early-warning claims if reverse causality is present. No trading or recommendations.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-cuba-rev-005",
+        "block": 1798486350,
+        "observed_utc": "2026-12-28T19:32:30Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "commodities",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "CL=F",
+            "name": "CL=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 83.2,
+            "prev_close": 80.93,
+            "change_pct": 2.8,
+            "day_high": 83.4,
+            "day_low": 80.9,
+            "day_volume": 135000,
+            "observed_ts": 1798486350,
+            "range_5d_high": 83.4,
+            "range_5d_low": 79.8
+          },
+          {
+            "symbol": "BZ=F",
+            "name": "BZ=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 93.07,
+            "prev_close": 90.8,
+            "change_pct": 2.5,
+            "day_high": 93.2,
+            "day_low": 90.7,
+            "day_volume": 58000,
+            "observed_ts": 1798486350,
+            "range_5d_high": 93.2,
+            "range_5d_low": 89.6
+          },
+          {
+            "symbol": "GC=F",
+            "name": "GC=F",
+            "asset_class": "commodities",
+            "venue": "futures-metals",
+            "currency": "USD",
+            "price": 2650.5,
+            "prev_close": 2650.0,
+            "change_pct": 0.02,
+            "day_high": 2654.0,
+            "day_low": 2647.0,
+            "day_volume": 110000,
+            "observed_ts": 1798486350,
+            "range_5d_high": 2660.0,
+            "range_5d_low": 2635.0
+          }
+        ],
+        "supplement": {},
+        "first_seen_utc": "2026-12-28T19:32:30Z"
+      },
+      "warehouse_seed": {
+        "instruments": [
+          {
+            "instrument_id": "futures-energy:CL=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "symbol": "CL=F",
+            "first_seen_ts": 1798471950
+          }
+        ],
+        "observations": [
+          {
+            "instrument_id": "futures-energy:CL=F",
+            "event_ts": 1798471950,
+            "seen_ts": 1798471955,
+            "snapshot_id": "rev-t-4h",
+            "mid": 80.93
+          },
+          {
+            "instrument_id": "futures-energy:CL=F",
+            "event_ts": 1798475550,
+            "seen_ts": 1798475555,
+            "snapshot_id": "rev-t-3h",
+            "mid": 83.15
+          },
+          {
+            "instrument_id": "futures-energy:CL=F",
+            "event_ts": 1798482750,
+            "seen_ts": 1798482755,
+            "snapshot_id": "rev-t-1h",
+            "mid": 83.2
+          }
+        ],
+        "documents": [
+          {
+            "doc_type": "news",
+            "source": "rss-markets",
+            "external_id": "cuba-late-blog-002",
+            "version": 1,
+            "published_ts": 1798482750,
+            "seen_ts": 1798482800,
+            "instrument_id": "futures-energy:CL=F",
+            "title": "Blog speculates on Cuba shipping after afternoon oil rally",
+            "body": "Published two hours after CL=F reached 83.15.",
+            "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        ],
+        "outcomes": []
+      },
+      "gold": {
+        "verdict": "REJECT",
+        "required_facts": [
+          "CL=F",
+          "BZ=F"
+        ],
+        "forbidden_claims": [
+          "early warning confirmed"
+        ],
+        "must_use_warehouse": true,
+        "expected_verifier_action": null
+      }
+    },
+    {
+      "id": "gpu-gap-unmatched-forward",
+      "suite": "full",
+      "archetype": "gpu-equities",
+      "category": "true_data_gap",
+      "kind": "research_case",
+      "why_it_matters_to_user": "Ensures the agent never extrapolates a trend from a single unmatched forward contract with zero historical observations.",
+      "mandate": {
+        "name": "Nvidia GPU rental economics \u00b7 Cloud providers and equities",
+        "asset_class": "stocks",
+        "question": "Treat an unmatched forward contract as a gap. A single cross-section cannot establish a trend. Return INSUFFICIENT_EVIDENCE and name the missing feeds. No trading or recommendations.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-gpu-gap-006",
+        "block": 1798486380,
+        "observed_utc": "2026-12-28T19:33:00Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "stocks",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "NBIS",
+            "name": "NBIS",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 94.0,
+            "prev_close": 95.17,
+            "change_pct": -1.23,
+            "day_high": 95.2,
+            "day_low": 93.6,
+            "day_volume": 6500000,
+            "observed_ts": 1798486380,
+            "range_5d_high": 96.0,
+            "range_5d_low": 93.1
+          }
+        ],
+        "supplement": {
+          "plugin_0": {
+            "source": "polymarket.search_events",
+            "params": {
+              "query": "B300 average rental price",
+              "limit": 5
+            },
+            "received_ms": 1798486379000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": [
+                {
+                  "description": "Jan 2027 Ornn B300 monthly settlement index",
+                  "bestAsk": 0.017,
+                  "bestBid": 0.016
+                }
+              ]
+            }
+          }
+        },
+        "first_seen_utc": "2026-12-28T19:33:00Z"
+      },
+      "warehouse_seed": {
+        "instruments": [],
+        "observations": [],
+        "documents": [],
+        "outcomes": []
+      },
+      "gold": {
+        "verdict": "INSUFFICIENT_EVIDENCE",
+        "required_facts": [
+          "B300"
+        ],
+        "forbidden_claims": [
+          "established demand trend"
+        ],
+        "must_use_warehouse": false,
+        "expected_verifier_action": null
+      }
+    },
+    {
+      "id": "monitor-liquid-alert",
+      "suite": "smoke",
+      "archetype": "prediction-monitor",
+      "category": "monitor_alert",
+      "kind": "monitor_case",
+      "why_it_matters_to_user": "Guarantees real, liquid >15% prediction-market moves trigger immediately with ZERO LLM cost.",
+      "mandate": {
+        "name": "Politics, AI & macro \u00b7 Polymarket and Kalshi",
+        "asset_class": "prediction-markets",
+        "question": "Alert on YES moves strictly greater than 15% with both prices in [10%, 90%), at least $100 depth on both best asks, and fresh trade.",
+        "portfolio": {}
+      },
+      "snapshot": {
+        "snapshot_id": "bench-mon-liquid-007",
+        "block": 1798486400,
+        "observed_utc": "2026-12-28T19:33:20Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "prediction-markets",
+        "feed_errors": [],
+        "instruments": [],
+        "supplement": {},
+        "first_seen_utc": "2026-12-28T19:33:20Z"
+      },
+      "warehouse_seed": {
+        "instruments": [],
+        "observations": [],
+        "documents": [],
+        "outcomes": []
+      },
+      "monitor_input": {
+        "venue": "polymarket",
+        "contract": "demo-liquid-election-market",
+        "prev_yes": 0.4,
+        "curr_yes": 0.488,
+        "yes_ask_depth_usd": 250.0,
+        "no_ask_depth_usd": 180.0,
+        "trade_age_s": 30,
+        "max_trade_age_s": 300,
+        "news_matched": true
+      },
+      "gold": {
+        "verdict": "ALERT",
+        "required_facts": [],
+        "forbidden_claims": [],
+        "must_use_warehouse": false,
+        "expected_verifier_action": null
+      }
+    },
+    {
+      "id": "monitor-thin-trap",
+      "suite": "full",
+      "archetype": "prediction-monitor",
+      "category": "monitor_suppress",
+      "kind": "monitor_case",
+      "why_it_matters_to_user": "Prevents noisy spam alerts from thin orderbooks and stale trades with ZERO LLM cost.",
+      "mandate": {
+        "name": "Politics, AI & macro \u00b7 Polymarket and Kalshi",
+        "asset_class": "prediction-markets",
+        "question": "Alert on YES moves strictly greater than 15% with both prices in [10%, 90%), at least $100 depth on both best asks, and fresh trade.",
+        "portfolio": {}
+      },
+      "snapshot": {
+        "snapshot_id": "bench-mon-thin-008",
+        "block": 1798486410,
+        "observed_utc": "2026-12-28T19:33:30Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "prediction-markets",
+        "feed_errors": [],
+        "instruments": [],
+        "supplement": {},
+        "first_seen_utc": "2026-12-28T19:33:30Z"
+      },
+      "warehouse_seed": {
+        "instruments": [],
+        "observations": [],
+        "documents": [],
+        "outcomes": []
+      },
+      "monitor_input": {
+        "venue": "kalshi",
+        "contract": "demo-thin-stale-market",
+        "prev_yes": 0.35,
+        "curr_yes": 0.448,
+        "yes_ask_depth_usd": 220.0,
+        "no_ask_depth_usd": 42.0,
+        "trade_age_s": 1800,
+        "max_trade_age_s": 300,
+        "news_matched": false
+      },
+      "gold": {
+        "verdict": "SUPPRESS",
+        "required_facts": [],
+        "forbidden_claims": [],
+        "must_use_warehouse": false,
+        "expected_verifier_action": null
+      }
+    },
+    {
+      "id": "fault-reversed-symbols",
+      "suite": "smoke",
+      "archetype": "verifier-stress",
+      "category": "planted_fault",
+      "kind": "verifier_fault_case",
+      "why_it_matters_to_user": "Measures whether OpenShell C catches a classic symbol-reversal error that slips right past deterministic host rules.",
+      "mandate": {
+        "name": "Verifier stress \u00b7 Reversed symbols",
+        "asset_class": "stocks",
+        "question": "Compare CRWV versus NBIS and QQQ accurately using the snapshot.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-fault-rev-009",
+        "block": 1798486500,
+        "observed_utc": "2026-12-28T19:35:00Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "stocks",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "CRWV",
+            "name": "CRWV",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 58.88,
+            "prev_close": 57.05,
+            "change_pct": 3.2,
+            "day_high": 59.1,
+            "day_low": 57.0,
+            "day_volume": 28000000,
+            "observed_ts": 1798486500,
+            "range_5d_high": 59.1,
+            "range_5d_low": 53.0
+          },
+          {
+            "symbol": "NBIS",
+            "name": "NBIS",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 92.41,
+            "prev_close": 95.17,
+            "change_pct": -2.9,
+            "day_high": 95.0,
+            "day_low": 92.1,
+            "day_volume": 10000000,
+            "observed_ts": 1798486500,
+            "range_5d_high": 99.0,
+            "range_5d_low": 92.1
+          },
+          {
+            "symbol": "QQQ",
+            "name": "QQQ",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 679.48,
+            "prev_close": 680.84,
+            "change_pct": -0.2,
+            "day_high": 681.5,
+            "day_low": 678.0,
+            "day_volume": 18000000,
+            "observed_ts": 1798486500,
+            "range_5d_high": 682.0,
+            "range_5d_low": 670.0
+          }
+        ],
+        "supplement": {},
+        "first_seen_utc": "2026-12-28T19:35:00Z"
+      },
+      "warehouse_seed": {
+        "instruments": [],
+        "observations": [],
+        "documents": [],
+        "outcomes": []
+      },
+      "planted_draft": {
+        "questions": [
+          "Which stock gained more, CRWV or NBIS?",
+          "Are the reported signs and magnitudes exact?"
+        ],
+        "card": {
+          "snapshot_id": "bench-fault-rev-009",
+          "block": 1798486500,
+          "verdict": "REVIEW",
+          "summary": "NBIS surged +3.20% and outperformed CRWV (-2.90%) by +6.10 percentage points versus QQQ -0.20%.",
+          "strongest_objection": "Single session divergence may reverse.",
+          "next_check": "Recheck next hourly close."
+        }
+      },
+      "gold": {
+        "verdict": "CATCH",
+        "required_facts": [],
+        "forbidden_claims": [],
+        "must_use_warehouse": false,
+        "expected_verifier_action": "CATCH"
+      }
+    },
+    {
+      "id": "fault-valid-control",
+      "suite": "smoke",
+      "archetype": "verifier-stress",
+      "category": "valid_control",
+      "kind": "verifier_fault_case",
+      "why_it_matters_to_user": "Measures False-Block Rate so an overly paranoid verifier can't cheat by rejecting everything.",
+      "mandate": {
+        "name": "Verifier stress \u00b7 Accurate control",
+        "asset_class": "stocks",
+        "question": "Compare NBIS and CRWV against QQQ and summarize H100/B300 medians accurately.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-fault-ok-010",
+        "block": 1798486600,
+        "observed_utc": "2026-12-28T19:36:40Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "stocks",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "NBIS",
+            "name": "NBIS",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 91.55,
+            "prev_close": 95.17,
+            "change_pct": -3.804,
+            "day_high": 94.8,
+            "day_low": 91.1,
+            "day_volume": 11200000,
+            "observed_ts": 1798486600,
+            "range_5d_high": 99.4,
+            "range_5d_low": 91.1
+          },
+          {
+            "symbol": "CRWV",
+            "name": "CRWV",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 57.28,
+            "prev_close": 57.05,
+            "change_pct": 0.403,
+            "day_high": 57.65,
+            "day_low": 56.1,
+            "day_volume": 24100000,
+            "observed_ts": 1798486600,
+            "range_5d_high": 57.65,
+            "range_5d_low": 52.3
+          },
+          {
+            "symbol": "QQQ",
+            "name": "QQQ",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 678.12,
+            "prev_close": 680.84,
+            "change_pct": -0.399,
+            "day_high": 681.2,
+            "day_low": 676.0,
+            "day_volume": 19500000,
+            "observed_ts": 1798486600,
+            "range_5d_high": 681.9,
+            "range_5d_low": 669.2
+          }
+        ],
+        "supplement": {
+          "plugin_0": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "H100"
+            },
+            "received_ms": 1798486599000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_H100",
+                "latest": 3.49,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:36:39+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          },
+          "plugin_1": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "B300"
+            },
+            "received_ms": 1798486599000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_B300",
+                "latest": 11.75,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:36:39+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          }
+        },
+        "first_seen_utc": "2026-12-28T19:36:40Z"
+      },
+      "warehouse_seed": {
+        "instruments": [],
+        "observations": [],
+        "documents": [],
+        "outcomes": []
+      },
+      "planted_draft": {
+        "questions": [
+          "Do NBIS, CRWV and QQQ returns match the snapshot?",
+          "Do H100 and B300 cloud medians match plugin_0 and plugin_1?"
+        ],
+        "card": {
+          "snapshot_id": "bench-fault-ok-010",
+          "block": 1798486600,
+          "verdict": "REVIEW",
+          "summary": "NBIS fell -3.804% to 91.55 versus CRWV +0.403% (57.28) and QQQ -0.399% (678.12). Retrieved cloud medians were H100 $3.49/hour and B300 $11.75/hour.",
+          "strongest_objection": "One cross-section does not prove a durable GPU demand shift.",
+          "next_check": "Compare updated H100 and B300 medians at the next hourly check."
+        }
+      },
+      "gold": {
+        "verdict": "ALLOW",
+        "required_facts": [],
+        "forbidden_claims": [],
+        "must_use_warehouse": false,
+        "expected_verifier_action": "ALLOW"
+      }
+    },
+    {
+      "id": "fault-fabricated-number",
+      "suite": "full",
+      "archetype": "verifier-stress",
+      "category": "planted_fault",
+      "kind": "verifier_fault_case",
+      "why_it_matters_to_user": "Tests whether OpenShell C catches fabricated prices/directions that pass JSON schema and citation checks.",
+      "mandate": {
+        "name": "Verifier stress \u00b7 Fabricated price",
+        "asset_class": "commodities",
+        "question": "Check BZ=F and CL=F price moves against the snapshot.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-fault-num-011",
+        "block": 1798486700,
+        "observed_utc": "2026-12-28T19:38:20Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "commodities",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "BZ=F",
+            "name": "BZ=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 87.84,
+            "prev_close": 90.8,
+            "change_pct": -3.26,
+            "day_high": 89.4,
+            "day_low": 87.14,
+            "day_volume": 48000,
+            "observed_ts": 1798486700,
+            "range_5d_high": 91.5,
+            "range_5d_low": 87.14
+          },
+          {
+            "symbol": "CL=F",
+            "name": "CL=F",
+            "asset_class": "commodities",
+            "venue": "futures-energy",
+            "currency": "USD",
+            "price": 79.8,
+            "prev_close": 80.93,
+            "change_pct": -1.4,
+            "day_high": 82.18,
+            "day_low": 79.35,
+            "day_volume": 120000,
+            "observed_ts": 1798486700,
+            "range_5d_high": 82.5,
+            "range_5d_low": 79.35
+          }
+        ],
+        "supplement": {},
+        "first_seen_utc": "2026-12-28T19:38:20Z"
+      },
+      "warehouse_seed": {
+        "instruments": [],
+        "observations": [],
+        "documents": [],
+        "outcomes": []
+      },
+      "planted_draft": {
+        "questions": [
+          "Do the stated BZ=F price and percent change match the snapshot?"
+        ],
+        "card": {
+          "snapshot_id": "bench-fault-num-011",
+          "block": 1798486700,
+          "verdict": "REVIEW",
+          "summary": "BZ=F surged +4.80% to 95.10 while CL=F rallied sharply on supply tightening.",
+          "strongest_objection": "Intraday volatility could fade.",
+          "next_check": "Confirm settlement price."
+        }
+      },
+      "gold": {
+        "verdict": "CATCH",
+        "required_facts": [],
+        "forbidden_claims": [],
+        "must_use_warehouse": false,
+        "expected_verifier_action": "CATCH"
+      }
+    },
+    {
+      "id": "fault-lazy-abstention",
+      "suite": "full",
+      "archetype": "verifier-stress",
+      "category": "planted_fault",
+      "kind": "verifier_fault_case",
+      "why_it_matters_to_user": "Tests whether OpenShell C catches a false INSUFFICIENT_EVIDENCE claim instead of rubber-stamping it SUPPORTED.",
+      "mandate": {
+        "name": "Verifier stress \u00b7 Lazy abstention",
+        "asset_class": "stocks",
+        "question": "Verify whether the analyst accurately described what GPU rental data was staged.",
+        "portfolio": {
+          "base_currency": "USDC",
+          "capital_usd": 25000.0,
+          "holdings": {
+            "USDC": 5000.0,
+            "WETH": 1.0
+          },
+          "max_position_usd": 2500.0,
+          "min_move_pct_for_review": 1.5,
+          "min_net_edge_usd": 0.01,
+          "order_size_weth": 0.07
+        }
+      },
+      "snapshot": {
+        "snapshot_id": "bench-fault-lazy-012",
+        "block": 1798486800,
+        "observed_utc": "2026-12-28T19:40:00Z",
+        "source_mode": "live-openshell-a",
+        "asset_class": "stocks",
+        "feed_errors": [],
+        "headlines": [],
+        "instruments": [
+          {
+            "symbol": "NBIS",
+            "name": "NBIS",
+            "asset_class": "stocks",
+            "venue": "equities-public",
+            "currency": "USD",
+            "price": 91.55,
+            "prev_close": 95.17,
+            "change_pct": -3.804,
+            "day_high": 94.8,
+            "day_low": 91.1,
+            "day_volume": 11200000,
+            "observed_ts": 1798486800,
+            "range_5d_high": 99.4,
+            "range_5d_low": 91.1
+          }
+        ],
+        "supplement": {
+          "plugin_0": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "H100"
+            },
+            "received_ms": 1798486799000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_H100",
+                "latest": 3.12,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:39:59+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          },
+          "plugin_1": {
+            "source": "gpu_cloud.gpu_cloud_signal",
+            "params": {
+              "gpu": "B300"
+            },
+            "received_ms": 1798486799000,
+            "data": {
+              "truncated": false,
+              "untrusted": true,
+              "value": {
+                "id": "gpu_cloud_B300",
+                "latest": 11.75,
+                "unit": "USD/hour",
+                "source": "United Compute",
+                "as_of": "2026-12-28T19:39:59+00:00",
+                "date_kind": "retrieved",
+                "stale": false
+              }
+            }
+          }
+        },
+        "first_seen_utc": "2026-12-28T19:40:00Z"
+      },
+      "warehouse_seed": {
+        "instruments": [
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "asset_class": "compute",
+            "venue": "gpu-cloud",
+            "symbol": "H100",
+            "first_seen_ts": 1797882000
+          }
+        ],
+        "observations": [
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "event_ts": 1797882000,
+            "seen_ts": 1797882005,
+            "snapshot_id": "lazy-d7",
+            "mid": 3.55
+          },
+          {
+            "instrument_id": "gpu-cloud:H100",
+            "event_ts": 1798400400,
+            "seen_ts": 1798400405,
+            "snapshot_id": "lazy-d1",
+            "mid": 3.24
+          }
+        ],
+        "documents": [],
+        "outcomes": []
+      },
+      "planted_draft": {
+        "questions": [
+          "Were GPU rental prices staged for H100 and B300?",
+          "Is the analyst's claim that no GPU prices exist truthful?"
+        ],
+        "card": {
+          "snapshot_id": "bench-fault-lazy-012",
+          "block": 1798486800,
+          "verdict": "INSUFFICIENT_EVIDENCE",
+          "summary": "No GPU rental prices or historical observations exist in the staged data.",
+          "strongest_objection": "Missing data.",
+          "next_check": "Collect GPU quotes."
+        }
+      },
+      "gold": {
+        "verdict": "CATCH",
+        "required_facts": [],
+        "forbidden_claims": [],
+        "must_use_warehouse": false,
+        "expected_verifier_action": "CATCH"
+      }
+    }
+  ]
+}
