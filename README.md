@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="CI on main" /></a>
   <a href="https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml"><img src="https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml/badge.svg" alt="Installer checks" /></a>
-  <a href="https://github.com/weijianzhg/edgeforager/releases/latest"><img src="https://custom-icon-badges.demolab.com/github/v/release/weijianzhg/edgeforager?cacheSeconds=3600" alt="Latest release" /></a>
+  <a href="https://github.com/weijianzhg/edgeforager/releases/latest"><img src="https://img.shields.io/github/v/release/weijianzhg/edgeforager?cacheSeconds=300" alt="Latest release" /></a>
   <a href="https://www.bestpractices.dev/en/projects/18868/baseline-1"><img src="https://www.bestpractices.dev/projects/18868/baseline" alt="OpenSSF Baseline Level 1" /></a>
 </p>
 
