@@ -25,7 +25,7 @@ pub(crate) struct OfiArgs {
 
 /// Compute strictly causal step-by-step Cont–Kukanov–Stoikov OFI series.
 /// Returns None for bars lacking valid (bid, ask, bid_size, ask_size).
-pub(crate) fn compute_ofi_series(bars: &[Bar]) -> Vec<Option<f64>> {
+pub(crate) fn compute_ofi_series(bars: &[Bar], step: i64) -> Vec<Option<f64>> {
     let mut out = vec![None; bars.len()];
     let mut prev: Option<(f64, f64, f64, f64)> = None;
     for (i, b) in bars.iter().enumerate() {
@@ -36,14 +36,18 @@ pub(crate) fn compute_ofi_series(bars: &[Bar]) -> Vec<Option<f64>> {
                     && qb.is_finite()
                     && qa.is_finite()
                     && pb > 0.0
-                    && pa > 0.0
+                    && pa >= pb
                     && qb >= 0.0
-                    && qa >= 0.0 =>
+                    && qa >= 0.0
+                    && qb + qa > 0. =>
             {
                 Some((pb, pa, qb, qa))
             }
             _ => None,
         };
+        if i > 0 && b.ts - bars[i - 1].ts != step {
+            prev = None;
+        }
         if let (Some((pb, pa, qb, qa)), Some((pb_prev, pa_prev, qb_prev, qa_prev))) = (cur, prev) {
             let mut e = 0.0;
             if pb >= pb_prev {
@@ -60,11 +64,23 @@ pub(crate) fn compute_ofi_series(bars: &[Bar]) -> Vec<Option<f64>> {
             }
             out[i] = Some(e);
         }
-        if cur.is_some() {
-            prev = cur;
-        }
+        prev = cur;
     }
     out
+}
+
+/// A missing observation invalidates the entire trailing window.
+pub(crate) fn rolling_ofi(steps: &[Option<f64>], w: usize) -> Vec<Option<f64>> {
+    let mut out = vec![None; steps.len()];
+    for (i, window) in steps.windows(w).enumerate() {
+        out[i + w - 1] = window.iter().copied().sum();
+    }
+    out
+}
+
+pub(crate) fn depth(b: &Bar) -> Option<f64> {
+    let (bid, ask, q, r) = (b.bid?, b.ask?, b.bid_size?, b.ask_size?);
+    (bid > 0. && ask >= bid && q >= 0. && r >= 0. && q + r > 0.).then(|| (q - r) / (q + r))
 }
 
 pub(crate) fn run(args: OfiArgs, db_path: Option<&std::path::Path>) -> Result<V> {
@@ -74,19 +90,13 @@ pub(crate) fn run(args: OfiArgs, db_path: Option<&std::path::Path>) -> Result<V>
         "Need at least 2 observations for OFI"
     );
 
-    let spreads_bps: Vec<f64> = loaded
-        .bars
-        .iter()
-        .filter_map(|b| match (b.bid, b.ask) {
-            (Some(bid), Some(ask)) if bid > 0.0 && ask >= bid => {
-                let mid = 0.5 * (bid + ask);
-                Some(((ask - bid) / mid) * 10_000.0)
-            }
-            _ => None,
-        })
-        .collect();
-
-    let ofi_steps = compute_ofi_series(&loaded.bars);
+    let spread = |b: &Bar| {
+        let (bid, ask) = (b.bid?, b.ask?);
+        (bid > 0. && ask >= bid).then(|| (ask - bid) * 20000. / (ask + bid))
+    };
+    let spreads_bps: Vec<_> = loaded.bars.iter().filter_map(spread).collect();
+    let latest_spread = loaded.bars.last().and_then(spread).map(round6);
+    let ofi_steps = compute_ofi_series(&loaded.bars, loaded.stats.step_sec);
     let valid_ofi: Vec<f64> = ofi_steps.iter().filter_map(|&v| v).collect();
 
     if valid_ofi.is_empty() {
@@ -115,7 +125,7 @@ pub(crate) fn run(args: OfiArgs, db_path: Option<&std::path::Path>) -> Result<V>
                 json!({
                     "count": spreads_bps.len(),
                     "mean_bps": round6(mean(&spreads_bps)),
-                    "latest_bps": round6(*spreads_bps.last().unwrap()),
+                    "latest_bps": latest_spread,
                 })
             },
             "hint": "OFI requires top-of-book bid, ask, bid_size, and ask_size (e.g. MBP-1/BBO CSV or JSONL with bid,ask,bid_size,ask_size columns).",
@@ -123,32 +133,15 @@ pub(crate) fn run(args: OfiArgs, db_path: Option<&std::path::Path>) -> Result<V>
         }));
     }
 
-    let w = (args.window as usize).min(valid_ofi.len());
-    let mut rolling_sums = Vec::with_capacity(valid_ofi.len());
-    for i in (w - 1)..valid_ofi.len() {
-        let sum: f64 = valid_ofi[i + 1 - w..=i].iter().sum();
-        rolling_sums.push(sum);
-    }
-    let latest_ofi = *valid_ofi.last().unwrap();
-    let latest_rolling = *rolling_sums.last().unwrap_or(&latest_ofi);
-    let roll_mean = mean(&rolling_sums);
+    let w = args.window as usize;
+    let series = rolling_ofi(&ofi_steps, w);
+    let rolling_sums: Vec<_> = series.iter().flatten().copied().collect();
+    let latest_rolling = series.last().copied().flatten();
     let roll_std = std_sample(&rolling_sums);
-    let latest_z = if roll_std > 1e-15 {
-        Some((latest_rolling - roll_mean) / roll_std)
-    } else {
-        None
-    };
-
-    // Depth imbalance (bid_size - ask_size) / (bid_size + ask_size)
-    let depth_imb: Vec<f64> = loaded
-        .bars
-        .iter()
-        .filter_map(|b| match (b.bid_size, b.ask_size) {
-            (Some(qb), Some(qa)) if qb + qa > 0.0 => Some((qb - qa) / (qb + qa)),
-            _ => None,
-        })
-        .collect();
-
+    let latest_z = latest_rolling
+        .filter(|_| roll_std > 1e-15)
+        .map(|x| (x - mean(&rolling_sums)) / roll_std);
+    let depth_imb: Vec<_> = loaded.bars.iter().filter_map(depth).collect();
     Ok(json!({
         "tool": "ofi",
         "available": true,
@@ -157,17 +150,17 @@ pub(crate) fn run(args: OfiArgs, db_path: Option<&std::path::Path>) -> Result<V>
         "series": loaded.stats,
         "window_bars": w,
         "valid_ofi_bars": valid_ofi.len(),
-        "latest_step_ofi": round6(latest_ofi),
-        "latest_rolling_ofi": round6(latest_rolling),
+        "latest_step_ofi": ofi_steps.last().copied().flatten().map(round6),
+        "latest_rolling_ofi": latest_rolling.map(round6),
         "latest_rolling_ofi_zscore": latest_z.map(round6),
         "mean_step_ofi": round6(mean(&valid_ofi)),
         "std_step_ofi": round6(std_sample(&valid_ofi)),
-        "latest_depth_imbalance": depth_imb.last().map(|&v| round6(v)),
+        "latest_depth_imbalance": loaded.bars.last().and_then(depth).map(round6),
         "mean_depth_imbalance": if depth_imb.is_empty() { None } else { Some(round6(mean(&depth_imb))) },
         "spread_bps": if spreads_bps.is_empty() { V::Null } else {
             json!({
                 "mean_bps": round6(mean(&spreads_bps)),
-                "latest_bps": round6(*spreads_bps.last().unwrap()),
+                "latest_bps": latest_spread,
             })
         },
         "warnings": loaded.warnings,
@@ -201,7 +194,7 @@ mod tests {
                 volume: None,
             },
         ];
-        let ofi = compute_ofi_series(&bars);
+        let ofi = compute_ofi_series(&bars, 1);
         assert_eq!(ofi[0], None);
         assert!((ofi[1].unwrap() - 21.0).abs() < 1e-9);
     }

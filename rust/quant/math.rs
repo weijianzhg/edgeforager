@@ -2,7 +2,7 @@
 //!
 //! Includes:
 //! - Log-gamma (Lanczos), regularized incomplete Beta $I_x(a, b)$ (Lentz CF),
-//!   and exact inverse Beta CDF for Bayesian credible intervals
+//!   and numerical inverse Beta CDF for Bayesian credible intervals
 //! - Normal CDF / two-sided p-value
 //! - Summary statistics, Spearman rank correlation (IC), autocorrelation
 //! - Rescaled-range (R/S) Hurst exponent and Lo-MacKinlay Variance Ratio
@@ -105,7 +105,7 @@ pub(crate) fn ln_gamma(z: f64) -> f64 {
 
 /// Continued fraction for regularized incomplete beta I_x(a, b) (Numerical Recipes / Lentz).
 fn beta_cf(a: f64, b: f64, x: f64) -> f64 {
-    const MAX_ITER: usize = 200;
+    const MAX_ITER: usize = 20_000;
     const EPS: f64 = 3.0e-12;
     const FPMIN: f64 = 1.0e-30;
 
@@ -147,10 +147,11 @@ fn beta_cf(a: f64, b: f64, x: f64) -> f64 {
         let del = d * c;
         h *= del;
         if (del - 1.0).abs() < EPS {
-            break;
+            return h;
         }
     }
-    h
+    // Never silently use an unconverged continued fraction.
+    f64::NAN
 }
 
 /// Regularized incomplete beta function I_x(a, b) = CDF of Beta(a, b) at x in [0, 1].
@@ -161,7 +162,10 @@ pub(crate) fn beta_cdf(x: f64, a: f64, b: f64) -> f64 {
     if x >= 1.0 {
         return 1.0;
     }
-    let ln_bt = ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b) + a * x.ln() + b * (1.0 - x).ln();
+    if a == b && x == 0.5 {
+        return 0.5;
+    }
+    let ln_bt = ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b) + a * x.ln() + b * (-x).ln_1p();
     let bt = ln_bt.exp();
     if x < (a + 1.0) / (a + b + 2.0) {
         (bt * beta_cf(a, b, x) / a).clamp(0.0, 1.0)
@@ -182,7 +186,11 @@ pub(crate) fn beta_quantile(p: f64, a: f64, b: f64) -> f64 {
     let mut hi = 1.0_f64;
     for _ in 0..80 {
         let mid = 0.5 * (lo + hi);
-        if beta_cdf(mid, a, b) < p {
+        let cdf = beta_cdf(mid, a, b);
+        if !cdf.is_finite() {
+            return f64::NAN;
+        }
+        if cdf < p {
             lo = mid;
         } else {
             hi = mid;
@@ -268,7 +276,7 @@ pub(crate) fn autocorr(xs: &[f64], lag: usize) -> Option<f64> {
 
 /// Lo-MacKinlay Variance Ratio VR(q) = Var(q-period return) / (q * Var(1-period return)).
 /// VR > 1 suggests positive serial correlation / trending; VR < 1 suggests mean reversion.
-pub(crate) fn variance_ratio(returns: &[f64], q: usize) -> Option<(f64, f64)> {
+pub(crate) fn variance_ratio(returns: &[f64], q: usize) -> Option<(f64, f64, Option<f64>)> {
     if q < 2 || returns.len() < q * 4 {
         return None;
     }
@@ -299,7 +307,16 @@ pub(crate) fn variance_ratio(returns: &[f64], q: usize) -> Option<(f64, f64)> {
     } else {
         0.0
     };
-    Some((vr, z))
+    // Lo-MacKinlay heteroskedasticity-consistent variance of the ratio.
+    let sq: Vec<_> = returns.iter().map(|x| (x - mu).powi(2)).collect();
+    let scale = sq.iter().sum::<f64>().powi(2);
+    let robust = (1..q)
+        .map(|lag| {
+            let weight = 2.0 * (1.0 - lag as f64 / q as f64);
+            weight.powi(2) * sq[lag..].iter().zip(&sq).map(|(a, b)| a * b).sum::<f64>() / scale
+        })
+        .sum::<f64>();
+    Some((vr, z, (robust > 0.).then(|| (vr - 1.) / robust.sqrt())))
 }
 
 /// Rescaled-range (R/S) Hurst exponent estimate over multiple sub-window sizes.
@@ -403,21 +420,19 @@ pub(crate) fn block_bootstrap_mean_ci(
         return (xs[0], xs[0]);
     }
     let b = block_len.clamp(1, n);
-    let n_blocks = n.div_ceil(b);
+    // Constant time per block, even for long overlapping horizons.
+    let mut prefix = Vec::with_capacity(2 * n + 1);
+    prefix.push(0.);
+    for &value in xs.iter().chain(xs) {
+        prefix.push(prefix.last().unwrap() + value);
+    }
     let mut rng = Rng64::new(seed);
     let mut means = Vec::with_capacity(n_boot);
     for _ in 0..n_boot {
         let mut sum = 0.0;
-        let mut count = 0usize;
-        for _ in 0..n_blocks {
+        for offset in (0..n).step_by(b) {
             let start = rng.next_usize(n);
-            for offset in 0..b {
-                if count == n {
-                    break;
-                }
-                sum += xs[(start + offset) % n];
-                count += 1;
-            }
+            sum += prefix[start + b.min(n - offset)] - prefix[start];
         }
         means.push(sum / n as f64);
     }
@@ -473,21 +488,6 @@ pub(crate) fn solve_linear(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<
     Some(x)
 }
 
-/// Invert a small symmetric positive-definite matrix (d x d) by solving A * e_j for each column.
-pub(crate) fn invert_matrix(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
-    let n = a.len();
-    let mut inv = vec![vec![0.0; n]; n];
-    for j in 0..n {
-        let mut e = vec![0.0; n];
-        e[j] = 1.0;
-        let col = solve_linear(a.to_vec(), e)?;
-        for i in 0..n {
-            inv[i][j] = col[i];
-        }
-    }
-    Some(inv)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -505,6 +505,14 @@ mod tests {
         assert!((hi - 0.763).abs() < 0.005, "hi={hi}");
         assert!((beta_cdf(lo, 69.0, 33.0) - 0.025).abs() < 1e-7);
         assert!((beta_cdf(hi, 69.0, 33.0) - 0.975).abs() < 1e-7);
+    }
+
+    #[test]
+    fn large_beta_matches_reference() {
+        let a = 10_000_001.;
+        assert_eq!(beta_cdf(0.5, a, a), 0.5);
+        assert!((beta_cdf(0.50001, a, a) - 0.5356349640537461).abs() < 2e-7);
+        assert!((beta_quantile(0.975, a, a) - 0.5002191306164044).abs() < 1e-9);
     }
 
     #[test]
@@ -531,12 +539,14 @@ mod tests {
     }
 
     #[test]
-    fn linear_solver_and_inverse_work() {
-        let a = vec![vec![4.0, 1.0], vec![1.0, 3.0]];
-        let inv = invert_matrix(&a).unwrap();
-        // Determinant = 11 -> inv = [[3/11, -1/11], [-1/11, 4/11]]
-        assert!((inv[0][0] - 3.0 / 11.0).abs() < 1e-10);
-        assert!((inv[0][1] + 1.0 / 11.0).abs() < 1e-10);
-        assert!((inv[1][1] - 4.0 / 11.0).abs() < 1e-10);
+    fn linear_solver_and_robust_variance_ratio_match_reference() {
+        let x = solve_linear(vec![vec![4., 1.], vec![1., 3.]], vec![1., 0.]).unwrap();
+        assert!((x[0] - 3. / 11.).abs() < 1e-10);
+        assert!((x[1] + 1. / 11.).abs() < 1e-10);
+        // Eight centered returns, sum of squares 30, adjacent squared
+        // products 148 and squared two-bar returns summing to 6.
+        let (vr, _, robust) = variance_ratio(&[1., -1., 2., -2., 3., -3., 1., -1.], 2).unwrap();
+        assert!((vr - 0.13333333333333333).abs() < 1e-10);
+        assert!((robust.unwrap() - (-2.137186834969645)).abs() < 1e-10);
     }
 }

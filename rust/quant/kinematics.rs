@@ -63,7 +63,7 @@ pub(crate) fn run(args: KinematicsArgs, db_path: Option<&std::path::Path>) -> Re
     let full_vol = std_sample(r);
     let vel_std = std_sample(&velocities);
     let vel_z = if vel_std > 1e-15 {
-        Some(latest_vel / vel_std)
+        Some((latest_vel - mean(&velocities)) / vel_std)
     } else {
         None
     };
@@ -75,22 +75,18 @@ pub(crate) fn run(args: KinematicsArgs, db_path: Option<&std::path::Path>) -> Re
         }
     }
 
-    let vr = variance_ratio(r, vr_q).map(|(ratio, z)| {
+    let vr = variance_ratio(r, vr_q).map(|(ratio, z, robust)| {
         json!({
             "q_bars": vr_q,
             "variance_ratio": round6(ratio),
-            "z_score": round6(z),
-            "p_value": round6(two_sided_normal_p(z)),
+            "robust_z_score": robust.map(round6),
+            "robust_p_value": robust.map(|v| round6(two_sided_normal_p(v))),
+            "homoskedastic_z_score": round6(z),
+            "homoskedastic_p_value": round6(two_sided_normal_p(z)),
         })
     });
 
     let hurst = hurst_rs(r);
-    let regime = match hurst {
-        Some(h) if h >= 0.58 => "persistent_trending",
-        Some(h) if h <= 0.42 => "mean_reverting",
-        Some(_) => "near_random_walk",
-        None => "insufficient_bars_for_hurst",
-    };
 
     let first_p = loaded.bars.first().unwrap().price;
     let last_p = loaded.bars.last().unwrap().price;
@@ -115,7 +111,7 @@ pub(crate) fn run(args: KinematicsArgs, db_path: Option<&std::path::Path>) -> Re
         "autocorrelation": acf,
         "variance_ratio": vr,
         "hurst_rs": hurst.map(round6),
-        "regime_hint": regime,
+        "hurst_caveat": "Descriptive R/S slope only. Finite samples and short memory can bias it. No regime or significance inferred.",
         "warnings": loaded.warnings,
     }))
 }

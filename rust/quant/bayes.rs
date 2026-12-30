@@ -1,10 +1,10 @@
 //! Bayesian inference primitives:
-//! 1. Beta-Bernoulli conjugate updater (`bayes beta`) for continuation/hit-rate
-//!    probabilities with exact credible intervals and P(p > threshold).
-//! 2. Online Bayesian ridge regression helper (`BayesianRidge`) used by both
-//!    `bayes` and `backtest` for strictly causal continuous-feature forecasting.
+//! 1. Beta-Bernoulli conjugate updater (`quant bayes`) for continuation/hit-rate
+//!    probabilities with equal-tail credible intervals and P(p > threshold).
+//! 2. Online Bayesian ridge regression helper (`BayesianRidge`) used by
+//!    `backtest` for strictly causal continuous-feature forecasting.
 
-use super::math::{beta_cdf, beta_quantile, invert_matrix, normal_cdf, round6, solve_linear};
+use super::math::{beta_cdf, beta_quantile, round6, solve_linear};
 use anyhow::{Result, ensure};
 use clap::Args;
 use serde_json::{Value as V, json};
@@ -51,13 +51,23 @@ pub(crate) fn run(args: BayesArgs) -> Result<V> {
 
     let a = args.prior_alpha + args.successes;
     let b = args.prior_beta + args.failures;
+    ensure!(
+        a.is_finite() && b.is_finite() && a + b <= 1e8,
+        "Posterior requires finite counts and total shape <= 100 million"
+    );
     let mean = a / (a + b);
     let var = (a * b) / ((a + b).powi(2) * (a + b + 1.0));
     let tail = 0.5 * (1.0 - args.credible);
     let lower = beta_quantile(tail, a, b);
     let upper = beta_quantile(1.0 - tail, a, b);
     let median = beta_quantile(0.5, a, b);
-    let prob_above = (1.0 - beta_cdf(args.threshold, a, b)).clamp(0.0, 1.0);
+    let prob_above = beta_cdf(1.0 - args.threshold, b, a);
+    ensure!(
+        [lower, upper, median, prob_above]
+            .iter()
+            .all(|v| v.is_finite()),
+        "Beta evaluation did not converge"
+    );
     let n = args.successes + args.failures;
 
     Ok(json!({
@@ -83,10 +93,10 @@ pub(crate) fn run(args: BayesArgs) -> Result<V> {
 ///   w ~ N(0, (1/lambda) * sigma^2 * I)
 ///   y_t | x_t, w ~ N(w^T x_t, sigma^2)
 /// Maintains sufficient statistics (X^T X + lambda*I) and (X^T y) incrementally
-/// so predictions at time t only ever use observations strictly resolved before t.
+/// so predictions at time t only ever use observations resolved by t.
 pub(crate) struct BayesianRidge {
     dim: usize,
-    lambda: f64,
+
     xtx: Vec<Vec<f64>>,
     xty: Vec<f64>,
     n: usize,
@@ -101,7 +111,7 @@ impl BayesianRidge {
         }
         Self {
             dim,
-            lambda: lambda.max(1e-6),
+
             xtx,
             xty: vec![0.0; dim],
             n: 0,
@@ -138,27 +148,27 @@ impl BayesianRidge {
         }
         let w = self.weights()?;
         let mu: f64 = w.iter().zip(x.iter()).map(|(a, b)| a * b).sum();
-        // Estimate residual variance sigma^2 = (y^T y - w^T X^T y) / max(1, n - dim)
-        let w_xty: f64 = w.iter().zip(self.xty.iter()).map(|(a, b)| a * b).sum();
-        let sse = (self.sum_y2 - w_xty).max(1e-12);
-        let sigma2 = sse / (self.n.saturating_sub(self.dim).max(1)) as f64;
-        // Predictive variance: sigma^2 * (1 + x^T (X^T X + lambda I)^(-1) x)
-        let quad = if let Some(inv) = invert_matrix(&self.xtx) {
-            let mut q = 0.0;
-            for i in 0..self.dim {
-                let mut row_dot = 0.0;
-                for j in 0..self.dim {
-                    row_dot += inv[i][j] * x[j];
-                }
-                q += x[i] * row_dot;
-            }
-            q.max(0.0)
-        } else {
-            1.0 / self.lambda
-        };
-        let pred_std = (sigma2 * (1.0 + quad)).max(1e-12).sqrt();
-        let prob_up = normal_cdf(mu / pred_std).clamp(0.001, 0.999);
-        Some((mu, prob_up))
+        // With w | variance ~ N(0, variance/lambda I) and the scale prior
+        // p(variance) proportional to 1/variance, integrating out both gives
+        // a Student t with n degrees of freedom and this squared scale.
+        let penalized_sse =
+            (self.sum_y2 - w.iter().zip(&self.xty).map(|(a, b)| a * b).sum::<f64>()).max(0.);
+        let solved = solve_linear(self.xtx.clone(), x.to_vec())?;
+        let leverage = x
+            .iter()
+            .zip(solved)
+            .map(|(a, b)| a * b)
+            .sum::<f64>()
+            .max(0.);
+        let df = self.n as f64;
+        let scale2 = penalized_sse * (1. + leverage) / df;
+        if scale2 == 0. {
+            return Some((mu, 0.5));
+        }
+        let z = mu / scale2.sqrt();
+        let tail = 0.5 * beta_cdf(df / (df + z * z), df / 2., 0.5);
+        let prob_up = if z < 0. { tail } else { 1. - tail };
+        prob_up.is_finite().then_some((mu, prob_up))
     }
 }
 
@@ -167,7 +177,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn beta_bernoulli_matches_chatgpt_example() {
+    fn beta_bernoulli_matches_reference() {
         let out = run(BayesArgs {
             successes: 68.0,
             failures: 32.0,

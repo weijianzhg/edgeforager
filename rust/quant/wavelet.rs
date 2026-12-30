@@ -26,10 +26,10 @@ pub(crate) struct WaveletArgs {
     /// Comma-separated scales (periods in bars, or seconds if --unit seconds)
     #[arg(long, value_delimiter = ',', default_values_t = vec![4.0, 8.0, 16.0, 32.0])]
     pub(crate) periods: Vec<f64>,
-    /// Interpret --periods as "bars" or "seconds" (converted via median_dt_sec)
+    /// Interpret --periods as "bars" or "seconds" (converted via step_sec)
     #[arg(long, default_value = "bars", value_parser = ["bars", "seconds"])]
     pub(crate) unit: String,
-    /// Wavelet cycles (omega_0 / (2*pi)); higher = sharper frequency, slower reaction
+    /// Dimensionless Morlet frequency (omega_0); higher = sharper frequency, slower reaction
     #[arg(long, default_value_t = 4.0)]
     pub(crate) cycles: f64,
     /// Optional JSONL path (e.g. /sandbox/workspace/wavelet.jsonl) to export per-bar features
@@ -49,7 +49,7 @@ impl CausalMorletKernel {
     pub(crate) fn new(period_bars: f64, cycles: f64) -> Self {
         let period = period_bars.max(2.0);
         let cycles = cycles.clamp(1.5, 12.0);
-        // Gaussian width sigma in bars so that ~cycles oscillations fit inside the envelope
+        // Gaussian width sigma in bars with omega * sigma = cycles
         let sigma = (cycles * period) / (2.0 * PI);
         // Causal half-window length: truncate at 2.5*sigma (capped to keep latency bounded)
         let len = ((2.5 * sigma).ceil() as usize).clamp(4, 2048);
@@ -139,18 +139,17 @@ pub(crate) fn compute_causal_wavelets(
         .iter()
         .map(|&p| CausalMorletKernel::new(p, cycles))
         .collect();
-    let warmup_bars = kernels
-        .iter()
-        .map(|k| k.len().saturating_sub(1))
-        .max()
-        .unwrap_or(0);
+    let warmup_bars = kernels.iter().map(|k| k.len()).max().unwrap_or(0);
     let n = returns.len();
     let mut energies = vec![vec![None; n]; kernels.len()];
     let mut real_parts = vec![vec![None; n]; kernels.len()];
     let mut phases = vec![vec![None; n]; kernels.len()];
     for (s, k) in kernels.iter().enumerate() {
         for i in 0..n {
-            if let Some((re, im)) = k.eval(returns, i) {
+            // The leading zero is padding, not an observed return.
+            if i >= k.len()
+                && let Some((re, im)) = k.eval(returns, i)
+            {
                 energies[s][i] = Some(re * re + im * im);
                 real_parts[s][i] = Some(re);
                 phases[s][i] = Some(im.atan2(re));
@@ -187,6 +186,12 @@ pub(crate) fn log_returns(bars: &[Bar]) -> Vec<f64> {
 
 pub(crate) fn run(args: WaveletArgs, db_path: Option<&std::path::Path>) -> Result<V> {
     ensure!(!args.periods.is_empty(), "Provide at least one period");
+    ensure!(
+        args.periods.len() <= 32
+            && args.periods.iter().all(|p| p.is_finite() && *p > 0.)
+            && (1.5..=12.).contains(&args.cycles),
+        "Use up to 32 finite positive periods and cycles in [1.5, 12]"
+    );
     let loaded = load_series(&args.source, db_path)?;
     ensure!(
         loaded.bars.len() >= 10,
@@ -196,14 +201,14 @@ pub(crate) fn run(args: WaveletArgs, db_path: Option<&std::path::Path>) -> Resul
 
     let mut warnings = loaded.warnings.clone();
     let periods_bars: Vec<f64> = if args.unit == "seconds" {
-        let dt = loaded.stats.median_dt_sec.max(1.0);
+        let dt = loaded.stats.step_sec as f64;
         args.periods
             .iter()
             .map(|&sec| {
                 let bars = sec / dt;
                 if bars < 2.0 {
                     warnings.push(format!(
-                        "Requested {sec}s period is below Nyquist for median_dt={dt:.1}s; clamped to 2 bars"
+                        "Requested {sec}s period is below Nyquist for step_sec={dt:.1}s; clamped to 2 bars"
                     ));
                 }
                 bars.max(2.0)
@@ -213,6 +218,13 @@ pub(crate) fn run(args: WaveletArgs, db_path: Option<&std::path::Path>) -> Resul
         args.periods.iter().map(|&p| p.max(2.0)).collect()
     };
 
+    ensure!(
+        !periods_bars
+            .iter()
+            .enumerate()
+            .any(|(i, p)| periods_bars[..i].contains(p)),
+        "Duplicate wavelet periods after conversion"
+    );
     let returns = log_returns(&loaded.bars);
     let ws = compute_causal_wavelets(&returns, &periods_bars, args.cycles);
 
@@ -232,18 +244,18 @@ pub(crate) fn run(args: WaveletArgs, db_path: Option<&std::path::Path>) -> Resul
             let mut scale_e = serde_json::Map::new();
             let mut scale_re = serde_json::Map::new();
             for (s, &p) in ws.periods_bars.iter().enumerate() {
-                let key = format!("p{:.1}", p);
+                let key = format!("p{p}");
                 if let Some(e) = ws.energies[s][i] {
-                    scale_e.insert(key.clone(), json!(round6(e)));
+                    scale_e.insert(key.clone(), json!(e));
                 }
                 if let Some(r) = ws.real_parts[s][i] {
-                    scale_re.insert(key, json!(round6(r)));
+                    scale_re.insert(key, json!(r));
                 }
             }
             let row = json!({
                 "ts": bar.ts,
                 "price": bar.price,
-                "log_return": round6(returns[i]),
+                "log_return": returns[i],
                 "energy": scale_e,
                 "wave_re": scale_re
             });
@@ -295,14 +307,14 @@ pub(crate) fn run(args: WaveletArgs, db_path: Option<&std::path::Path>) -> Resul
         }
         scale_summaries.push(json!({
             "period_bars": round6(p),
-            "approx_period_sec": round6(p * loaded.stats.median_dt_sec),
+            "approx_period_sec": round6(p * loaded.stats.step_sec as f64),
             "valid_bars": valid_n,
-            "mean_energy": round6(m),
-            "latest_energy": latest_e.map(round6),
+            "mean_energy": m,
+            "latest_energy": latest_e,
             "latest_energy_zscore": z.map(round6),
             "latest_energy_share": share.map(round6),
-            "latest_energy_delta": energy_delta.map(round6),
-            "latest_wave_re": ws.real_parts[s][last_idx].map(round6),
+            "latest_energy_delta": energy_delta,
+            "latest_wave_re": ws.real_parts[s][last_idx],
             "latest_phase_rad": ws.phases[s][last_idx].map(round6),
         }));
     }
