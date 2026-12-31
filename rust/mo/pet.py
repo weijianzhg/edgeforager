@@ -26,16 +26,12 @@ COLOURS = {"idle": "#99bfff", "busy": "#69f3d0", "rest": "#ffcf87"}
 
 
 class Scout:
-    """Lift the dashboard's scout out of the cube. Cache the short pose cycle."""
+    """Keep the dashboard cube fixed. Only pose the scout inside its glass lid."""
 
     def __init__(self, source):
-        svg = ET.parse(source).getroot()
-        self.root = ET.Element(svg.tag, viewBox="-335 -355 870 730")
-        self.root.append(svg.find("{*}defs"))
-        self.body = svg.find(".//*[@id='mo-float']")
-        self.body.set("transform", "translate(0 0)")
-        self.body.set("stroke", "none")
-        self.root.append(self.body)
+        self.root = ET.parse(source).getroot()
+        self.body = self.root.find(".//*[@id='mo-float']")
+        self.root.find(".//*[@id='mo-light']").set("display", "none")
         for node in self.body.findall(".//*[@class='lit']"):
             node.set("opacity", "0")
         for name in ("left", "right"):
@@ -83,11 +79,10 @@ class Scout:
 
     def draw(self, cr, pose, seconds):
         phase = seconds / (3.2 if pose == "busy" else 5)
-        bob = math.sin(phase * math.tau)
         viewport = Rsvg.Rectangle()
-        viewport.width, viewport.height = 137, 115
-        viewport.x = CENTRE - 68 + (15 if pose != "busy" else 0)
-        viewport.y = 3 + 5 * bob
+        viewport.width = viewport.height = 122
+        viewport.x = CENTRE - 61
+        viewport.y = 0
         self.frame(pose, int(phase * 32) % 32).render_document(cr, viewport)
 
 
@@ -154,7 +149,7 @@ def paint(cr, scout, status, seconds, detail, hover, demo):
 
 
 class Pet(Gtk.Window):
-    def __init__(self, scout, still, roam, demo):
+    def __init__(self, scout, still, demo):
         super().__init__(title="Mo · EdgeForager")
         self.scout = scout
         self.still = still or not self.get_settings().get_property("gtk-enable-animations")
@@ -186,9 +181,6 @@ class Pet(Gtk.Window):
         GLib.io_add_watch(sys.stdin, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, self.update_status)
         if not self.still:
             GLib.timeout_add(80, self.animate)
-            if roam and "Wayland" not in type(self.get_display()).__name__:
-                self.direction = -1
-                GLib.timeout_add(100, self.drift)
 
     def update_status(self, stream, condition):
         line = stream.readline()
@@ -203,15 +195,6 @@ class Pet(Gtk.Window):
     def animate(self):
         if self.status[0] != "rest":
             self.queue_draw()
-        return True
-
-    def drift(self):
-        if self.get_mapped() and self.status[0] == "busy" and not (self.hover or self.detail or self.press):
-            area = self.get_display().get_monitor_at_window(self.get_window()).get_workarea()
-            x, y = self.get_position()
-            if x <= area.x or x + WIDTH >= area.x + area.width:
-                self.direction = 1 if x <= area.x else -1
-            self.move(max(area.x, min(x + 2 * self.direction, area.x + area.width - WIDTH)), y)
         return True
 
     def draw_pet(self, _, cr):
@@ -259,6 +242,6 @@ if __name__ == "__main__":
     if not Gtk.init_check()[0]:
         sys.exit("Mo needs a graphical desktop. Run edgeforager mo from your desktop session.")
     pet = Pet(Scout(Path(__file__).with_name("mo.svg")), "--still" in sys.argv,
-              "--roam" in sys.argv, "--demo" in sys.argv)
+              "--demo" in sys.argv)
     pet.show_all()
     Gtk.main()

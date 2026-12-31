@@ -29,13 +29,27 @@ class Desktop(unittest.TestCase):
         self.assertNotEqual(render("busy", .8), busy)
         self.assertNotEqual(render("busy", detail=True), busy)
 
+    def test_glass_cube_stays_in_place(self):
+        # The opaque glass cube has a fixed outline, even as Mo changes pose.
+        def silhouette(pose, t):
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, WIDTH, HEIGHT)
+            SCOUT.draw(cairo.Context(surface), pose, t)
+            alpha = 3 if sys.byteorder == "little" else 0
+            return bytes(surface.get_data())[alpha::4]
+
+        outline = silhouette("idle", 0)
+        self.assertGreater(outline.count(255), 7000)
+        for pose, duration in [("idle", 5), ("busy", 3.2), ("rest", 0)]:
+            for step in range(32 if duration else 1):
+                self.assertEqual(silhouette(pose, duration * step / 32), outline)
+
     @unittest.skipUnless(Gtk.init_check()[0], "use xvfb-run or a desktop session")
     def test_window(self):
         # Keep the pipe open as the embedded launcher does.
         import os
         reader, writer = os.pipe()
         with os.fdopen(reader) as stream, os.fdopen(writer, "w") as out, patch("sys.stdin", stream):
-            pet = Pet(SCOUT, still=True, roam=False, demo=False)
+            pet = Pet(SCOUT, still=True, demo=False)
             pet.show_all()
             out.write('["busy","Reviewing","Checking the analysis"]\n')
             out.flush()

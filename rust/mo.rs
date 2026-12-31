@@ -14,12 +14,9 @@ pub struct Options {
     /// Cycle through simulated activity without reading the research profile
     #[arg(long)]
     demo: bool,
-    /// Disable animation and automatic movement
-    #[arg(long, conflicts_with = "roam")]
-    still: bool,
-    /// Drift along the desktop while working, where window positioning is supported
+    /// Disable animation inside the cube
     #[arg(long)]
-    roam: bool,
+    still: bool,
 }
 
 // Pose, compact caption and click detail. Never include job or profile strings.
@@ -110,9 +107,6 @@ impl Options {
         command.arg("-I").arg(script).stdin(Stdio::piped());
         if self.still {
             command.arg("--still");
-        }
-        if self.roam {
-            command.arg("--roam");
         }
         if self.demo {
             command.arg("--demo");

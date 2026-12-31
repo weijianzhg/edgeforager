@@ -67,7 +67,7 @@ enum Cmd {
     },
     /// Explore simulated markets and switch to an enabled Market Insights watch
     Demo(crate::demo::Options),
-    /// Float Mo on the desktop to follow local research
+    /// Show Mo in a glass cube on the desktop to follow local research
     #[cfg(analyst_host)]
     Mo(crate::mo::Options),
     /// Check the local analyst installation and explain how to fix problems

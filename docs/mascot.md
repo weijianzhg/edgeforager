@@ -13,7 +13,7 @@ The dashboard checks local activity while the tab is visible. It respects reduce
 
 ## Desktop pet
 
-![Simulated desktop preview of Mo floating, inspecting a scan and showing the current task on click](mo-desktop.gif)
+![Simulated desktop preview of Mo in a glass cube inspecting a scan and showing the current task on click](mo-desktop.gif)
 
 Run `edgeforager mo` in a graphical session on the research computer. Mo watches the same local profile as the analyst, even with the dashboard closed. Start research separately as usual. Closing Mo leaves the watcher alone.
 
@@ -26,9 +26,9 @@ Run `edgeforager mo` in a graphical session on the research computer. Mo watches
 
 Use an analyst build that includes this command. From source on Linux, try `cargo run --locked -- mo --demo`. On Mac, [build the analyst](macos.md#install-the-analyst-from-source) and run `./edgeforager mo --demo`.
 
-- **Try it** with `edgeforager mo --demo --roam`. The demo cycles through simulated work without reading a profile.
-- **Follow your watcher** with `edgeforager mo`. Mo floats in place, lifts a magnifying glass during research and rests when paused. Click to see the current task. Click again to return to the short label.
-- **Move Mo** by dragging. Add `--roam` to drift along the screen during work. Hover or open the detail to keep Mo in place. On Wayland use drag instead. Your window manager controls placement, transparency and whether Mo stays on top.
+- **Try it** with `edgeforager mo --demo`. The demo cycles through simulated work without reading a profile.
+- **Follow your watcher** with `edgeforager mo`. Mo stays inside the glass cube, lifts a magnifying glass during research and rests when paused. Click to see the current task. Click again to return to the short label.
+- **Drag the cube** to place it where you want it. It stays there until you drag it again. Your window manager controls transparency and whether Mo stays on top.
 - **Reduce motion** with `--still`. Mo also checks the GTK animation setting at launch.
 - **Quit** with the × that appears on hover, or press Escape with Mo focused. Nothing starts at login.
 
