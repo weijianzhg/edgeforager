@@ -1326,3 +1326,10 @@ body[data-configured="true"] .research-actions {
     margin-top: 6px;
   }
 }
+
+#files .line { flex-wrap: wrap; gap: 8px; }
+#file-limits, #file-list small { color: var(--muted); font-size: 13px; }
+#file-list { max-height: 400px; overflow: auto; margin: 20px 0; }
+#file-list > div { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
+#file-list span, #file-owner { overflow-wrap: anywhere; }
+#file-list small { display: block; margin-top: 4px; }

@@ -176,7 +176,7 @@ fn run() -> Result<()> {
     let timeout = job["timeout"].as_u64().context("Missing timeout")?;
     let role = job["role"].as_str().context("Unknown agent role")?;
     ensure!(
-        matches!(role, "analyst" | "research" | "validator"),
+        matches!(role, "analyst" | "research" | "documents" | "validator"),
         "Unexpected role"
     );
     if local && role != "validator" {
@@ -480,6 +480,7 @@ pub fn worker(args: &[String]) -> Result<()> {
             println!("{}", crate::research::validation::worker(&staged("job")?)?);
             Ok(())
         }
+        Some("documents") => crate::files::reader::run(args),
         Some("tools") => tools(&args[1..]),
         Some("process") => {
             let pids: Vec<_> = fs::read_dir("/proc")?

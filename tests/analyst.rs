@@ -2,6 +2,7 @@
 
 //! Verify the native guest, OpenClaw and a deterministic loopback model together.
 //! Run with cargo test --release --test analyst -- --ignored on an OpenShell host.
+mod common;
 use serde_json::{Value as V, json};
 use std::{fs, path::Path, process::Command, time::Duration};
 use tiny_http::{Header, Method, Response, Server};
@@ -588,4 +589,189 @@ fn failed_review_can_resume_without_repeating_research() {
     assert_eq!(board, read("board-1-1.json"));
     assert!(!study.join("pending-review.json").exists());
     assert!(!command(home, &retry).status.success());
+}
+
+#[test]
+#[ignore = "requires local OpenShell, document image and synthetic fixtures"]
+fn private_files_in_openshell() {
+    let server = Server::http(("127.0.0.1", 0)).unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let catalog = json!({"desk":{"vision":true,"role":"chat","backend":"external-openai","display_name":"synthetic","alias":"offline","base_url":format!("http://127.0.0.1:{port}"),"api_key":"host-only-marker","context_window":32768,"max_tokens":4096}});
+    fs::write(home.join("models.local.json"), catalog.to_string()).unwrap();
+    let fixtures = std::env::var("EDGEFORAGER_FILE_FIXTURES").expect("Generate fixtures first");
+    let sync = command(home, &["files", "sync", &fixtures]);
+    assert!(sync.status.success(), "{sync:?}");
+    let with_python = std::env::var("EDGEFORAGER_TEST_PYTHON").as_deref() == Ok("1");
+    let handle = std::thread::spawn(move || {
+        for turn in 0..5 {
+            let (req, data) = chat_request(&server);
+            let body = data.to_string();
+            match turn {
+                0 => {
+                    assert!(body.contains("agent-worker documents read"));
+                    let mut cmd = String::from(
+                        r#"set -e
+cd /sandbox/inputs
+test ! -w source-1.csv
+test ! -e source-7.txt
+test ! -e documents.py
+(
+    PATH=/nonexistent
+    /sandbox/agent agent-worker documents list
+    /sandbox/agent agent-worker documents inspect 2
+    /sandbox/agent agent-worker documents query 1 --start 2 --count-by A --sign B
+    /sandbox/agent agent-worker documents query 2 --sheet History --select C
+    for n in 1 2 3 4 5; do /sandbox/agent agent-worker documents read "$n"; done
+    /sandbox/agent agent-worker documents read 2 --sheet History --start 3
+    /sandbox/agent agent-worker documents read 6 --raw
+    /sandbox/agent agent-worker documents read 6 --delimiter '^'
+)"#,
+                    );
+                    if with_python {
+                        cmd.push_str(r#"
+python3 -I -c 'from pathlib import Path; print("parsed lots", int(Path("source-6.txt").read_text().split("^")[1]))'"#);
+                    }
+                    let args = json!({"command":cmd}).to_string();
+                    reply(
+                        req,
+                        json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_files","type":"function","function":{"name":"exec","arguments":args}}]}),
+                        "tool_calls",
+                    );
+                }
+                1 => {
+                    assert!(
+                        body.contains("SYNTHETIC")
+                            && body.contains("header_candidate")
+                            && body.contains("count_by")
+                            && body.contains("78,342.00")
+                            && body.contains("desk~lots|SAMPLE^17")
+                            && body.contains("parsed lots 17") == with_python
+                            && body.contains("2026-12-30 09:15:00")
+                            && body.contains("-17.25")
+                            && body.contains("hidden")
+                            && body.contains("Balances")
+                            && body.contains("=1+2")
+                            && body.matches("78342").count() >= 3,
+                        "Missing sandbox output: {body}"
+                    );
+                    let args = json!({"path":"/sandbox/inputs/source-3.png"}).to_string();
+                    reply(
+                        req,
+                        json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_image","type":"function","function":{"name":"read","arguments":args}}]}),
+                        "tool_calls",
+                    );
+                }
+                2 => {
+                    assert!(
+                        body.contains("data:image/png;base64,")
+                            || body.contains("data:image/jpeg;base64,"),
+                        "No inline image reached the configured local vision endpoint"
+                    );
+                    reply(
+                        req,
+                        json!({"role":"assistant","content":"Source 1 reports 43 units. Check for duplicate statements."}),
+                        "stop",
+                    );
+                }
+                3 => {
+                    let args = json!({"path":"/sandbox/inputs/challenge.json"}).to_string();
+                    reply(
+                        req,
+                        json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_challenge","type":"function","function":{"name":"read","arguments":args}}]}),
+                        "tool_calls",
+                    );
+                }
+                _ => {
+                    assert!(
+                        body.contains("43 units")
+                            && !body.contains("parsed lots 17")
+                            && !body.contains("78342")
+                            && !body.contains("SYNTHETIC")
+                            && !body.contains("data:image/")
+                    );
+                    reply(
+                        req,
+                        json!({"role":"assistant","content":"Check duplicate coverage."}),
+                        "stop",
+                    );
+                }
+            }
+        }
+    });
+    let setup = command(
+        home,
+        &[
+            "setup",
+            "--non-interactive",
+            "--model",
+            "desk",
+            "--markets",
+            "crypto",
+            "--no-decision-model",
+        ],
+    );
+    assert!(setup.status.success(), "{setup:?}");
+    let port = common::free_port().unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_edgeforager"));
+    cmd.env("EDGEFORAGER_HOME", home)
+        .env("EDGEFORAGER_ROOT", env!("CARGO_MANIFEST_DIR"))
+        .args(["dashboard", "--port", &port.to_string()]);
+    let dash =
+        common::DashboardHarness::from_command(cmd, format!("http://127.0.0.1:{port}")).unwrap();
+    let api = |payload: V| -> V {
+        dash.post_json("/api/files", &payload)
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .unwrap()
+    };
+    // A dashboard attachment must not enter even an "all" manual study.
+    let roster = dash.get_json("/api/summary").unwrap();
+    let owner = &roster["mandates"][0];
+    let uploads = api(
+        json!({"action":"add","mandate_id":owner["id"],"revision":owner["revision"],
+        "name":"unselected.txt","content":"ZXhjbHVkZWQ="}),
+    );
+    assert_eq!(uploads["files"].as_array().unwrap().len(), 1);
+    let study = command(
+        home,
+        &[
+            "research",
+            "--files",
+            "all",
+            "--question",
+            "Which entries overlap?",
+            "--trust-local-endpoint",
+        ],
+    );
+    assert!(study.status.success(), "{study:?}");
+    let reports = dash.get_json("/api/reports").unwrap();
+    assert!(reports.to_string().contains("Private file study"));
+    handle.join().unwrap();
+    let study = fs::read_dir(home.join("state/research"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let report = fs::read_to_string(study.join("report.json")).unwrap();
+    assert!(
+        !report.contains("parsed lots 17")
+            && !report.contains("78342")
+            && !report.contains("SYNTHETIC")
+            && !report.contains("data:image/")
+    );
+    let data: V = serde_json::from_str(&report).unwrap();
+    assert_eq!(
+        data["discovery"]["private_files"].as_array().unwrap().len(),
+        6
+    );
+    assert_eq!(
+        data["contributions"][0]["runtime"]["agent_runtime"],
+        "openshell-b"
+    );
+    assert_eq!(data["review"]["runtime"]["agent_runtime"], "openshell-c");
 }

@@ -23,6 +23,8 @@ mod doctor;
 mod evidence;
 mod feed;
 #[cfg(analyst_host)]
+mod files;
+#[cfg(analyst_host)]
 mod insights;
 mod live;
 #[cfg(analyst_host)]

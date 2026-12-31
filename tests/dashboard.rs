@@ -97,7 +97,12 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         .split("id=\"profile-heading\"")
         .next()
         .unwrap();
-    for tab in ["Instructions", "Data feeds", "Scan schedule"] {
+    for tab in [
+        "Instructions",
+        "Data feeds",
+        "Scan schedule",
+        "Private files",
+    ] {
         assert!(scope.contains(&format!(">{tab}</a>")));
     }
     assert!(!scope.contains("Working hours") && !scope.contains("Alerts"));
@@ -122,6 +127,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         "Source.woff2",
         "style.css",
         "app.js",
+        "files.js",
         "feed-catalog.js",
         "activity.js",
         "swarm.js",
@@ -917,5 +923,81 @@ fn validate_yahoo_period_before_creating_or_editing_a_mandate() -> Result<()> {
     edit["revision"] = old["revision"].clone();
     dash.post_json("/api/mandates", &edit)?.error_for_status()?;
     assert_eq!(roster(&dash)?[1], saved);
+    Ok(())
+}
+
+#[test]
+fn private_files_require_origin_and_session_and_never_return_bytes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    setup_custom_profile(dir.path())?;
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    assert!(!dash.html.contains("file-question") && !dash.html.contains("file-study"));
+    let path = "/api/files";
+    let owner = &roster(&dash)?[0];
+    let upload = json!({"action":"add","name":"account.txt","content":"U0VDUkVU",
+        "mandate_id":owner["id"],"revision":owner["revision"]});
+    assert_eq!(
+        dash.post_with_headers(path, &dash.url, "bad", &upload)?
+            .status(),
+        400
+    );
+    assert_eq!(
+        dash.post_with_headers(path, "https://untrusted.invalid", &dash.token, &upload)?
+            .status(),
+        400
+    );
+    let body = dash.post_json(path, &upload)?.error_for_status()?.text()?;
+    assert!(!body.contains("SECRET") && !body.contains("U0VDUkVU"));
+    let file = &serde_json::from_str::<Value>(&body)?["files"][0];
+    for invalid in [
+        json!({"action":"list"}),
+        json!({"action":"list","mandate_id":"unknown","revision":owner["revision"]}),
+        json!({"action":"add","mandate_id":owner["id"],"revision":"stale","name":"invalid.txt","content":"QQ=="}),
+        json!({"action":"sync","mandate_id":owner["id"],"revision":owner["revision"],"folder":"/tmp"}),
+        json!({"action":"study","mandate_id":owner["id"],"revision":owner["revision"],"ids":file["id"],"question":"read everything"}),
+    ] {
+        assert_eq!(dash.post_json(path, &invalid)?.status(), 400);
+    }
+    let copy: Value = dash
+        .post_json(
+            "/api/mandates",
+            &json!({
+                "action":"create","from":owner["id"],"revision":owner["revision"],
+                "name":"Same feeds","question":"Compare readings"
+            }),
+        )?
+        .error_for_status()?
+        .json()?;
+    let mut request = json!({"mandate_id":copy["id"],"revision":copy["revision"],"action":"list"});
+    let empty: Value = dash.post_json(path, &request)?.error_for_status()?.json()?;
+    assert_eq!(empty["files"], json!([]));
+    request["action"] = json!("remove");
+    request["id"] = file["id"].clone();
+    assert_eq!(dash.post_json(path, &request)?.status(), 400);
+    let mut second = upload.clone();
+    second["mandate_id"] = copy["id"].clone();
+    second["revision"] = copy["revision"].clone();
+    second["content"] = json!("QQ==");
+    let other: Value = dash.post_json(path, &second)?.error_for_status()?.json()?;
+    assert_ne!(other["files"][0]["id"], file["id"]);
+    assert_eq!(other["files"][0]["bytes"], 1);
+    assert!(
+        !dash
+            .get_json("/api/summary")?
+            .to_string()
+            .contains("account.txt")
+    );
+    dash.post_json(
+        "/api/mandates",
+        &json!({"action":"delete","id":copy["id"],"revision":copy["revision"]}),
+    )?
+    .error_for_status()?;
+    assert_eq!(dash.post_json(path, &second)?.status(), 400);
+    assert_eq!(fs::read_dir(dir.path().join("private_files"))?.count(), 1);
+    let removed: Value = dash
+        .post_json(path, &json!({"mandate_id":owner["id"],"revision":owner["revision"],"action":"remove","id":file["id"]}))?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(removed["files"], json!([]));
     Ok(())
 }

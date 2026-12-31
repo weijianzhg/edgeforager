@@ -52,8 +52,8 @@ fn local_gateway(status: &V) -> Result<String> {
 
 // The collector, analyst and verifier must use the same gateway, even if
 // another terminal changes the active OpenShell profile during a scan.
-fn pinned_gateway() -> Result<&'static str> {
-    static ENDPOINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static ENDPOINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+pub(super) fn pinned_gateway() -> Result<&'static str> {
     if let Some(url) = ENDPOINT.get() {
         return Ok(url);
     }
@@ -80,7 +80,7 @@ impl std::fmt::Display for GatewayUnavailable {
 pub(crate) fn openshell(seconds: u64) -> Result<Command> {
     let mut cmd = cli(seconds);
     cmd.stdin(Stdio::null());
-    if cfg!(target_os = "macos") || docker_enabled() {
+    if cfg!(target_os = "macos") || docker_enabled() || ENDPOINT.get().is_some() {
         cmd.env_remove("OPENSHELL_GATEWAY_INSECURE").env(
             "OPENSHELL_GATEWAY_ENDPOINT",
             pinned_gateway().context(GatewayUnavailable)?,
@@ -187,6 +187,7 @@ fn openclaw_release_matches_vm_wsl_and_ec2() {
 
 pub(super) struct Sandbox {
     pub name: String,
+    pub(super) has_files: bool,
     pub(super) review: Option<review::Review>,
 }
 impl Drop for Sandbox {
@@ -198,23 +199,36 @@ impl Drop for Sandbox {
 }
 impl Sandbox {
     pub fn create() -> Result<Self> {
-        Self::launch("b")
+        Self::launch("b", agent_image(docker_enabled()))
     }
     pub fn validator() -> Result<Self> {
-        Self::launch("c")
+        Self::launch("c", agent_image(docker_enabled()))
     }
-    fn launch(role: &str) -> Result<Self> {
+    pub fn documents() -> Result<Self> {
+        // No fallback to an image without the offline document tools.
+        let image = if docker_enabled() {
+            "localhost/edgeforager-documents:2026.12.22".to_owned()
+        } else {
+            let path = crate::home().join("documents-2026.12.22.tar");
+            ensure!(
+                path.is_file(),
+                "Prepare the offline file image with deploy/documents.sh first"
+            );
+            path.canonicalize()?
+                .to_str()
+                .context("Invalid image path")?
+                .to_owned()
+        };
+        let sb = Self::launch("b", &image)?;
+        sb.exec(&["sh","-ec","test $(id -u) != 0 && test -x /usr/bin/tesseract && test -x /usr/bin/pdftotext && test -x /usr/bin/pdftoppm && test -x /usr/bin/timeout"])?;
+        Ok(sb)
+    }
+    fn launch(role: &str, image: &str) -> Result<Self> {
         let name = format!("ef-{role}-{}", hex::encode(rand::random::<[u8; 7]>()));
         let policy = root().join("policies/agent.yaml");
         let out = openshell(360)?
             .args([
-                "sandbox",
-                "create",
-                "--name",
-                &name,
-                "--from",
-                agent_image(docker_enabled()),
-                "--policy",
+                "sandbox", "create", "--name", &name, "--from", image, "--policy",
             ])
             .arg(policy)
             .args([
@@ -232,7 +246,11 @@ impl Sandbox {
         if !out.status.success() && !matches!(out.status.code(), None | Some(124 | 137)) {
             bail!("OpenShell creation rejected ({})", out.status);
         }
-        let sb = Sandbox { name, review: None };
+        let sb = Sandbox {
+            name,
+            review: None,
+            has_files: false,
+        };
         ensure!(out.status.success(), "OpenShell creation timed out");
         let status: V = serde_json::from_slice(&shell(&[
             "policy", "get", "--full", "-o", "json", &sb.name,
@@ -273,20 +291,38 @@ impl Sandbox {
     }
     // Only a clean worker can receive held-out evidence. Never reuse a
     // workspace in which an OpenClaw session could have changed files.
-    pub fn verify(job: &V) -> Result<V> {
+    pub fn verify(job: &V, workbook: Option<&crate::files::Workbook<'_>>) -> Result<V> {
+        if workbook.is_some() {
+            pinned_gateway()?;
+        }
         let sb = Self::validator()?;
         let temp = tempfile::tempdir()?;
         let inputs = temp.path().join("inputs");
         fs::create_dir(&inputs)?;
         crate::save_json(inputs.join("job.json"), job)?;
+        let expected = if let Some(book) = workbook {
+            sb.network()?;
+            Some(book.stage(&inputs)?)
+        } else {
+            None
+        };
         sb.stage(&inputs)?;
+        let evidence = if let Some(expected) = expected {
+            // No model or analyst commands have executed in this clean C.
+            let raw = sb.exec(&[WORKER, "agent-worker", "documents", "portfolio", "1"])?;
+            ensure!(raw.len() <= 4097, "Oversized verifier receipt");
+            let receipt: crate::files::reader::portfolio::Receipt = serde_json::from_slice(&raw)?;
+            receipt.verified(&expected)?
+        } else {
+            V::Null
+        };
         let bytes = sb.exec(&[WORKER, "agent-worker", "validate"])?;
         let answer: V = serde_json::from_slice(&bytes)?;
         ensure!(
             answer == crate::research::validation::worker(job)?,
             "OpenShell C disagrees with the host"
         );
-        Ok(json!({"sandbox":sb.name,"result":answer}))
+        Ok(json!({"sandbox":sb.name,"result":answer,"workbook":evidence}))
     }
     fn probe(&self, cmd: &str) -> Result<V> {
         let mut data: V = serde_json::from_slice(&self.exec(&[WORKER, "agent-worker", cmd])?)?;
@@ -352,6 +388,15 @@ impl Sandbox {
         );
         let session = Uuid::new_v4().to_string();
         let mut cfg = config(&model.spec, model.provider());
+        // Only a private document study may opt a trusted loopback model into
+        // inline images. The independent reviewer and normal scans stay text-only.
+        let vision = role == "documents"
+            && model.spec["backend"] == "external-openai"
+            && model.spec["vision"] == true;
+        if vision {
+            cfg["models"]["providers"][model.provider()]["models"][0]["input"] =
+                json!(["text", "image"]);
+        }
         if role == "validator" {
             cfg["tools"]["allow"] = json!(["read"]);
         }
@@ -383,6 +428,7 @@ impl Sandbox {
         let mut trace = trace::Trace::default();
         let mut helpers = std::collections::HashMap::new();
         let mut completed = 0;
+        let mut turn = completion::Turn::new(&model.spec, role, self.has_files);
         let mut probes = json!({});
         let mut limits = false;
         let mut review_input = None;
@@ -403,9 +449,12 @@ impl Sandbox {
                 frame if frame == "chat" || frame.starts_with("chat:") => {
                     let actor = frame.strip_prefix("chat:").unwrap_or(&session);
                     ensure!(Uuid::parse_str(actor).is_ok(), "Invalid session label");
-                    ensure!(completed < 32, "Exceeded OpenShell request budget");
                     let mut chat: V = serde_json::from_slice(&body)?;
-                    limits |= check_chat(&chat)?;
+                    limits |= if vision {
+                        check_document_chat(&chat, true)?
+                    } else {
+                        check_chat(&chat)?
+                    };
                     // Use greedy decoding for structured verification on managed local models.
                     if role == "validator" && model.spec["backend"] == "llama-server" {
                         chat["temperature"] = json!(0);
@@ -424,7 +473,7 @@ impl Sandbox {
                     let requested = Instant::now();
                     // Helper IDs are scoped to the current turn. A repeated
                     // request from the same session keeps the same ordinal.
-                    let request = || model.chat(chat, time);
+                    let request = || turn.request(chat, time, |data, left| model.chat(data, left));
                     let response = match active.as_deref_mut() {
                         Some(marker) if actor != session => {
                             let next = helpers.len() + 1;
@@ -478,6 +527,9 @@ impl Sandbox {
             probes["network"] = self.network()?;
         }
         let mut runtime = json!({"sandbox":self.name,"agent_runtime":if role=="validator" {"openshell-c"} else {"openshell-b"},"model_id":model.spec["id"],"model_alias":model.spec["alias"],"provider":model.provider(),"backend":model.spec["backend"],"fallback_used":false,"tools":tools,"session_id":session,"limits_result_seen":limits});
+        if turn.retried {
+            runtime["retried_output_limit"] = json!(true);
+        }
         if model.spec["region"].is_string() {
             runtime["region"] = model.spec["region"].clone();
         }

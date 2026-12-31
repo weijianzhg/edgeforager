@@ -761,6 +761,18 @@ const reports = (() => {
     add(meta, "span", "Exploratory", "tag");
     add(detail, "h3", data.automatic ? "WETH/USDC price gaps" : title(data));
     if (data.question) add(detail, "p", data.question);
+    if (Array.isArray(r.discovery?.private_files)) {
+      heading("Selected evidence");
+      for (const file of r.discovery.private_files) {
+        add(detail, "p", file.file + " · Library ID " + file.id);
+      }
+      heading("Analyst notes");
+      for (const n of r.contributions) notes(add(detail, "div", null, "analyst-notes"), n);
+      add(detail, "small", "The reviewer saw the drafts and source list. Check amounts against original statements, especially OCR results.");
+      review(r);
+      disclosure(detail, "Full report JSON", r);
+      return;
+    }
     if (r.panel) return panel(r);
     if (data.trigger_card_id)
       add(detail, "a", "View the triggering decision →", "report-link").href = path(data.trigger_card_id);

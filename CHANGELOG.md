@@ -4,6 +4,8 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+- Attach [private files](docs/private-files.md) to one research mandate in OpenShell. Terminal studies and folder sync use a separate library.
+
 - Build a standalone Pi extension archive with `node integrations/pi/pack.mjs`. It uses the same adapter as the analyst CLI.
 - [Bring Mo to your desktop](docs/mascot.md#desktop-pet) with `edgeforager mo`. Close the terminal once the cube appears. Click Mo to start, pause or resume research and open the dashboard.
 

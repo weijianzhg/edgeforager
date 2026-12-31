@@ -189,7 +189,7 @@ impl Run {
             anyhow::bail!("Sandbox validation requires the private analyst and OpenShell");
             #[cfg(analyst_host)]
             {
-                let checked = analyst::verify_in_c(&job)?;
+                let checked = analyst::verify_in_c(&job, None)?;
                 record["sandbox"] = checked["sandbox"].clone();
                 checked["result"].clone()
             }

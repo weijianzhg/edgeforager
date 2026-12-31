@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/mo.js"></script>
     <script defer src="/timeline.js"></script>
+    <script defer src="/files.js"></script>
     <script defer src="/reports.js"></script>
     <script defer src="/validation.js"></script>
     <script defer src="/research-status.js"></script>
@@ -96,6 +97,7 @@
             <a href="#/private">Instructions</a>
             <a href="#/collection">Data feeds</a>
             <a href="#/schedule">Scan schedule</a>
+            <a href="#/files">Private files</a>
           </div>
           <div class="mandate-controls">
             <button type="button" id="mandate-toggle"></button>
@@ -173,6 +175,22 @@
             <div id="aws-commands"></div>
             <small id="command-note">Run commands in a second terminal on the same host, in the same checkout and profile. <a href="#/system">Check activity</a></small>
           </article>
+        </section>
+        <section id="files" hidden>
+          <div class="line">
+            <h2>Private files <small id="file-count"></small></h2>
+            <button id="file-add" class="primary" type="button" disabled>Upload files</button>
+          </div>
+          <input hidden id="file-picker" type="file" multiple accept=".csv,.tsv,.xlsx,.json,.jsonl,.pdf,.txt,.md,.png,.jpg,.jpeg" />
+          <p id="file-owner"></p>
+          <p id="file-guidance" hidden>
+            Use <a class="report-link" href="#/private">Instructions</a> to tell the agent what to check.
+            Uploading the same name replaces the file. Saved findings may contain private details.
+          </p>
+          <div id="file-list"></div>
+          <p id="file-status" role="status"></p>
+          <p id="file-limits" hidden>CSV, TSV, Excel (.xlsx), JSON, JSONL, text, Markdown, PDF, PNG or JPEG · 10 MiB per file · 64 files and 40 MiB per mandate.
+            Scans require a managed local model. PDFs and images also require the offline document image.</p>
         </section>
         <section id="hours" hidden>
           <h2>Working hours</h2>

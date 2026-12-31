@@ -604,6 +604,9 @@ fn summary(limit: usize, act: V) -> Result<V> {
     )
 }
 fn update(path: &str, data: &V) -> Result<V> {
+    if path == "/api/files" {
+        return crate::files::api(data);
+    }
     if path == "/api/refresh-quotes" {
         ensure!(
             data == &json!({}),
@@ -735,6 +738,7 @@ async fn handler(
             && !(matches!(
                 path.as_str(),
                 "/api/alerts"
+                    | "/api/files"
                     | "/api/refresh-quotes"
                     | "/api/collection"
                     | "/api/preview"
@@ -750,16 +754,20 @@ async fn handler(
         {
             return Err(HttpError::new(400, "Invalid local request"));
         }
-        const MAX_BODY: usize = 32768;
+        let max_body = if path == "/api/files" {
+            crate::files::MAX_FILE.div_ceil(3) * 4 + 2048
+        } else {
+            32768
+        };
         if !header("Content-Length")
             .parse::<usize>()
-            .is_ok_and(|n| n <= MAX_BODY)
+            .is_ok_and(|n| n <= max_body)
         {
             return Err(HttpError::new(400, "Settings too large"));
         }
         let body = tokio::time::timeout(
             Duration::from_secs(10),
-            Limited::new(req.into_body(), MAX_BODY).collect(),
+            Limited::new(req.into_body(), max_body).collect(),
         )
         .await
         .map_err(|_| HttpError::new(408, "Request timed out"))?
@@ -843,6 +851,7 @@ fn route(
         "/feed-catalog.js" => {
             Reply::asset("text/javascript", include_bytes!("web/feed-catalog.js"))
         }
+        "/files.js" => Reply::asset("text/javascript", include_bytes!("web/files.js")),
         "/app.js" => Reply::asset("text/javascript", include_bytes!("web/app.js")),
         "/timeline.js" => Reply::asset("text/javascript", include_bytes!("web/timeline.js")),
         "/reports.js" => Reply::asset("text/javascript", include_bytes!("web/reports.js")),

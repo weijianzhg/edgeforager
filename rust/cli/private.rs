@@ -11,6 +11,9 @@ mod onboarding;
 
 #[derive(Subcommand)]
 pub(super) enum Cmd {
+    /// Manage private documents for opt-in local studies
+    #[command(subcommand)]
+    Files(crate::files::Command),
     /// Set up a local profile, private mandate, model and optional notifications
     #[command(alias = "init")]
     Setup(Box<Setup>),
@@ -410,6 +413,7 @@ pub(super) fn run(command: Cmd) -> Result<()> {
         None
     };
     match command {
+        Cmd::Files(c) => crate::files::run(c)?,
         Cmd::Setup(a) => setup(*a)?,
         Cmd::Alerts(a) => decisions::telegram::command(a)?,
         Cmd::Config(Config::Collection(c)) => c.run()?,

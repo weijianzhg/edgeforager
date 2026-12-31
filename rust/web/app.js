@@ -422,7 +422,7 @@ function showTab(name) {
   if (name !== "reviews" && !sections.some((s) => s.id === name)) name = "findings";
   const previousPage = document.body.dataset.page;
   document.body.dataset.page = name;
-  $("mandate-panel").hidden = !["private", "collection", "schedule"].includes(name);
+  $("mandate-panel").hidden = !["private", "collection", "schedule", "files"].includes(name);
   if (!$("mandate-panel").hidden && $("mandate-list").scrollWidth > $("mandate-list").clientWidth) {
     $("mandate-list").scrollLeft = $("mandate-list").querySelector('[aria-pressed="true"]')?.offsetLeft || 0;
   }
@@ -433,6 +433,9 @@ function showTab(name) {
     validation.open();
   } else if ($("validation").open) $("validation").close();
   showAlerts(name === "alerts");
+  if (name === "files" || previousPage === "files") {
+    showPrivateFiles(name === "files" && hasProfile ? selected : null);
+  }
   if (name === "reviews" || name === "findings") {
     loadFindings(previousPage === "reports" ? findingPage : 1);
   }
@@ -634,6 +637,7 @@ function drawMandates() {
 function chooseMandate(m) {
   if (selected?.id !== m.id && $("message").dataset.savedEditor) message("");
   selected = m;
+  if (document.body.dataset.page === "files") showPrivateFiles(hasProfile ? m : null);
   try { sessionStorage.setItem(selectionKey, m.id); } catch { /* Storage is optional. */ }
   $("mandate-search").value = "";
   instructions = m.question;
@@ -732,7 +736,7 @@ $("mandate-toggle").onclick = async () => {
   } catch (err) { message(err.message, true); }
 };
 $("mandate-delete").onclick = async () => {
-  if (!confirm("Delete " + selected.name + " and its feed settings? Saved findings and evidence will remain.")) return;
+  if (!confirm("Delete " + selected.name + " and its feed settings and private uploads? Saved findings will remain.")) return;
   try { await changeMandate("delete"); message("Mandate deleted."); }
   catch (err) { message(err.message, true); }
 };
