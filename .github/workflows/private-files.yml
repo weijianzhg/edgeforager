@@ -1,0 +1,60 @@
+name: Private files in OpenShell
+on:
+  pull_request:
+    paths:
+      - 'rust/files.rs'
+      - 'rust/files/**'
+      - 'tests/private_files*'
+      - 'deploy/documents.sh'
+      - '.github/workflows/private-files.yml'
+permissions:
+  contents: read
+concurrency:
+  group: private-files-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  openshell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      EDGEFORAGER_OPENSHELL_DOCKER: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start a local Docker-backed OpenShell gateway
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/ai-openshell/openshell/releases/download/v0.1.12/openshell_0.1.12-1_amd64.deb -o "$RUNNER_TEMP/openshell.deb"
+          echo "569556584c17f2a4e79a99ccf2ab0699a513819f640913b204715966ff1d7384  $RUNNER_TEMP/openshell.deb" | sha256sum -c -
+          dpkg-deb -x "$RUNNER_TEMP/openshell.deb" "$RUNNER_TEMP/openshell"
+          export PATH="$RUNNER_TEMP/openshell/usr/bin:$PATH"
+          echo "$RUNNER_TEMP/openshell/usr/bin" >> "$GITHUB_PATH"
+          export OPENSHELL_COMPUTE_DRIVER=docker OPENSHELL_BIND_ADDRESS=127.0.0.1
+          export OPENSHELL_LOCAL_TLS_DIR="$HOME/.local/state/openshell/tls"
+          umask 077
+          openshell-gateway config preflight
+          openshell-gateway generate-certs --output-dir "$OPENSHELL_LOCAL_TLS_DIR" --server-san host.openshell.internal
+          openshell-gateway > "$RUNNER_TEMP/gateway.log" 2>&1 &
+          for i in {1..120}; do
+            if ss -Hltn 'sport = :17670' | grep -q '127.0.0.1:17670'; then
+              openshell gateway add --name openshell --local https://127.0.0.1:17670 && break
+            fi
+            sleep 2
+          done
+          openshell status || { tail -40 "$RUNNER_TEMP/gateway.log"; exit 1; }
+      - name: Prepare sandbox images and synthetic statements
+        run: |
+          docker build --network=none --tag localhost/edgeforager-openclaw:2026.12.22 - <<'DOCKERFILE'
+          FROM ghcr.io/openclaw/openclaw:2026.12.22@sha256:dd00c94d73eb53d490a149841f0f4dd09781b3cc0f2ce282f9a89f404b75ce20
+          WORKDIR /sandbox
+          DOCKERFILE
+          ./deploy/documents.sh
+          sudo apt-get update
+          sudo apt-get install -y python3-pil python3-openpyxl fonts-dejavu-core
+          /usr/bin/python3 tests/private_files_fixture.py "$RUNNER_TEMP/fixtures"
+      - name: Exercise OpenClaw document tools and the independent reviewer
+        run: |
+          rustup update stable --no-self-update && rustup default stable
+          EDGEFORAGER_FILE_FIXTURES="$RUNNER_TEMP/fixtures" cargo test --locked --test analyst private_files_in_openshell -- --ignored --nocapture
