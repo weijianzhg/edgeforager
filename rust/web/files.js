@@ -1,64 +1,57 @@
 "use strict";
-// No path picker on the server. Browsers only supply bytes from the local user.
-function showPrivateFiles() {
-  const panel = $("files"), list = $("file-list"), picker = $("file-picker");
-  if (panel.refreshFiles) return panel.refreshFiles();
-  const selected = new Set();
-  let busy = false, running = false, poll;
-  function controls() {
-    for (const button of panel.querySelectorAll("button")) button.disabled = busy;
-    $("file-study").disabled = busy || running || !selected.size || !$("file-question").value.trim();
-  }
+// Each view owns its picker, requests and callbacks. A late read or response
+// must never change the target mandate or paint another mandate's files.
+let fileView;
+function showPrivateFiles(mandate) {
+  const view = fileView = {};
+  const list = $("file-list"), add = $("file-add"), status = $("file-status");
+  const picker = $("file-picker").cloneNode(false);
+  $("file-picker").replaceWith(picker);
+  list.replaceChildren();
+  add.disabled = true;
+  add.onclick = null;
+  $("file-count").textContent = "";
+  $("file-guidance").hidden = $("file-limits").hidden = true;
+  $("file-owner").textContent = mandate ? "" : "Set up a research mandate to attach files.";
+  status.textContent = "";
+  if (!mandate) return;
+
+  const scope = {mandate_id: mandate.id, revision: mandate.revision};
+  let allowed = false;
   function render(data) {
-    running = data.study === "running";
-    $("file-progress").textContent = ({
-      running: "Study in progress. You can leave this tab.",
-      complete: "Study complete. Open Reports to see the review.",
-      failed: "Study failed. Check working hours, model, document image and OpenShell. Run from the terminal for diagnostics.",
-    })[data.study] || "";
-    clearTimeout(poll);
-    if (running) poll = setTimeout(() => { if (!panel.hidden) panel.refreshFiles(); }, 5000);
-    $("file-count").textContent = "Library · " + data.files.length;
-    $("file-sync").hidden = !data.linked;
-    for (const id of selected) if (!data.files.some(file => file.id === id)) selected.delete(id);
+    allowed = data.allowed;
+    $("file-owner").textContent = allowed
+      ? "Only the research agent for “" + mandate.name + "” receives these files in OpenShell, starting with its next scan."
+      : "“" + mandate.name + "” does not run a customizable OpenShell analyst. Choose a research mandate with market feeds to attach files.";
+    $("file-guidance").hidden = $("file-limits").hidden = !allowed;
+    $("file-count").textContent = data.files.length || "";
     list.replaceChildren();
-    if (!data.files.length) list.textContent = "Add a statement or screenshot to get started.";
     for (const file of data.files) {
-      const row = document.createElement("div"), label = document.createElement("label");
-      const check = document.createElement("input"), info = document.createElement("small");
-      check.type = "checkbox";
-      check.checked = selected.has(file.id);
-      check.onchange = () => {
-        if (check.checked) selected.add(file.id);
-        else selected.delete(file.id);
-        controls();
-      };
-      const text = document.createElement("span");
+      const row = document.createElement("div"), text = document.createElement("span");
+      const info = document.createElement("small"), remove = document.createElement("button");
       text.textContent = file.name;
-      info.textContent = (file.synced ? "Folder" : "Upload") + " · " +
-        Math.ceil(file.bytes / 1024) + " KiB · " + new Date(file.imported).toLocaleString();
+      info.textContent = Math.ceil(file.bytes / 1024) + " KiB · " + new Date(file.imported).toLocaleString();
       text.append(info);
-      label.append(check, text);
-      row.append(label);
-      if (!file.synced) {
-        const remove = document.createElement("button");
-        remove.textContent = "Remove";
-        remove.onclick = () => {
-          if (confirm("Remove all uploaded versions of this file? Existing studies and reports are kept.")) {
-            update({action: "remove", id: file.id});
-          }
-        };
-        row.append(remove);
-      }
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove " + file.name);
+      remove.onclick = () => {
+        if (confirm("Remove “" + file.name + "” from “" + mandate.name + "”? Current scans and saved findings will keep their results.")) {
+          update({action: "remove", id: file.id});
+        }
+      };
+      row.append(text, remove);
       list.append(row);
     }
   }
+  function controls(busy) {
+    add.disabled = busy || !allowed;
+    for (const button of list.querySelectorAll("button")) button.disabled = busy;
+  }
   async function update(payload, files) {
-    if (busy) return;
-    busy = true;
-    controls();
-    const status = $("file-status");
-    status.textContent = files ? "Adding files…" : "";
+    if (view !== fileView) return;
+    controls(true);
+    status.textContent = files ? "Uploading…" : "";
     try {
       if (files) {
         for (const file of files) {
@@ -69,35 +62,28 @@ function showPrivateFiles() {
             reader.onerror = () => reject(Error("Cannot read this file."));
             reader.readAsDataURL(file);
           });
-          render(await request("/api/files", {action: "add", name: file.name, content}));
+          if (view !== fileView) return;
+          const data = await request("/api/files", {...scope, action: "add", name: file.name, content});
+          if (view !== fileView) return;
+          render(data);
+          controls(true);
         }
-        status.textContent = "Files added. Select the ones to use.";
+        status.textContent = "Uploaded to “" + mandate.name + "”.";
       } else {
-        render(await request("/api/files", payload));
-        if (payload.action === "study") $("file-trust").checked = false;
+        const data = await request("/api/files", {...scope, ...payload});
+        if (view === fileView) render(data);
       }
     } catch (error) {
-      status.textContent = error.message;
+      if (view === fileView) status.textContent = error.message;
     } finally {
-      busy = false;
-      controls();
+      if (view === fileView) controls(false);
     }
   }
-  $("file-question").oninput = controls;
-  $("file-add").onclick = () => picker.click();
+  add.onclick = () => picker.click();
   picker.onchange = () => {
     const files = Array.from(picker.files);
     picker.value = "";
     if (files.length) update(null, files);
   };
-  $("file-refresh").onclick = () => update({action: "sync"});
-  $("file-disconnect").onclick = () => {
-    if (confirm("Disconnect and remove all synced copies? Originals, uploads and reports are kept.")) update({action: "disconnect"});
-  };
-  $("file-study").onclick = () => update({
-    action: "study", ids: [...selected].join(","), question: $("file-question").value,
-    trust_endpoint: $("file-trust").checked,
-  });
-  panel.refreshFiles = () => update({action: "list"});
-  panel.refreshFiles();
+  update({action: "list"});
 }

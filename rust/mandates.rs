@@ -27,6 +27,12 @@ impl Mandate {
     fn model_free(&self) -> bool {
         self.relative_rule().is_some() || self.settings.model_free()
     }
+    pub(crate) fn accepts_files(&self) -> bool {
+        !self.built_in
+            && self.agent.is_none()
+            && !self.model_free()
+            && !self.settings.market_insights()
+    }
     pub fn revision(&self) -> String {
         digest(json!(self).to_string())
     }
@@ -136,6 +142,22 @@ pub fn load() -> Result<Vec<Mandate>> {
     };
     entries(&p, Settings::load()?)
 }
+// Hold the same lock as save through the file operation so a stale request
+// cannot recreate attachments after a mandate has been deleted.
+pub(crate) fn with_file_owner<T>(
+    id: &str,
+    revision: &str,
+    operation: impl FnOnce(&Mandate) -> Result<T>,
+) -> Result<T> {
+    let _guard = lock()?;
+    let roster = entries(&profile()?, Settings::load()?)?;
+    let owner = roster
+        .iter()
+        .find(|m| m.id == id && m.revision() == revision)
+        .context("Mandate changed or no longer exists. Reload before managing files.")?;
+    operation(owner)
+}
+
 pub(crate) fn is_prices_only(roster: &[Mandate]) -> bool {
     let mut active = roster.iter().filter(|m| m.enabled).peekable();
     active.peek().is_some() && active.all(|m| m.model_free())
@@ -345,6 +367,9 @@ fn save_with_template(
         }
     } else {
         save_json(home().join("mandates.json"), &json!(&list[1..]))?;
+    }
+    if action == "delete" {
+        crate::files::delete_mandate(data["id"].as_str().context("Missing mandate ID")?)?;
     }
     let selected = if action == "delete" { 0 } else { index };
     Ok(list[selected].view())

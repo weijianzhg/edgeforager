@@ -126,12 +126,14 @@ fn divergence_must_be_an_explicit_alternative() {
 pub struct Scan<'a> {
     profile: &'a V,
     active: Option<Marker>,
+    files: Option<crate::files::MandateFiles>,
 }
 impl<'a> Scan<'a> {
     pub fn verification(profile: &'a V) -> Self {
         Self {
             profile,
             active: None,
+            files: None,
         }
     }
     fn start(profile: &'a V) -> Result<Self> {
@@ -139,6 +141,7 @@ impl<'a> Scan<'a> {
         Ok(Self {
             profile,
             active: Some(active),
+            files: None,
         })
     }
     fn phase(&mut self, phase: ScanPhase) {
@@ -267,7 +270,13 @@ pub fn examine(
     };
     let scored = chrono::Utc::now();
     scan.phase(ScanPhase::Analyst);
-    let mut turn = manager.analyze(&input, live_decision, probe, scan.active.as_mut())?;
+    let mut turn = manager.analyze(
+        &input,
+        live_decision,
+        probe,
+        scan.active.as_mut(),
+        scan.files.as_ref(),
+    )?;
     turn["trace"]["scored_utc"] = json!(scored.to_rfc3339());
     turn["trace"]["returned_utc"] = turn["returned_utc"].take();
     scan.phase(ScanPhase::Verifier);
@@ -333,7 +342,10 @@ fn cycle(
     current["notifications"] = profile()?["notifications"].clone();
     let card = &result["card"];
     ensure!(!crate::stopping(), "Scan cancelled before delivery");
-    let composed = if decisions::production(strategy)
+    // A document-backed finding may quote a statement. Keep the existing
+    // public-facts alert path, without sending analyst prose to the composer.
+    let composed = if scan.files.is_none()
+        && decisions::production(strategy)
         && card["verdict"] == "REVIEW"
         && decisions::notifications(&current["notifications"]).is_ok_and(|n| {
             n["mode"] != "local" && n["delivery"] == "instant" && n["scheduled_only"] != true
@@ -921,6 +933,12 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                     }
                     checks(scoped, plan, &a.strategy)?;
                     let mut scan = Scan::start(scoped)?;
+                    // Freeze private evidence per analyst, never per shared capture.
+                    if decisions::production(&a.strategy)
+                        && let Some(m) = mandate
+                    {
+                        scan.files = crate::files::for_scan(m)?;
+                    }
                     let analyst = match &manager {
                         Some(existing) => existing,
                         None => manager

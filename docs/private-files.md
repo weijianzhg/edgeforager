@@ -1,6 +1,13 @@
 # Private research files
 
-Give one local study the statements, spreadsheets, notes or images you select. No portfolio schema is required. This is separate from `config connect` and never changes the saved portfolio, limits, orders or public data feeds. Existing scans, alerts and scheduled studies do not pick up these files.
+## Attach files to a mandate
+
+Open **Mandates**, select a mandate and choose **Private files → Upload files**. Use **Instructions** to tell the research agent how to use the evidence. For example, ask it to compare a statement with current market prices and flag missing dates. The upload takes effect on the next scheduled analyst scan. Uploading starts no separate job.
+
+- Each mandate has its own files, even when mandates share public feeds. Renaming or pausing preserves attachments. A copy starts empty. Uploading the same name replaces the previous version for that mandate. Removing a file or deleting a mandate removes its stored uploads. A scan already in progress keeps its frozen inputs. Saved findings can still contain sensitive details.
+- A managed local model and a local OpenShell gateway are required. Text and XLSX use the regular analyst image. For PDFs and images, prepare the document image below. A scan with files stops if it cannot use the required local route. Built-in watches, conversation-bound plans, price alerts, provider-only scans and Market Insights do not accept uploads. Choose an editable mandate with a market feed and a research analyst.
+- The analyst receives the files in the same disposable OpenShell B as its mandate and market snapshot. No originals go to public collection, other mandates, the independent verifier, automatic studies or terminal studies. File-backed scans use public facts for external alerts and keep analyst prose local. A dashboard reached through a tunnel stores uploads on the machine running EdgeForager.
+- Each file can be up to 10 MiB. Each mandate accepts up to 64 files and 40 MiB total. Uploads do not change the saved portfolio, limits, orders or public data feeds.
 
 ## Prepare the document image
 
@@ -16,13 +23,9 @@ The default build installs Poppler and English Tesseract OCR. The built-in reade
 
 The script builds from the same digest as the WSL agent and sends no checkout or profile files to the build. It leaves the standard OpenClaw image unchanged. For the VM driver it also exports a root filesystem tar into the profile. Allow several GB of disk space. Rebuild the image for security updates. The integration job exercises Linux x86-64 with the Docker driver. The VM archive and native Mac gateway require separate validation.
 
-## Choose evidence
+## Run a separate manual study from the terminal
 
-In **Profile settings → Private files**, choose **Add files**, check the files to include, enter your question and choose **Run local study**. Look under **Reports** for the analysis, citations and a separate review. A dashboard reached through a tunnel stores files on the machine running EdgeForager.
-
-For example, save a Hedge Layer Excel or JSON export and an independent broker statement. Ask “Reconcile these accounts. Which dates and currency conversions match? Which balances might be duplicates? Cite each discrepancy and explain any missing cost basis.” Compare the cited rows to the originals. Different formats can contain the same positions. Only byte-identical files are automatically deduplicated.
-
-You can also use the terminal.
+The terminal library and its linked folder are independent of mandate uploads. Files already in this library stay there. To use one in a scheduled scan, upload it under the intended mandate. Manual studies always use the document image.
 
 ```bash
 edgeforager files add ~/Downloads/statement.pdf
@@ -31,9 +34,9 @@ edgeforager files list
 edgeforager research --files all --question "Compare the last two closes and separate transfers from P&L."
 ```
 
-Use `--files ID1,ID2` to pin particular versions from `edgeforager files list --history`. The dashboard likewise pins the IDs you checked. The `all` option uses current files, including new files on the next sync. Every file study refreshes the linked folder first and freezes the selection for all workers and rounds. There is no background daemon. Run `edgeforager files sync` or click **Sync now** to refresh between studies. A failed sync stops the study and rolls back the refresh.
+Use `--files ID1,ID2` to pin particular versions from `edgeforager files list --history`. The `all` option uses current files, including new files on the next sync. Every file study refreshes the linked folder first and freezes the selection for all workers and rounds. There is no background daemon. Run `edgeforager files sync` to refresh between studies. A failed sync stops the study and rolls back the refresh.
 
-- Link one dedicated folder outside the profile from the terminal. The dashboard cannot specify a host path. Only top-level supported files are included. Dotfiles, temporary names starting with a tilde, nested directories and symbolic links are skipped. Multiple hard links and a replaced folder stop sync.
+- Link one dedicated folder outside the profile from the terminal. Only top-level supported files are included. Dotfiles, temporary names starting with a tilde, nested directories and symbolic links are skipped. Multiple hard links and a replaced folder stop sync.
 - Changes under the same name retain old versions. Removing a file from the folder removes all its synced versions on the next sync. `edgeforager files disconnect` removes all synced copies and forgets the link. `edgeforager files remove ID` removes a manual upload and its versions. Neither operation changes originals or existing reports and drafts.
 - Limit each input to 10 MiB. Each folder and study supports up to 64 documents and 40 MiB. Library storage is limited to 512 versions and 200 MiB of source bytes. Use smaller folders or remove older uploads if necessary.
 - Input supports UTF-8 CSV, TSV, TXT, Markdown, JSON, JSONL, XLSX, PDF, PNG and JPEG. Unpack ZIPs separately. The reader returns paged results, exposes formulas as text, never evaluates macros and warns about uncertain OCR. Password-protected workbooks are unsupported. Some damaged or unusually large pages and sheets cannot be read. Missing or unreadable data is not a zero.
@@ -48,11 +51,11 @@ The reader checks a sample of CSV and TSV records for a consistent comma, semico
 
 ## Trust and interpretation
 
-Files are copied into an owner-only SQLite database in `$EDGEFORAGER_HOME/private_files` (default `~/.edgeforager/private_files`). It is not encrypted by the application. Use a trusted host, encrypted storage and appropriate backup settings. Originals are staged under generated names in a fresh OpenShell B after checking the gateway, policy and network denial. The local library and folder paths are never mounted. Input copies start with read-only permissions. B can run commands, including Python, and its output is untrusted. Resource limits on the reader are not a security boundary for arbitrary agent commands.
+Files are copied into separate owner-only SQLite databases in `$EDGEFORAGER_HOME/private_files` (default `~/.edgeforager/private_files`). The application does not encrypt them. Use a trusted host, encrypted storage and appropriate backup settings. Originals are staged under generated names in a fresh OpenShell B after checking the gateway, policy and network denial. The local library and folder paths are never mounted. Input copies start with read-only permissions. B can run commands, including Python, and its output is untrusted. Resource limits on the reader are not a security boundary for arbitrary agent commands.
 
-The analyst can inspect the chosen files, their base names, peer drafts, and up to 180 days of available local warehouse data. File studies exclude historical cutoffs and holdouts. Reader commands, OCR output and raw images are excluded from normal study traces. The private question, source IDs, SHA-256 digests, analyst notes and review persist on the host. Notes can quote sensitive content. OpenShell C checks drafts against the source list without receiving the original files. It cannot independently attest to OCR accuracy or broker balances.
+In a manual study the analyst can inspect the chosen files, their base names, peer drafts, and up to 180 days of available local warehouse data. File studies exclude historical cutoffs and holdouts. Reader commands, OCR output and raw images are excluded from normal study traces. The private question, source IDs, SHA-256 digests, analyst notes and review persist on the host. Notes can quote sensitive content. OpenShell C checks drafts against the source list without receiving the original files. It cannot independently attest to OCR accuracy or broker balances.
 
-Bedrock is unavailable for file studies. To use a trusted OpenAI-compatible server on loopback, explicitly pass `--trust-local-endpoint` or tick the dashboard option for that study. The endpoint may log or forward private content. For a vision-capable endpoint only, add `"vision": true` to its entry in [models.local.json](private-model.md). This allows OpenClaw to read PNG and JPEG images into that model in a document session. External media URLs are rejected. The existing 2 MB message budget still applies. Prefer thumbnails for charts. OCR works without a vision model. A retry of a private review with an external endpoint also requires trust.
+Bedrock is unavailable for file studies. To use a trusted OpenAI-compatible server on loopback, explicitly pass `--trust-local-endpoint` for that manual study. The endpoint may log or forward private content. For a vision-capable endpoint only, add `"vision": true` to its entry in [models.local.json](private-model.md). This allows OpenClaw to read PNG and JPEG images into that model in a document session. External media URLs are rejected. The existing 2 MB message budget still applies. Prefer thumbnails for charts. OCR works without a vision model. A retry of a private review with an external endpoint also requires trust.
 
 ## Reproduce the integration test
 
@@ -69,4 +72,4 @@ cargo test --locked --test analyst private_files_in_openshell -- --ignored --noc
 EDGEFORAGER_TEST_PYTHON=1 cargo test --locked --test analyst private_files_in_openshell -- --ignored --nocapture
 ```
 
-The test uses a scripted loopback server to request real OpenClaw tools in OpenShell. It runs the Rust reader with an empty command search path and checks a quoted balance in a semicolon-delimited export, a custom delimiter, hidden sheet dates, spreadsheet formulas, image transport, OCR on PNG, JPEG and a scanned PDF, source selection, trace privacy, dashboard delivery and review isolation. The second pass also runs a custom Python parser for an unfamiliar text layout. The test does not measure the financial judgment of a trained model.
+The test uses a scripted loopback server to request real OpenClaw tools in OpenShell. It runs the Rust reader with an empty command search path and checks a quoted balance in a semicolon-delimited export, a custom delimiter, hidden sheet dates, spreadsheet formulas, image transport, OCR on PNG, JPEG and a scanned PDF, exclusion of mandate uploads from manual studies, trace privacy, dashboard delivery and review isolation. The second pass also runs a custom Python parser for an unfamiliar text layout. The test does not measure the financial judgment of a trained model.

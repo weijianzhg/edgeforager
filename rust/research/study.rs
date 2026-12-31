@@ -37,9 +37,6 @@ pub struct ResearchArgs {
     /// Allow the configured loopback model server to see private documents and drafts.
     #[arg(long)]
     trust_local_endpoint: bool,
-    // Keep questions from the dashboard out of ps and shell history.
-    #[arg(long, hide = true, requires = "files", conflicts_with = "question")]
-    question_stdin: bool,
     /// Retry only the independent review of a saved manual study, using its original model.
     #[arg(long, value_name="STUDY_ID", conflicts_with_all=["question","panel","agents","rounds","model","as_of","holdout_from"])]
     retry_review: Option<String>,
@@ -338,16 +335,6 @@ fn execute(
     mut args: ResearchArgs,
     automatic: Option<(Trigger, Instant, History, Plan)>,
 ) -> Result<(PathBuf, V)> {
-    if args.question_stdin {
-        use std::io::Read;
-        let mut question = String::new();
-        std::io::stdin().take(4097).read_to_string(&mut question)?;
-        ensure!(
-            !question.trim().is_empty() && question.len() <= 4096,
-            "Invalid file study question"
-        );
-        args.question = question;
-    }
     let (cutoff, end) = args.window.bounds()?;
     let model = match args.model {
         Some(model) => model,
@@ -1035,7 +1022,6 @@ pub fn swarm(args: SwarmArgs) -> Result<()> {
         "OpenClaw is researching the latest observations locally.",
     )?;
     let args = ResearchArgs {
-        question_stdin: false,
         files: None,
         trust_local_endpoint: false,
         retry_review: None,

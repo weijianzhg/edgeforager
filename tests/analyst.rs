@@ -723,33 +723,26 @@ python3 -I -c 'from pathlib import Path; print("parsed lots", int(Path("source-6
             .json()
             .unwrap()
     };
-    // Exclude an upload from the selected study. It must not enter B.
-    let library = api(json!({"action":"add","name":"unselected.txt","content":"ZXhjbHVkZWQ="}));
-    let ids = library["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|f| f["synced"] == true)
-        .map(|f| f["id"].as_str().unwrap())
-        .collect::<Vec<_>>()
-        .join(",");
-    let study = api(
-        json!({"action":"study","question":"Which entries overlap?","ids":ids,"trust_endpoint":true}),
+    // A dashboard attachment must not enter even an "all" manual study.
+    let roster = dash.get_json("/api/summary").unwrap();
+    let owner = &roster["mandates"][0];
+    let uploads = api(
+        json!({"action":"add","mandate_id":owner["id"],"revision":owner["revision"],
+        "name":"unselected.txt","content":"ZXhjbHVkZWQ="}),
     );
-    assert_eq!(study["study"], "running");
-    let start = std::time::Instant::now();
-    loop {
-        let state = api(json!({"action":"list"}));
-        if state["study"] != "running" {
-            assert_eq!(state["study"], "complete");
-            break;
-        }
-        assert!(
-            start.elapsed() < Duration::from_secs(300),
-            "Study did not finish"
-        );
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    assert_eq!(uploads["files"].as_array().unwrap().len(), 1);
+    let study = command(
+        home,
+        &[
+            "research",
+            "--files",
+            "all",
+            "--question",
+            "Which entries overlap?",
+            "--trust-local-endpoint",
+        ],
+    );
+    assert!(study.status.success(), "{study:?}");
     let reports = dash.get_json("/api/reports").unwrap();
     assert!(reports.to_string().contains("Private file study"));
     handle.join().unwrap();
