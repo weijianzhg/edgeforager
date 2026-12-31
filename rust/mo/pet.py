@@ -178,12 +178,12 @@ class Pet(Gtk.Window):
         self.connect("leave-notify-event", self.highlight, False)
         self.connect("key-press-event", self.key)
         GLib.io_add_watch(sys.stdin, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, self.update_status)
-        if not self.still:
-            GLib.timeout_add(80, self.animate)
+        self.animation = None
 
     def build_controls(self):
         self.action = None
         self.pending = False
+        self.last_request = None
         self.notice = None
         self.notice_until = 0
         self.controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -222,6 +222,14 @@ class Pet(Gtk.Window):
         action = "dashboard" if button is self.dashboard else self.action
         if self.pending or not action:
             return
+        # A fast reply can turn Pause into Resume between two clicks.
+        now = time.monotonic()
+        if self.last_request is not None:
+            previous, when = self.last_request
+            interval = self.get_settings().get_property("gtk-double-click-time") / 1000
+            if previous is button and now - when < interval:
+                return
+        self.last_request = (button, now)
         self.pending = True
         self.toggle.set_sensitive(False)
         self.dashboard.set_sensitive(False)
@@ -262,12 +270,16 @@ class Pet(Gtk.Window):
         self.toggle.set_sensitive(not self.pending and self.action in labels)
         self.dashboard.set_sensitive(not self.pending)
         self.get_accessible().set_name("Mo · " + self.status[2])
+        if not self.still and self.status[0] != "rest" and self.animation is None:
+            self.animation = GLib.timeout_add(80, self.animate)
         self.queue_draw()
         return True
 
     def animate(self):
-        if self.status[0] != "rest":
-            self.queue_draw()
+        if self.status[0] == "rest":
+            self.animation = None
+            return False
+        self.queue_draw()
         return True
 
     def draw_pet(self, _, cr):

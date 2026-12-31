@@ -68,7 +68,8 @@ class Desktop(unittest.TestCase):
             self.assertEqual(pet.controls.get_margin_top(), MENU_TOP)
             self.assertEqual(pet.dashboard.get_label(), "Open dashboard")
             self.assertEqual(pet.toggle.get_label(), "Pause research")
-            with patch("sys.stdout", new_callable=io.StringIO) as requests:
+            with patch("sys.stdout", new_callable=io.StringIO) as requests, \
+                    patch("pet.time.monotonic", return_value=10) as clock:
                 pet.toggle.clicked()
                 pet.toggle.clicked()
                 self.assertEqual(requests.getvalue(), "pause\n")
@@ -79,8 +80,18 @@ class Desktop(unittest.TestCase):
                     context.iteration(False)
                 self.assertEqual(pet.toggle.get_label(), "Resume research")
                 self.assertTrue(pet.toggle.get_sensitive())
+                # A second click after the reply must not undo the first one.
+                pet.toggle.clicked()
+                self.assertEqual(requests.getvalue(), "pause\n")
+                clock.return_value += pet.get_settings().get_property("gtk-double-click-time") / 1000 + .1
+                pet.toggle.clicked()
+                self.assertEqual(requests.getvalue(), "pause\nresume\n")
+                out.write('{"status":["idle","Monitoring","Between scans"],"action":"pause","reply":""}\n')
+                out.flush()
+                while context.pending():
+                    context.iteration(False)
                 pet.dashboard.clicked()
-                self.assertEqual(requests.getvalue(), "pause\ndashboard\n")
+                self.assertEqual(requests.getvalue(), "pause\nresume\ndashboard\n")
             with patch.object(pet, "begin_move_drag") as move:
                 pet.pressed(pet, event)
                 event.x_root += 20
