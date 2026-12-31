@@ -1,6 +1,7 @@
 """GTK view for edgeforager mo. All artwork is local, all status comes from stdin."""
 import json
 import math
+import os
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -161,6 +162,8 @@ class Pet(Gtk.Window):
         visual = self.get_screen().get_rgba_visual()
         if visual:
             self.set_visual(visual)
+        self.buffer = b""
+        self.build_controls()
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
                         | Gdk.EventMask.BUTTON1_MOTION_MASK | Gdk.EventMask.ENTER_NOTIFY_MASK
                         | Gdk.EventMask.LEAVE_NOTIFY_MASK)
@@ -176,12 +179,84 @@ class Pet(Gtk.Window):
         if not self.still:
             GLib.timeout_add(80, self.animate)
 
+    def build_controls(self):
+        self.action = None
+        self.pending = False
+        self.notice = None
+        self.notice_until = 0
+        self.controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.controls.set_margin_top(HEIGHT)
+        self.controls.set_margin_start(5)
+        self.controls.set_margin_end(5)
+        self.controls.set_margin_bottom(4)
+        self.toggle = Gtk.Button(label="Start research")
+        self.dashboard = Gtk.Button(label="Open dashboard")
+        style = Gtk.CssProvider()
+        style.load_from_data(b"""
+            button { background: #19192e; color: white; border: 1px solid #68667e;
+                     border-radius: 14px; box-shadow: none; text-shadow: none;
+                     font: bold 12px Sans; min-height: 30px; padding: 0 4px; }
+            button:hover, button:focus { background: #373751; border-color: #99bfff; }
+            button.research { background: #79ebcc; color: #102735; border-color: #b2ffeb; }
+            button.research:hover, button.research:focus { background: #b2ffeb; }
+            button:disabled { background: #393847; border-color: #666578; color: #c5c4d4; }
+        """)
+        self.toggle.get_style_context().add_class("research")
+        for button in (self.toggle, self.dashboard):
+            button.get_style_context().add_provider(style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            button.connect("clicked", self.request)
+            self.controls.pack_start(button, False, False, 0)
+        self.add(self.controls)
+        self.controls.show_all()
+        self.controls.hide()
+        self.controls.set_no_show_all(True)
+        self.toggle.set_sensitive(False)
+
+    def show_controls(self):
+        self.detail = not self.detail
+        self.controls.set_visible(self.detail)
+        self.queue_draw()
+
+    def request(self, button):
+        action = "dashboard" if button is self.dashboard else self.action
+        if self.pending or not action:
+            return
+        self.pending = True
+        self.toggle.set_sensitive(False)
+        self.dashboard.set_sensitive(False)
+        self.notice = "Opening dashboard…" if action == "dashboard" else "Updating research…"
+        self.queue_draw()
+        print(action, flush=True)
+
+    def clear_notice(self):
+        if not self.pending and time.monotonic() >= self.notice_until:
+            self.notice = None
+            self.queue_draw()
+        return False
+
     def update_status(self, stream, condition):
-        line = stream.readline()
-        if not line:
+        # Consume every complete update even when a reply and new state arrive together.
+        data = os.read(stream.fileno(), 4096)
+        if not data:
             self.destroy()
             return False
-        self.status = json.loads(line)
+        lines = (self.buffer + data).split(b"\n")
+        self.buffer = lines.pop()
+        for line in lines:
+            update = json.loads(line)
+            self.status = update["status"]
+            self.action = update["action"]
+            if update["reply"] is not None:
+                self.pending = False
+                self.notice = update["reply"]
+                if self.notice:
+                    self.notice_until = time.monotonic() + 4
+                    GLib.timeout_add(4100, self.clear_notice)
+        labels = {"start": "Start research", "restart": "Start research",
+                  "resume": "Resume research", "pause": "Pause research"}
+        self.toggle.set_label(labels.get(self.action, "Research unavailable"))
+        self.toggle.set_sensitive(not self.pending and self.action in labels)
+        self.dashboard.set_sensitive(not self.pending)
         self.get_accessible().set_name("Mo · " + self.status[2])
         self.queue_draw()
         return True
@@ -197,13 +272,16 @@ class Pet(Gtk.Window):
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
         t = 0 if self.still or self.status[0] == "rest" else time.monotonic() - self.start
-        paint(cr, self.scout, self.status, t, self.detail, self.hover)
+        status = (*self.status[:2], self.notice) if self.notice else self.status
+        paint(cr, self.scout, status, t, self.detail, self.hover)
 
     def highlight(self, _, event, hover):
         self.hover = hover
         self.queue_draw()
 
     def pressed(self, _, event):
+        if event.y >= HEIGHT:
+            return False
         if event.button == 1:
             if math.dist((event.x, event.y), CLOSE) <= 14 and (self.hover or self.detail):
                 self.destroy()
@@ -220,16 +298,14 @@ class Pet(Gtk.Window):
     def released(self, _, event):
         if event.button == 1 and self.press:
             self.press = None
-            self.detail = not self.detail
-            self.queue_draw()
+            self.show_controls()
         return True
 
     def key(self, _, event):
         if event.keyval == Gdk.KEY_Escape:
             self.destroy()
-        elif event.keyval in (Gdk.KEY_space, Gdk.KEY_Return):
-            self.detail = not self.detail
-            self.queue_draw()
+        elif event.keyval in (Gdk.KEY_space, Gdk.KEY_Return) and not self.get_focus():
+            self.show_controls()
 
 
 if __name__ == "__main__":
@@ -237,4 +313,5 @@ if __name__ == "__main__":
         sys.exit("Mo needs a graphical desktop. Run edgeforager mo from your desktop session.")
     pet = Pet(Scout(Path(__file__).with_name("mo.svg")), "--still" in sys.argv)
     pet.show_all()
+    GLib.idle_add(lambda: print("ready", flush=True))
     Gtk.main()

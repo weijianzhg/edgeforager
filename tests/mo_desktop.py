@@ -1,4 +1,5 @@
 """Run with system Python and GTK 3. Use xvfb-run -a on headless Linux."""
+import io
 import sys
 import unittest
 from pathlib import Path
@@ -51,7 +52,7 @@ class Desktop(unittest.TestCase):
         with os.fdopen(reader) as stream, os.fdopen(writer, "w") as out, patch("sys.stdin", stream):
             pet = Pet(SCOUT, still=True)
             pet.show_all()
-            out.write('["busy","Reviewing","Checking the analysis"]\n')
+            out.write('{"status":["busy","Reviewing","Checking the analysis"],"action":"pause","reply":null}\n')
             out.flush()
             context = GLib.MainContext.default()
             while context.pending():
@@ -62,6 +63,21 @@ class Desktop(unittest.TestCase):
             pet.pressed(pet, event)
             pet.released(pet, event)
             self.assertTrue(pet.detail)
+            self.assertTrue(pet.controls.get_visible())
+            self.assertEqual(pet.toggle.get_label(), "Pause research")
+            with patch("sys.stdout", new_callable=io.StringIO) as requests:
+                pet.toggle.clicked()
+                pet.toggle.clicked()
+                self.assertEqual(requests.getvalue(), "pause\n")
+                self.assertFalse(pet.toggle.get_sensitive())
+                out.write('{"status":["rest","Paused","Research on hold"],"action":"resume","reply":""}\n')
+                out.flush()
+                while context.pending():
+                    context.iteration(False)
+                self.assertEqual(pet.toggle.get_label(), "Resume research")
+                self.assertTrue(pet.toggle.get_sensitive())
+                pet.dashboard.clicked()
+                self.assertEqual(requests.getvalue(), "pause\ndashboard\n")
             with patch.object(pet, "begin_move_drag") as move:
                 pet.pressed(pet, event)
                 event.x_root += 20

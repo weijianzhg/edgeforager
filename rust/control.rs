@@ -150,7 +150,7 @@ pub fn paused() -> Result<bool> {
 
 // The bundled user units target the default profile only. Never start them
 // from a dashboard using a separate EDGEFORAGER_HOME.
-fn scheduled() -> bool {
+pub(crate) fn scheduled() -> bool {
     cfg!(target_os = "linux")
         && env::home_dir().is_some_and(|dir| home() == dir.join(".edgeforager"))
         && Command::new(crate::TIMEOUT)

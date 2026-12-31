@@ -5,7 +5,7 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 ## Unreleased
 
 - Build a standalone Pi extension archive with `node integrations/pi/pack.mjs`. It uses the same adapter as the analyst CLI.
-- [Bring Mo to your desktop](docs/mascot.md#desktop-pet) with `edgeforager mo`. Click the cube to see what your analyst is doing.
+- [Bring Mo to your desktop](docs/mascot.md#desktop-pet) with `edgeforager mo`. Close the terminal once the cube appears. Click Mo to see the current task, start or pause research and open the dashboard.
 
 ## 0.8.0 · Draft
 

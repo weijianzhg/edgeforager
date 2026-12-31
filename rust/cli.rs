@@ -67,7 +67,7 @@ enum Cmd {
     },
     /// Explore simulated markets and switch to an enabled Market Insights watch
     Demo(crate::demo::Options),
-    /// Show Mo in a glass cube on the desktop to follow local research
+    /// Launch desktop Mo to control local research and open the dashboard
     #[cfg(analyst_host)]
     Mo(crate::mo::Options),
     /// Check the local analyst installation and explain how to fix problems
@@ -254,8 +254,8 @@ impl Collection {
 #[cfg(analyst_host)]
 pub fn run() -> Result<()> {
     let command = Analyst::parse();
-    // These commands carry their own assets, even in a standalone installation.
-    if let Analyst::Shared(embedded @ (Cmd::Demo(_) | Cmd::Mo(_))) = command {
+    // Mo needs the installed model catalog when starting research.
+    if let Analyst::Shared(embedded @ Cmd::Demo(_)) = command {
         return shared(embedded);
     }
     let _resources = crate::live::is_installed()
@@ -365,6 +365,8 @@ mod tests {
             Analyst::command().debug_assert();
             assert!(Analyst::try_parse_from(["edgeforager", "mo"]).is_ok());
             assert!(Analyst::try_parse_from(["edgeforager", "mo", "--still"]).is_ok());
+            assert!(Analyst::try_parse_from(["edgeforager", "mo", "--port", "18920"]).is_ok());
+            assert!(Analyst::try_parse_from(["edgeforager", "mo", "--port", "0"]).is_err());
             assert!(Analyst::try_parse_from(["edgeforager", "mo", "--demo"]).is_err());
             assert!(Analyst::try_parse_from(["edgeforager", "demo"]).is_ok());
             for args in [
