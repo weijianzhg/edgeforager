@@ -51,10 +51,12 @@ function projectWorkspace() {
     menu(false);
   }
 
-  function open(project, chat = current.get(project.id)) {
+  // Switching model routes must never forward an earlier local conversation.
+  const key = id => JSON.stringify([id, model?.id, model?.backend]);
+  function open(project, chat = current.get(key(project.id))) {
     if (savingMandate) return;
     if (project.id !== selected.id && draftChanged() && !confirm("Discard unsaved changes and switch projects?")) return;
-    if (chat) current.set(project.id, chat);
+    if (chat) current.set(key(project.id), chat);
     if (project.id !== selected.id) chooseMandate(project);
     else refresh();
     location.hash = "/projects";
@@ -179,7 +181,7 @@ function projectWorkspace() {
     for (const t of threads) {
       const project = roster.find(m => m.id === t.id);
       const title = t.turns[0]?.question || t.pending;
-      if (!project || !title) continue;
+      if (!project || !title || t.key !== key(t.id)) continue;
       const button = item("chat", title);
       button.title = project.name + " · " + title;
       button.onclick = () => open(project, t);
@@ -191,9 +193,11 @@ function projectWorkspace() {
 
   function refresh() {
     const m = selected;
-    if (!current.has(m.id)) current.set(m.id, {id:m.id, turns:[], draft:""});
-    if (thread !== current.get(m.id)) {
-      thread = current.get(m.id);
+    const scope = key(m.id);
+    if (!current.has(scope)) current.set(scope, {id:m.id, turns:[], draft:""});
+    if (thread !== current.get(scope)) {
+      thread = current.get(scope);
+      thread.key = scope;
       render();
     } else compose();
     if (document.body.dataset.page === "projects") $("page-title").textContent = m.name;
@@ -207,12 +211,12 @@ function projectWorkspace() {
 
   form.onsubmit = async e => {
     e.preventDefault();
-    if ($("send").disabled || !thread) return;
+    if ($("send").disabled || !thread || thread.key !== key(selected.id)) return;
     const chat = thread, question = input.value.trim();
     const payload = chatPayload(question);
     if (model.backend === "bedrock") {
       payload.region = $("chat-region").value.trim();
-      if (!confirm("Send this question, recent messages, project instructions, saved research and any fetched data to Amazon Bedrock in " +
+      if (!confirm("Send this question, recent messages, project instructions, run status and the public snapshot to Amazon Bedrock in " +
         payload.region + "? AWS charges may apply. Cross-region models can process data in other regions.")) return;
     }
     chat.pending = question;

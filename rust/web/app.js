@@ -598,7 +598,11 @@ function drawMandates() {
   const visible = term ? roster.filter(m =>
     [m.name, marketNames(m), m.question].some(s => s.toLowerCase().includes(term))) : roster;
   $("mandate-target").textContent = selected.name;
-  $("built-in-note").hidden = !selected.built_in;
+  $("built-in-note").hidden = !selected.built_in && !selected.agent;
+  $("built-in-note").textContent = selected.agent
+    ? "This project is managed by an agent. Change its plan in the original conversation."
+    : "Built-in projects have fixed settings. Make a copy to customize them.";
+  $("project-files").hidden = !selected.accepts_files;
   if (!visible.length) list.textContent = "No matching projects";
   for (const m of visible) {
     const button = projects.item("folder", m.name);
@@ -628,7 +632,7 @@ function chooseMandate(m) {
   lastDraft = null;
   privateForm.elements.mandate.value = m.question;
   titleField.value = m.name;
-  const locked = !!m.built_in;
+  const locked = !!(m.built_in || m.agent);
   privateForm.elements.mandate.required = m.enabled;
   titleField.readOnly = privateForm.elements.mandate.readOnly = locked;
   privateForm.querySelector("button").disabled = locked || !hasProfile;
@@ -687,7 +691,7 @@ $("mandate-new").onclick = () => {
   $("mandate-create").dataset.revision = source.revision;
   $("new-feeds").open = false;
   $("mandate-create").dataset.next = "projects";
-  $("copy-source").textContent = "Starts paused. If no market is identified or suggestions are off, the draft copies feeds from " + source.name + ". Review before enabling.";
+  $("copy-source").textContent = "Starts paused. If no market is identified or suggestions are off, the draft copies feeds from " + source.name + ". Review before chatting or enabling the schedule.";
   feeds.resetNew();
   $("create-error").textContent = "";
   $("new-mandate").showModal();
@@ -811,7 +815,7 @@ function current() {
 function preview() {
   if (!original) return;
   syncFeedControls();
-  $("schedule-link").textContent = "Every " + duration(original.interval) + (selected?.built_in ? " · View schedule →" : " · Edit schedule →");
+  $("schedule-link").textContent = "Every " + duration(original.interval) + ((selected?.built_in || selected?.agent) ? " · View schedule →" : " · Edit schedule →");
   const settings = current(),
     version = ++previewVersion;
   feeds.render();
@@ -921,7 +925,7 @@ function planEvidence(retry = false) {
   apply.disabled = true;
   clearTimeout(evidenceTimer);
   out.replaceChildren();
-  if (!question || selected?.built_in) return;
+  if (!question || selected?.built_in || selected?.agent) return;
   evidenceTimer = setTimeout(async () => {
     try {
       const result = await request("/api/evidence", {question, settings, id: selected?.id, saved: savedQuestion === question, retry: retry === true});

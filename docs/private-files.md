@@ -2,7 +2,7 @@
 
 ## Attach files to a mandate
 
-Open **Mandates**, select a mandate and choose **Private files → Upload files**. Use **Instructions** to tell the research agent how to use the evidence. For example, ask it to compare a statement with current market prices and flag missing dates. The upload takes effect on the next scheduled analyst scan. Uploading starts no separate job.
+Open **Projects**, select a project and choose **Private files → Upload files**. Use **Instructions** to tell the research agent how to use the evidence. For example, ask it to compare a statement with current market prices and flag missing dates. The upload takes effect on the next scheduled analyst scan. Uploading starts no separate job. Chat cannot open uploads. Only managed local chat can use a saved finding summary from the project.
 
 - Each mandate has its own files, even when mandates share public feeds. Renaming or pausing preserves attachments. A copy starts empty. Uploading the same name replaces the previous version for that mandate. Removing a file or deleting a mandate removes its stored uploads. A scan already in progress keeps its frozen inputs. Saved findings can still contain sensitive details.
 - A managed local model and a local OpenShell gateway are required. Text and XLSX use the regular analyst image. For PDFs and images, prepare the document image below. A scan with files stops if it cannot use the required local route. Built-in watches, conversation-bound plans, price alerts, provider-only scans and Market Insights do not accept uploads. Choose an editable mandate with a market feed and a research analyst.

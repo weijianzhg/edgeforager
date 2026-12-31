@@ -53,6 +53,7 @@ impl Mandate {
         let mut v = json!(self);
         v["revision"] = json!(self.revision());
         v["alert_label"] = json!(self.alert_label());
+        v["accepts_files"] = json!(self.accepts_files());
         v
     }
     pub fn for_analysis(&self, base: &V) -> V {

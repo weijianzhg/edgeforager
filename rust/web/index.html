@@ -132,6 +132,7 @@
           <div id="project-info">
             <a href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <span id="project-question"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span>For scheduled research</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-frequency"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/findings" id="project-findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="project-result"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
           </div>
@@ -168,7 +169,7 @@
             <h2>New project</h2>
             <label>Name<input name="title" maxlength="80" required placeholder="e.g. Energy and weather" /></label>
             <label>Private instructions (optional)<textarea name="question" placeholder="What should Mo keep in mind?" rows="3" maxlength="4096"></textarea></label>
-            <details id="new-feeds"><summary>Data feeds for scheduled runs</summary>
+            <details id="new-feeds"><summary>Data feeds for chat and scheduled runs</summary>
             <label class="check"><input type="checkbox" name="suggest" checked />Start with feeds suggested by this question</label>
             <button type="button" id="choose-providers">+ Choose data providers</button>
             <div id="new-actions"></div>
@@ -236,7 +237,7 @@
           <input hidden id="file-picker" type="file" multiple accept=".csv,.tsv,.xlsx,.json,.jsonl,.pdf,.txt,.md,.png,.jpg,.jpeg" />
           <p id="file-owner"></p>
           <p id="file-guidance" hidden>
-            Use <a class="report-link" href="#/private">Instructions</a> to tell the agent what to check.
+            Use <a class="report-link" href="#/private">Instructions</a> to tell the scheduled analyst what to check. Chat cannot open uploads.
             Uploading the same name replaces the file. Saved findings may contain private details.
           </p>
           <div id="file-list"></div>
