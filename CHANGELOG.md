@@ -4,6 +4,8 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+- Build a standalone Pi extension archive with `node integrations/pi/pack.mjs`. It uses the same adapter as the analyst CLI.
+
 ## 0.8.0 · Draft
 
 ### Research from your existing agent
