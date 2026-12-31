@@ -160,7 +160,7 @@ function endpoint(available: boolean) {
 }
 
 export function Dashboard() {
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useState(() => location.pathname.startsWith("/market-insights/"));
   const [available, setAvailable] = useState(false);
   useEffect(() => {
     if (document.body.dataset.mode !== "watch") return;
@@ -239,7 +239,7 @@ function useLocalSnapshot(local: boolean) {
           );
           const ai = snapshot.attention ? attentionCards(snapshot, false, now) : undefined;
           const ids = (ai ?? result.reviews).map((r) => r.key);
-          if (previous && !snapshot.attention?.pending) {
+          if (previous && !snapshot.outsideHours && !snapshot.attention?.pending) {
             const cards = result.alerts;
             const incoming = ai
               ? ai.find((a) => recent(a, now) && !previous!.has(a.key))
@@ -250,7 +250,9 @@ function useLocalSnapshot(local: boolean) {
           setAsOf(now);
           setScan(snapshot);
           setMessage(
-            snapshot.attention?.pending
+            snapshot.outsideHours
+              ? "Outside working hours. Showing the last saved scan from " + new Date(snapshot.end * 300000).toUTCString() + "."
+              : snapshot.attention?.pending
               ? "Waiting for model review."
               : snapshot.attention?.unavailable
                 ? "Model review unavailable. New alerts are withheld. Rules remain available."

@@ -129,6 +129,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         "app.js",
         "files.js",
         "projects.js",
+        "schedule.js",
         "feed-catalog.js",
         "activity.js",
         "swarm.js",
@@ -1082,5 +1083,140 @@ fn chat_does_not_substitute_old_data_if_the_snapshot_refresh_fails() -> Result<(
     );
     assert!(!message.contains("PRIVATE TEST"));
     assert_eq!(roster(&dash)?, before);
+    Ok(())
+}
+
+#[test]
+fn chat_schedule_is_a_private_draft_until_approved() -> Result<()> {
+    use tiny_http::{Response, Server};
+    let dir = tempfile::tempdir()?;
+    let home = dir.path();
+    let mock = Server::http(("127.0.0.1", 0)).unwrap();
+    let port = mock.server_addr().to_ip().unwrap().port();
+    let model = json!({"desk":{"role":"chat","backend":"external-openai","display_name":"Offline",
+        "alias":"test","base_url":format!("http://127.0.0.1:{port}"),"context_window":32768}});
+    fs::write(home.join("models.local.json"), model.to_string())?;
+    let out = cli_command(home)
+        .args([
+            "setup",
+            "--non-interactive",
+            "--model",
+            "desk",
+            "--markets",
+            "stocks",
+            "--stocks",
+            "AMD",
+            "--mandate",
+            "PRIVATE TEST",
+        ])
+        .output()?;
+    assert!(out.status.success(), "{out:?}");
+    common::write_executable(
+        &home.join("timeout"),
+        r#"#!/bin/sh
+case "$*" in
+  "2 nvidia-smi "*) echo "Test GPU, 40"; exit 0 ;;
+esac
+exit 1
+"#,
+    )?;
+    let dash = DashboardHarness::spawn(home, home)?;
+    let before = roster(&dash)?;
+    let first = &before[0];
+    let worker = std::thread::spawn(move || {
+        let recv = || mock.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+        let health = recv();
+        assert_eq!(health.url(), "/v1/models");
+        health
+            .respond(Response::from_string(r#"{"data":[{"id":"test"}]}"#))
+            .unwrap();
+        let mut req = recv();
+        let data: Value = serde_json::from_reader(req.as_reader()).unwrap();
+        let prompt = data["messages"][1]["content"].as_str().unwrap();
+        assert!(prompt.contains("NVIDIA"));
+        assert!(!prompt.contains("PRIVATE TEST") && !prompt.contains("UNTRUSTED"));
+        // A hosted model may propose instructions but cannot add arbitrary public terms.
+        let draft = json!({"name":"NVDA check","instructions":"Check NVDA and report changes.",
+            "minutes":25,"symbols":["FAKE"],"feeds":["base"],"enabled":true});
+        let resp = json!({"choices":[{"message":{"role":"assistant","content":draft.to_string()},"finish_reason":"stop"}]});
+        req.respond(Response::from_string(resp.to_string()))
+            .unwrap();
+    });
+    let body = json!({"id":first["id"],"revision":first["revision"],"model":"desk","schedule":true,
+        "question":"Schedule this every ten minutes","history":[{"question":"How is NVIDIA doing?","answer":"UNTRUSTED"}]});
+    let response = dash.post_json("/api/chat", &body)?;
+    assert!(response.status().is_success(), "{}", response.text()?);
+    let draft: Value = response.json()?;
+    worker.join().unwrap();
+    assert_eq!(draft["settings"]["stocks"], json!(["NVDA"]));
+    assert_eq!(draft["settings"]["markets"], json!(["stocks"]));
+    assert_eq!(draft["settings"]["interval"], 600);
+    assert_eq!(draft["settings"]["news_interval"], 600);
+    assert!(draft.get("enabled").is_none());
+    assert_eq!(roster(&dash)?, before);
+    let payload = json!({"action":"create","from":first["id"],"revision":first["revision"],
+        "model":"desk","name":draft["name"],"question":draft["question"],"settings":draft["settings"],
+        "active":[],"alerts":"local","confirm":"start","window":null});
+    assert_eq!(
+        dash.post_with_headers("/api/schedules", &dash.url, "wrong", &payload)?
+            .status(),
+        400
+    );
+    // The active roster was not reviewed. Even a valid draft must not start it.
+    assert_eq!(dash.post_json("/api/schedules", &payload)?.status(), 400);
+    assert_eq!(roster(&dash)?, before);
+    // Hold the same gate as an active watcher, without running a collector.
+    let watcher = fs::File::create(home.join("state/watch.lock"))?;
+    watcher.lock()?;
+    let mut approved = payload;
+    approved["confirm"] = json!("add");
+    approved["active"] = json!([first["revision"]]);
+    let saved: Value = dash
+        .post_json("/api/schedules", &approved)?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(saved["project"]["enabled"], true);
+    assert_eq!(saved["project"]["settings"], draft["settings"]);
+    assert_ne!(saved["project"]["id"], first["id"]);
+    let after = roster(&dash)?;
+    assert_eq!(after[0], *first);
+    assert_eq!(after.as_array().unwrap().len(), 2);
+    // A replay or second click cannot duplicate the approved schedule.
+    assert_eq!(dash.post_json("/api/schedules", &approved)?.status(), 400);
+    assert_eq!(roster(&dash)?, after);
+    Ok(())
+}
+
+#[test]
+fn project_insights_show_saved_readings_outside_hours_but_respect_manual_pause() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let dir = tempfile::tempdir()?;
+    let home = dir.path();
+    let out = cli_command(home)
+        .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
+        .output()?;
+    assert!(out.status.success(), "{out:?}");
+    let dash = DashboardHarness::spawn(home, Path::new(""))?;
+    let m = &roster(&dash)?[2];
+    let key = hex::encode(Sha256::digest(m["id"].as_str().unwrap().as_bytes()));
+    let endpoint = format!("/api/market-insights/{key}/snapshot");
+    let state = home.join("state");
+    let folder = state.join("market-insights");
+    fs::create_dir_all(&folder)?;
+    let now = chrono::Utc::now();
+    let hours = json!({"start":(now+chrono::Duration::hours(2)).format("%H:%M").to_string(),
+        "end":(now+chrono::Duration::hours(3)).format("%H:%M").to_string()});
+    fs::write(state.join("research-hours.json"), hours.to_string())?;
+    fs::write(
+        folder.join(format!("{key}.json")),
+        json!({"revision":m["revision"],
+        "snapshot":{"end":now.timestamp()/300,"status":"complete","rows":[]}})
+        .to_string(),
+    )?;
+    let saved = dash.get_json(&endpoint)?;
+    assert_eq!(saved["outsideHours"], true);
+    assert_eq!(saved["status"], "complete");
+    fs::write(state.join("research-mode.json"), r#""paused""#)?;
+    assert_eq!(dash.get_json(&endpoint)?, json!({"status":"paused"}));
     Ok(())
 }

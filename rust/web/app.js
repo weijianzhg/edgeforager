@@ -606,6 +606,13 @@ function drawMandates() {
   if (!visible.length) list.textContent = "No matching projects";
   for (const m of visible) {
     const button = projects.item("folder", m.name);
+    const badge = document.createElement("small");
+    badge.className = "schedule-badge";
+    const seconds = m.settings.interval;
+    badge.textContent = !m.enabled ? "Paused" : seconds === 86400 ? "Daily" :
+      seconds % 3600 === 0 ? seconds/3600 + "h" : seconds % 60 === 0 ? seconds/60 + "m" : seconds + "s";
+    badge.classList.toggle("paused", !m.enabled);
+    button.append(badge);
     button.dataset.id = m.id;
     button.setAttribute("aria-pressed", String(selected.id === m.id));
     button.title = m.name + " · " + (m.enabled ? "Every " + duration(m.settings.interval) : "Paused") + " · " + marketNames(m);
@@ -1056,7 +1063,7 @@ async function update() {
   currentModel = data.model;
   hasProfile = data.activity.research.configured;
   if (!location.hash && (!hasProfile || data.activity.preview) && document.body.dataset.page !== "findings") showTab("findings");
-  projects.model(data.models.find(m => m.id === currentModel));
+  projects.model(data.models.find(m => m.id === currentModel), data.alerts);
   document.body.dataset.configured = String(hasProfile);
   // A missing Insights model must not block independent price checks.
   const independent = data.mandates.filter(m => !m.settings.extras.includes("market-insights"));

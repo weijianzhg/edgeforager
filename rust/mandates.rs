@@ -203,23 +203,58 @@ pub(crate) fn install_bound(
             "name": name, "question": question
         }),
         Some((settings, binding)),
+        false,
     )
 }
 
 pub fn save(data: &V) -> Result<V> {
-    save_with_template(data, None)
+    save_with_template(data, None, false)
+}
+
+/// One explicit approval creates one independent, enabled project. No
+/// intermediate copy with inherited public requests can be picked up.
+pub(crate) fn schedule(data: &V) -> Result<V> {
+    ensure!(
+        data["action"] == "create",
+        "Only new schedules can be confirmed."
+    );
+    let settings: Settings = serde_json::from_value(data["settings"].clone())?;
+    ensure!(
+        (60..=86400).contains(&settings.interval)
+            && settings.news_interval == settings.interval
+            && !settings.model_free()
+            && !settings.market_insights(),
+        "Choose a regular research interval of one minute to 24 hours."
+    );
+    save_with_template(data, Some((settings, None)), true)
 }
 
 fn save_with_template(
     data: &V,
     template: Option<(Settings, Option<crate::templates::agent::Binding>)>,
+    approved_schedule: bool,
 ) -> Result<V> {
     let _guard = lock()?;
     let mut p = profile()?;
     let mut list = entries(&p, Settings::load()?)?;
+    if approved_schedule {
+        ensure!(
+            p["active_chat_model"].is_string() && p["active_chat_model"] == data["model"],
+            "Model changed. Review the schedule again."
+        );
+        let active: Vec<_> = list
+            .iter()
+            .filter(|m| m.enabled)
+            .map(|m| m.revision())
+            .collect();
+        ensure!(
+            json!(active) == data["active"],
+            "Enabled projects changed. Review the schedule again."
+        );
+    }
     let action = data["action"].as_str().context("Choose an action")?;
     let index = if action == "create" {
-        // New work starts paused, even when it copies an active feed list.
+        // Ordinary creates and copies always start paused.
         let source = list
             .iter()
             .find(|m| m.id == data["from"])
@@ -232,7 +267,7 @@ fn save_with_template(
         m.built_in = false;
         m.agent = None;
         m.id = uuid::Uuid::new_v4().simple().to_string();
-        m.enabled = false;
+        m.enabled = approved_schedule;
         list.push(m);
         list.len() - 1
     } else {

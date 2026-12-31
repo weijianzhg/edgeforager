@@ -635,6 +635,9 @@ fn update(path: &str, data: &V) -> Result<V> {
     if path == "/api/mandates" {
         return crate::mandates::save(data);
     }
+    if path == "/api/schedules" {
+        return chat::confirm(data);
+    }
     if path == "/api/mandate" {
         let mut p = profile()?;
         let text = data["mandate"]
@@ -744,6 +747,7 @@ async fn handler(
                     | "/api/collection"
                     | "/api/preview"
                     | "/api/chat"
+                    | "/api/schedules"
                     | "/api/evidence"
                     | "/api/mandate"
                     | "/api/mandates"
@@ -863,6 +867,7 @@ fn route(
         }
         "/files.js" => Reply::asset("text/javascript", include_bytes!("web/files.js")),
         "/projects.js" => Reply::asset("text/javascript", include_bytes!("web/projects.js")),
+        "/schedule.js" => Reply::asset("text/javascript", include_bytes!("web/schedule.js")),
         "/app.js" => Reply::asset("text/javascript", include_bytes!("web/app.js")),
         "/timeline.js" => Reply::asset("text/javascript", include_bytes!("web/timeline.js")),
         "/reports.js" => Reply::asset("text/javascript", include_bytes!("web/reports.js")),

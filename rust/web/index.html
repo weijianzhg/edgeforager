@@ -18,6 +18,7 @@
     <script defer src="/activity.js"></script>
     <script defer src="/swarm.js"></script>
     <script defer src="/feed-catalog.js"></script>
+    <script defer src="/schedule.js"></script>
     <script defer src="/projects.js"></script>
     <script defer src="/app.js"></script>
   </head>
@@ -119,7 +120,7 @@
           </div>
           <div id="conversation" role="log" aria-label="Messages"></div>
           <form id="composer">
-            <textarea id="question" rows="2" maxlength="4096" required aria-label="Ask a question" placeholder="Ask anything…" disabled></textarea>
+            <textarea id="question" rows="2" maxlength="4096" required aria-label="Ask a question" placeholder="Ask a question or describe a recurring check…" disabled></textarea>
             <div class="compose-actions">
               <span id="chat-model">Checking model…</span>
               <button type="button" id="schedule-question" hidden><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule this</button>
@@ -129,6 +130,18 @@
             <p id="chat-hint" hidden></p>
             <p id="chat-error" role="alert" hidden></p>
           </form>
+          <template id="schedule-card">
+            <form class="schedule-card">
+              <header><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><strong>New scheduled project</strong></header>
+              <input name="title" aria-label="Schedule name" required maxlength="80">
+              <p class="plan-task"></p>
+              <div class="plan-time"><label>Every <input type="number" name="minutes" min="1" max="1440" required> minutes</label><span></span></div>
+              <div class="plan-line"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg><span class="plan-feeds"></span></div>
+              <div class="plan-impact"></div>
+              <div class="plan-error" role="alert"></div>
+              <footer><button type="button">Cancel</button><button class="primary">Schedule</button></footer>
+            </form>
+          </template>
           <div id="project-info">
             <a href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <span id="project-question"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>

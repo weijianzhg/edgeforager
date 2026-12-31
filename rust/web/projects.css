@@ -98,6 +98,7 @@ body:not([data-page=findings]) .intro, [data-page=projects] .foot { display: non
 #project-info a:hover, #project-info a:hover .icon { color: var(--accent); }
 #projects.started { padding: 24px 0; }
 #projects.started #composer { position: sticky; bottom: 18px; box-shadow: 0 22px var(--bg); }
+#projects.started:has(.schedule-card) #composer { position: static; }
 #projects.started #conversation { flex: 1; }
 #conversation > div { margin-bottom: 26px; scroll-margin-bottom: 200px; }
 #conversation p { color: var(--text); font-size: 16px; white-space: pre-wrap; line-height: 1.65; }
@@ -135,4 +136,44 @@ body:not([data-page=findings]) .intro, [data-page=projects] .foot { display: non
 @media (max-width: 520px) {
   .compose-actions { gap: 6px; }
   #schedule-question { margin-left: auto; padding: 6px; font-size: 12px; }
+}
+
+/* Keep the proposed task and its approval in the same conversation. */
+#sidebar #mandate-list button { gap: 7px; }
+.schedule-badge { flex: none; margin-left: auto; font-size: 11px; color: var(--accent); }
+.schedule-badge.paused { color: #9c9cb7; }
+#conversation .chat-schedule, .schedule-card :is(header, .plan-line, .plan-time, label, footer) {
+  display: flex; align-items: center; gap: 9px;
+}
+#conversation .chat-schedule { margin-top: 14px; padding: 8px 12px; font-size: 13px; }
+.schedule-card {
+  background: #17182e;
+  border: 1px solid #414364;
+  padding: 18px 20px;
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.schedule-card header { padding: 0; min-height: 0; color: var(--accent); font-size: 13px; margin-bottom: 8px; }
+.schedule-card input[name=title] {
+  background: transparent; font: inherit; font-weight: 600; font-size: 19px;
+  padding: 5px 0; border: 0; border-radius: 3px;
+}
+#conversation .schedule-card p { color: #dddff2; font-size: 15px; margin: 6px 0 14px; line-height: 1.45; }
+.schedule-card .plan-time { border-top: 1px solid var(--line); padding: 13px 0; flex-wrap: wrap; }
+.schedule-card .plan-time label { margin: 0; }
+.schedule-card .plan-time input { width: 76px; padding: 6px 8px; margin: 0; }
+.schedule-card .plan-time span, .plan-impact, .plan-line, .plan-error { font-size: 13px; line-height: 1.5; color: var(--muted); }
+.schedule-card .plan-time span { margin-left: auto; }
+.schedule-card .plan-line { color: #d0cfec; }
+.schedule-card .icon { width: 16px; height: 16px; }
+.plan-impact { margin-top: 8px; }
+.plan-error { color: #ffb6bb; }
+.schedule-card footer { position: static; background: transparent; border-top: 0; padding: 0; justify-content: end; margin: 16px 0 0; flex-wrap: wrap; }
+.schedule-card button { font-size: 14px; padding: 9px 14px; }
+@media (max-width: 540px) {
+  .schedule-card { padding: 14px; }
+  .schedule-card input[name=title] { font-size: 16px; }
+  .schedule-card .plan-time span { margin-left: 0; }
+  .schedule-card footer { gap: 6px; }
+  .schedule-card button { font-size: 13px; padding: 9px; }
 }

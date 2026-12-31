@@ -79,6 +79,7 @@ export function sample(end: number): Market[] {
 }
 
 export type Scan = {
+  outsideHours?: boolean;
   attention?: { pending?: boolean; scans?: import("./attention").ReviewScan[] | null; unavailable?: boolean };
   end: number;
   rows: Market[];

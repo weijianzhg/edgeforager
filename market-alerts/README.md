@@ -8,7 +8,7 @@ Run `edgeforager demo` and open the address it prints. Each launch starts with 2
 
 1. Accept both starter watches during `edgeforager setup`. Existing profiles keep their current mandates. To add the new watch manually, run `edgeforager mandates install market-insights` and enable the paused copy under **Projects**.
 2. With OpenShell connected, run `edgeforager dashboard` and choose **Start research** in **Findings**. The watch requests 22 symbols from Yahoo Finance every five minutes. Pause or enable each built-in separately. Choose **Make a copy** to change the schedule or feeds on a paused copy.
-3. Choose **Open Market Insights** in Findings or use `edgeforager demo` with the same profile. Select **Live** to view the latest scan. Switch back to **Simulated** at any time. The switch never starts another scan.
+3. Choose **Open Market Insights** in Findings or use `edgeforager demo` with the same profile. A project link opens the latest saved scan. In the standalone demo, select **Live** to view it. Switch back to **Simulated** at any time. The switch never starts another scan.
 
 Within one profile, the watcher collects each matching public plan once per turn. The local `state/watch-snapshots.sqlite3` database stores each distinct snapshot once. A Market Insights snapshot contains up to 24 hours of completed bars. Each mandate points to its own last scan. For example, a five-minute watch and an hourly watch can share the 10:00 reading. At 10:05 only the faster watch advances. At 11:00 they can share again.
 

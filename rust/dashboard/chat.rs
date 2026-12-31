@@ -1,7 +1,9 @@
 //! Interactive questions use the latest full public snapshot. No alert
 //! delivery, watch activation, or changes to saved plans and baselines.
 mod market;
+mod schedule;
 use super::*;
+pub(super) use schedule::confirm;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -20,6 +22,8 @@ struct Question {
     region: Option<String>,
     question: String,
     history: Vec<Exchange>,
+    #[serde(default)]
+    schedule: bool,
 }
 
 // A saved finding can quote an uploaded statement even after its removal.
@@ -124,12 +128,6 @@ pub(super) fn answer(data: &V) -> Result<V> {
         .try_lock()
         .map_err(|_| anyhow::anyhow!("Another answer is in progress. Try again shortly."))?;
     let (input, project) = resolve(data)?;
-    let root = state();
-    let run = read_json(
-        root.join("audit/runs")
-            .join(format!("{}.json", digest(&project.id))),
-    )
-    .unwrap_or_default();
     // Validate the route and question before making any external request.
     analyst::validate_route(&input.model, input.region.as_deref())?;
     let spec = &analyst::models()?[&input.model];
@@ -138,7 +136,6 @@ pub(super) fn answer(data: &V) -> Result<V> {
         !managed || spec["installed"] == true,
         "Install the selected chat model before sending."
     );
-    let card = saved_finding(&root, &input, managed);
     let cached = slot
         .take()
         .filter(|m| managed && m.id == input.model && input.region.is_none());
@@ -148,22 +145,36 @@ pub(super) fn answer(data: &V) -> Result<V> {
         None => analyst::Analyst::new(&input.model, input.region.as_deref()),
     };
     // Load a cold local model while checking the project snapshot.
-    let (model, reading) = if cold_start {
+    let (model, reading) = if input.schedule {
+        (prepare()?, None)
+    } else if cold_start {
         std::thread::scope(|scope| -> Result<_> {
             let worker = scope.spawn(prepare);
             let reading = market::load(&project);
             let model = worker
                 .join()
                 .map_err(|_| anyhow::anyhow!("Chat model startup failed"))?;
-            Ok((model?, reading?))
+            Ok((model?, Some(reading?)))
         })?
     } else {
         let reading = market::load(&project)?;
-        (prepare()?, reading)
+        (prepare()?, Some(reading))
     };
-    let turns = messages(&input, &project, &run, &card, &reading);
-    let sources = reading.sources;
-    let answer = model.answer(turns)?;
+    let response = if let Some(reading) = reading {
+        let root = state();
+        let run = read_json(
+            root.join("audit/runs")
+                .join(format!("{}.json", digest(&project.id))),
+        )
+        .unwrap_or_default();
+        let card = saved_finding(&root, &input, managed);
+        let turns = messages(&input, &project, &run, &card, &reading);
+        model
+            .answer(turns)
+            .map(|answer| json!({"answer":answer,"sources":reading.sources}))
+    } else {
+        schedule::draft(&model, &input, &project, managed)
+    };
     if managed {
         *slot = Some(Warm {
             id: input.model,
@@ -171,7 +182,7 @@ pub(super) fn answer(data: &V) -> Result<V> {
             last_used: Instant::now(),
         });
     }
-    Ok(json!({"answer":answer,"sources":sources}))
+    response
 }
 
 #[test]
