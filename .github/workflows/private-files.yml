@@ -2,6 +2,10 @@ name: Private files in OpenShell
 on:
   pull_request:
     paths:
+      - 'rust/analyst.rs'
+      - 'rust/analyst/guest.rs'
+      - 'rust/analyst/sandbox.rs'
+      - 'tests/analyst.rs'
       - 'rust/files.rs'
       - 'rust/files/**'
       - 'tests/private_files*'
@@ -54,7 +58,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y python3-pil python3-openpyxl fonts-dejavu-core
           /usr/bin/python3 tests/private_files_fixture.py "$RUNNER_TEMP/fixtures"
-      - name: Exercise OpenClaw document tools and the independent reviewer
+      - name: Exercise the built-in Rust reader and the independent reviewer
         run: |
           rustup update stable --no-self-update && rustup default stable
+          EDGEFORAGER_FILE_FIXTURES="$RUNNER_TEMP/fixtures" cargo test --locked --bin edgeforager files::reader::tests::synthetic_workbook -- --ignored
           EDGEFORAGER_FILE_FIXTURES="$RUNNER_TEMP/fixtures" cargo test --locked --test analyst private_files_in_openshell -- --ignored --nocapture
+      - name: Check optional Python analysis in a separate document image
+        run: |
+          ./deploy/documents.sh --with-python
+          EDGEFORAGER_FILE_FIXTURES="$RUNNER_TEMP/fixtures" EDGEFORAGER_TEST_PYTHON=1 cargo test --locked --test analyst private_files_in_openshell -- --ignored --nocapture

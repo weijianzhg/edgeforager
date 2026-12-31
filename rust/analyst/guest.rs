@@ -480,6 +480,7 @@ pub fn worker(args: &[String]) -> Result<()> {
             println!("{}", crate::research::validation::worker(&staged("job")?)?);
             Ok(())
         }
+        Some("documents") => crate::files::reader::run(args),
         Some("tools") => tools(&args[1..]),
         Some("process") => {
             let pids: Vec<_> = fs::read_dir("/proc")?

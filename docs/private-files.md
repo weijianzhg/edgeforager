@@ -12,7 +12,9 @@ Use the private analyst build on a host with a local OpenShell gateway. Start wi
 ./deploy/documents.sh
 ```
 
-The script builds from the same digest as the WSL agent, installs distribution packages for Python, Excel, PDF and English OCR, and sends no checkout or profile files to the build. It leaves the standard OpenClaw image unchanged. For the VM driver it also exports a root filesystem tar into the profile. Allow several GB of disk space. Rebuild the image for security updates. The integration job exercises Linux x86-64 with the Docker driver. The VM archive and native Mac gateway require separate validation.
+The default build installs Poppler and English Tesseract OCR. The built-in reader runs in the Rust guest worker and requires no Python interpreter or Python libraries. To include Python, Pillow and openpyxl for custom analysis, run `./deploy/documents.sh --with-python` instead. Both builds use the same image tag, so the latest build applies to new file studies. This option controls which packages are installed, not which commands the sandbox allows. The base image can contain its own interpreter.
+
+The script builds from the same digest as the WSL agent and sends no checkout or profile files to the build. It leaves the standard OpenClaw image unchanged. For the VM driver it also exports a root filesystem tar into the profile. Allow several GB of disk space. Rebuild the image for security updates. The integration job exercises Linux x86-64 with the Docker driver. The VM archive and native Mac gateway require separate validation.
 
 ## Choose evidence
 
@@ -38,7 +40,9 @@ Use `--files ID1,ID2` to pin particular versions from `edgeforager files list --
 
 ## How the analyst reads evidence
 
-The analyst can sample the selected originals, use the document reader or write Python in the isolated workspace. No fixed column schema is required. For an unfamiliar text export, save a UTF-8 copy as `.txt`. Folder sync still accepts only the listed extensions.
+The analyst can sample the selected originals and call `/sandbox/agent agent-worker documents list` or `/sandbox/agent agent-worker documents read INDEX` inside OpenShell. The reader verifies the staged file against its manifest and returns bounded JSON. When Python is available, the analyst can also write its own scripts in the isolated workspace. No fixed column schema is required. For an unfamiliar text export, save a UTF-8 copy as `.txt`. Folder sync still accepts only the listed extensions.
+
+The XLSX reader uses the first worksheet by default. Use `--sheet NAME` to select another. It preserves blank rows and cells, reports sheet visibility and reads common Excel date formats. It returns formulas as text and marks missing shared expressions as unavailable. It accepts stored or deflated workbook parts, up to 2,000 entries, 64 MiB uncompressed, one million XML nodes per part and 256 columns. ZIP64, encrypted and macro workbooks are unsupported. Check custom date and number formats against the original.
 
 The reader checks a sample of CSV and TSV records for a consistent comma, semicolon, tab or pipe separator. When the sample is inconclusive it returns physical lines with a warning. The analyst can check `--raw`, override the separator with `--delimiter` or use a custom parser. A table inferred from a sample still needs checking against the source. PDF reads report page counts when available. A page with a searchable header and a scanned table may need another pass with `--ocr`.
 
@@ -52,12 +56,17 @@ Bedrock is unavailable for file studies. To use a trusted OpenAI-compatible serv
 
 ## Reproduce the integration test
 
-Use an isolated OpenShell host with the normal agent and document images. Install Pillow, openpyxl and DejaVu Sans for the test fixture generator. Only use synthetic fixtures.
+Use an isolated OpenShell host with the normal agent and document images. Install Pillow, openpyxl and DejaVu Sans on the test host to generate synthetic inputs, independently of the guest image. Only use synthetic fixtures.
 
 ```bash
 export EDGEFORAGER_FILE_FIXTURES="$(mktemp -d)"
 python3 tests/private_files_fixture.py "$EDGEFORAGER_FILE_FIXTURES"
+cargo test --locked --bin edgeforager files::reader::tests::synthetic_workbook -- --ignored
 cargo test --locked --test analyst private_files_in_openshell -- --ignored --nocapture
+
+# Optional second pass on the isolated test host
+./deploy/documents.sh --with-python
+EDGEFORAGER_TEST_PYTHON=1 cargo test --locked --test analyst private_files_in_openshell -- --ignored --nocapture
 ```
 
-The test uses a scripted loopback server to request real OpenClaw tools in OpenShell. It checks a quoted balance in a semicolon-delimited export, a custom Python parser for an unfamiliar text layout, spreadsheet formulas, image transport, OCR on PNG, JPEG and a scanned PDF, source selection, trace privacy, dashboard delivery and review isolation. It does not measure the financial judgment of a trained model.
+The test uses a scripted loopback server to request real OpenClaw tools in OpenShell. It runs the Rust reader with an empty command search path and checks a quoted balance in a semicolon-delimited export, a custom delimiter, hidden sheet dates, spreadsheet formulas, image transport, OCR on PNG, JPEG and a scanned PDF, source selection, trace privacy, dashboard delivery and review isolation. The second pass also runs a custom Python parser for an unfamiliar text layout. The test does not measure the financial judgment of a trained model.

@@ -603,22 +603,33 @@ fn private_files_in_openshell() {
     let fixtures = std::env::var("EDGEFORAGER_FILE_FIXTURES").expect("Generate fixtures first");
     let sync = command(home, &["files", "sync", &fixtures]);
     assert!(sync.status.success(), "{sync:?}");
+    let with_python = std::env::var("EDGEFORAGER_TEST_PYTHON").as_deref() == Ok("1");
     let handle = std::thread::spawn(move || {
         for turn in 0..5 {
             let (req, data) = chat_request(&server);
             let body = data.to_string();
             match turn {
                 0 => {
-                    assert!(body.contains("documents.py"));
-                    assert!(body.contains("write your own Python"));
-                    let cmd = r#"set -e
+                    assert!(body.contains("agent-worker documents read"));
+                    let mut cmd = String::from(
+                        r#"set -e
 cd /sandbox/inputs
 test ! -w source-1.csv
 test ! -e source-7.txt
-for n in 1 2 3 4 5; do python3 -I documents.py read $n; done
-python3 -I documents.py read 6 --raw
-python3 -I documents.py read 6 --delimiter '^'
-python3 -I -c 'from pathlib import Path; print("parsed lots", int(Path("source-6.txt").read_text().split("^")[1]))'"#;
+test ! -e documents.py
+(
+    PATH=/nonexistent
+    /sandbox/agent agent-worker documents list
+    for n in 1 2 3 4 5; do /sandbox/agent agent-worker documents read "$n"; done
+    /sandbox/agent agent-worker documents read 2 --sheet History --start 3
+    /sandbox/agent agent-worker documents read 6 --raw
+    /sandbox/agent agent-worker documents read 6 --delimiter '^'
+)"#,
+                    );
+                    if with_python {
+                        cmd.push_str(r#"
+python3 -I -c 'from pathlib import Path; print("parsed lots", int(Path("source-6.txt").read_text().split("^")[1]))'"#);
+                    }
                     let args = json!({"command":cmd}).to_string();
                     reply(
                         req,
@@ -631,7 +642,10 @@ python3 -I -c 'from pathlib import Path; print("parsed lots", int(Path("source-6
                         body.contains("SYNTHETIC")
                             && body.contains("78,342.00")
                             && body.contains("desk~lots|SAMPLE^17")
-                            && body.contains("parsed lots 17")
+                            && body.contains("parsed lots 17") == with_python
+                            && body.contains("2026-12-30 09:15:00")
+                            && body.contains("-17.25")
+                            && body.contains("hidden")
                             && body.contains("Balances")
                             && body.contains("=1+2")
                             && body.matches("78342").count() >= 3,

@@ -219,7 +219,7 @@ impl Sandbox {
                 .to_owned()
         };
         let sb = Self::launch("b", &image)?;
-        sb.exec(&["sh","-ec","test $(id -u) != 0 && command -v tesseract && command -v pdftotext && python3 -I -c 'import openpyxl, PIL, defusedxml'"])?;
+        sb.exec(&["sh","-ec","test $(id -u) != 0 && test -x /usr/bin/tesseract && test -x /usr/bin/pdftotext && test -x /usr/bin/pdftoppm && test -x /usr/bin/timeout"])?;
         Ok(sb)
     }
     fn launch(role: &str, image: &str) -> Result<Self> {
