@@ -198,23 +198,36 @@ impl Drop for Sandbox {
 }
 impl Sandbox {
     pub fn create() -> Result<Self> {
-        Self::launch("b")
+        Self::launch("b", agent_image(docker_enabled()))
     }
     pub fn validator() -> Result<Self> {
-        Self::launch("c")
+        Self::launch("c", agent_image(docker_enabled()))
     }
-    fn launch(role: &str) -> Result<Self> {
+    pub fn documents() -> Result<Self> {
+        // No fallback to an image without the offline document tools.
+        let image = if docker_enabled() {
+            "localhost/edgeforager-documents:2026.12.22".to_owned()
+        } else {
+            let path = crate::home().join("documents-2026.12.22.tar");
+            ensure!(
+                path.is_file(),
+                "Prepare the offline file image with deploy/documents.sh first"
+            );
+            path.canonicalize()?
+                .to_str()
+                .context("Invalid image path")?
+                .to_owned()
+        };
+        let sb = Self::launch("b", &image)?;
+        sb.exec(&["sh","-ec","test $(id -u) != 0 && command -v tesseract && command -v pdftotext && python3 -I -c 'import openpyxl, PIL, defusedxml'"])?;
+        Ok(sb)
+    }
+    fn launch(role: &str, image: &str) -> Result<Self> {
         let name = format!("ef-{role}-{}", hex::encode(rand::random::<[u8; 7]>()));
         let policy = root().join("policies/agent.yaml");
         let out = openshell(360)?
             .args([
-                "sandbox",
-                "create",
-                "--name",
-                &name,
-                "--from",
-                agent_image(docker_enabled()),
-                "--policy",
+                "sandbox", "create", "--name", &name, "--from", image, "--policy",
             ])
             .arg(policy)
             .args([

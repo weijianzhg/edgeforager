@@ -589,3 +589,102 @@ fn failed_review_can_resume_without_repeating_research() {
     assert!(!study.join("pending-review.json").exists());
     assert!(!command(home, &retry).status.success());
 }
+
+#[test]
+#[ignore = "requires local OpenShell, document image and synthetic fixtures"]
+fn private_files_in_openshell() {
+    let server = Server::http(("127.0.0.1", 0)).unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let catalog = json!({"desk":{"role":"chat","backend":"external-openai","display_name":"synthetic","alias":"offline","base_url":format!("http://127.0.0.1:{port}"),"api_key":"host-only-marker","context_window":32768,"max_tokens":4096}});
+    fs::write(home.join("models.local.json"), catalog.to_string()).unwrap();
+    let fixtures = std::env::var("EDGEFORAGER_FILE_FIXTURES").expect("Generate fixtures first");
+    let sync = command(home, &["files", "sync", &fixtures]);
+    assert!(sync.status.success(), "{sync:?}");
+    let handle = std::thread::spawn(move || {
+        for turn in 0..4 {
+            let (req, data) = chat_request(&server);
+            let body = data.to_string();
+            match turn {
+                0 => {
+                    assert!(body.contains("documents.py"));
+                    let cmd = "set -e; cd /sandbox/inputs; test ! -w source-1.csv; for n in 1 2 3 4 5; do python3 -I documents.py read $n; done";
+                    let args = json!({"command":cmd}).to_string();
+                    reply(
+                        req,
+                        json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_files","type":"function","function":{"name":"exec","arguments":args}}]}),
+                        "tool_calls",
+                    );
+                }
+                1 => {
+                    assert!(
+                        body.contains("SYNTHETIC")
+                            && body.contains("Balances")
+                            && body.contains("=1+2")
+                            && body.matches("78342").count() >= 3,
+                        "Missing sandbox output: {body}"
+                    );
+                    reply(
+                        req,
+                        json!({"role":"assistant","content":"Source 1 reports 43 units. Check for duplicate statements."}),
+                        "stop",
+                    );
+                }
+                2 => {
+                    let args = json!({"path":"/sandbox/inputs/challenge.json"}).to_string();
+                    reply(
+                        req,
+                        json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_challenge","type":"function","function":{"name":"read","arguments":args}}]}),
+                        "tool_calls",
+                    );
+                }
+                _ => {
+                    assert!(
+                        body.contains("43 units")
+                            && !body.contains("78342")
+                            && !body.contains("SYNTHETIC")
+                    );
+                    reply(
+                        req,
+                        json!({"role":"assistant","content":"Check duplicate coverage."}),
+                        "stop",
+                    );
+                }
+            }
+        }
+    });
+    let out = command(
+        home,
+        &[
+            "research",
+            "--model",
+            "desk",
+            "--trust-local-endpoint",
+            "--files",
+            "all",
+            "--question",
+            "Which entries overlap?",
+        ],
+    );
+    assert!(out.status.success(), "{out:?}");
+    handle.join().unwrap();
+    let study = fs::read_dir(home.join("state/research"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let report = fs::read_to_string(study.join("report.json")).unwrap();
+    assert!(!report.contains("78342") && !report.contains("SYNTHETIC"));
+    let data: V = serde_json::from_str(&report).unwrap();
+    assert_eq!(
+        data["discovery"]["private_files"].as_array().unwrap().len(),
+        5
+    );
+    assert_eq!(
+        data["contributions"][0]["runtime"]["agent_runtime"],
+        "openshell-b"
+    );
+    assert_eq!(data["review"]["runtime"]["agent_runtime"], "openshell-c");
+}
