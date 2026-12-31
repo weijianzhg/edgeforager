@@ -34,8 +34,22 @@ fn challenge(input: &Value, turn: &Value) -> Value {
         "checks":turn["mandate_checks"],"historical":turn["validation"]["report"]["status"],
         "warehouse":turn["warehouse"],"feed_errors":b["feed_errors"]
     });
+    // Only the deterministic C worker supplies this field. Never take
+    // portfolio evidence from the draft or B's tool transcript.
+    if turn["verified_workbook"].is_object() {
+        evidence["portfolio_workbook"] = turn["verified_workbook"].clone();
+        let gaps = evidence["eligibility"]["gaps"].take();
+        evidence["eligibility"]
+            .as_object_mut()
+            .unwrap()
+            .remove("gaps");
+        evidence["eligibility"]["public_feed_gaps"] = gaps;
+    }
     // Do not silently truncate a market or forward a whole large provider payload.
     let mut omitted = vec![];
+    if turn.get("verified_workbook").is_some_and(Value::is_null) {
+        omitted.push("portfolio_workbook".to_owned());
+    }
     if turn.get("warehouse").is_some_and(Value::is_null) {
         omitted.push("warehouse".to_owned());
     }
@@ -74,6 +88,15 @@ fn opinion(packet: &Value, text: &str) -> Value {
     }
     if packet["evidence"].get(&o.evidence).is_none() {
         return invalid("The verification agent did not cite an available evidence section.");
+    }
+    if o.status == "SUPPORTED"
+        && rows(&packet["omitted"])
+            .iter()
+            .any(|s| s == "portfolio_workbook")
+    {
+        return invalid(
+            "The independent verifier could not check the complete portfolio workbook.",
+        );
     }
     if o.status == "SUPPORTED"
         && strval(&packet["answer"]["verdict"])
@@ -144,7 +167,10 @@ pub(crate) fn review(
             .keys()
             .cloned()
             .collect::<Vec<_>>();
-        let prompt = PROMPT.replace("EVIDENCE_KEYS", &keys.join(", "));
+        let mut prompt = PROMPT.replace("EVIDENCE_KEYS", &keys.join(", "));
+        if packet["evidence"]["portfolio_workbook"].is_object() {
+            prompt.push_str("\nThe independent Rust verifier read the frozen original inside OpenShell C. Compare each portfolio claim with portfolio_workbook. Row numbers refer to Daily, Accounts and Positions respectively. Signed direction is provided without quantities. Public feed gaps describe public market data only. They cannot establish whether a workbook field is missing. Partial coverage leaves omitted values unknown. Check the market reasoning separately. Do not infer support for unverified amounts or reveal account details.");
+        }
         let reply = manager
             .review_turn(&packet, &prompt)
             .context("OpenShell C result verification failed")?;
@@ -241,6 +267,38 @@ mod tests {
         let packet = challenge(&input, &turn);
         let reply = json!({"id":packet["id"],"status":"SUPPORTED","evidence":"warehouse","reason":"X was 41."});
         assert_eq!(opinion(&packet, &reply.to_string())["status"], "SUPPORTED");
+    }
+
+    #[test]
+    fn verifier_receives_only_independently_checked_rows_and_keeps_public_gaps() {
+        let (mut input, mut turn) = sample("Check workbook", "two positions", json!([]));
+        input["alpha_metrics"]["evidence_gaps"] = json!(["missing live quote"]);
+        let forged = json!({"spot_count":90,"account":"PRIVATE"});
+        turn["text"] =
+            json!({"summary":"two positions","verdict":"REJECT","verified_workbook":forged})
+                .to_string()
+                .into();
+        assert!(
+            challenge(&input, &turn)["evidence"]
+                .get("portfolio_workbook")
+                .is_none()
+        );
+        turn["verified_workbook"] = json!({"spot_count":2});
+        let packet = challenge(&input, &turn);
+        assert_eq!(packet["evidence"]["portfolio_workbook"]["spot_count"], 2);
+        assert_eq!(
+            packet["evidence"]["eligibility"]["public_feed_gaps"],
+            json!(["missing live quote"])
+        );
+        assert!(!packet.to_string().contains("PRIVATE"));
+        turn["verified_workbook"] = Value::Null;
+        let packet = challenge(&input, &turn);
+        let claim =
+            json!({"id":packet["id"],"status":"SUPPORTED","evidence":"eligibility","reason":"OK"});
+        assert_eq!(
+            opinion(&packet, &claim.to_string())["status"],
+            "INSUFFICIENT_EVIDENCE"
+        );
     }
 
     #[test]

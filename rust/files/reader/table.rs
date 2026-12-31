@@ -63,7 +63,7 @@ fn scalar(cell: &Value) -> String {
 
 // Compare decimal spellings directly, including very small values. Never round
 // to a float or interpret currency/locale formatting, errors or formulas as zero.
-fn sign(cell: &Value) -> &'static str {
+pub(super) fn sign(cell: &Value) -> &'static str {
     if blank(cell) {
         return "missing";
     }

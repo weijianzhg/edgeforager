@@ -1,5 +1,6 @@
 //! Document tools for the disposable Linux guest only. No host paths in the CLI.
 mod media;
+pub(crate) mod portfolio;
 mod table;
 mod xlsx;
 
@@ -18,6 +19,9 @@ enum Action {
     List,
     Read(Options),
     Inspect(Options),
+    Portfolio {
+        index: usize,
+    },
     Query {
         #[command(flatten)]
         options: Options,
@@ -96,7 +100,28 @@ fn execute(root: &Path, args: &[String]) -> Result<Value> {
     ensure!(manifest.len() <= 256 * 1024, "Invalid manifest");
     let files: Vec<Source> = serde_json::from_slice(&manifest)?;
     ensure!(files.len() <= MAX_COUNT, "Too many sources");
+    let verified = |index: usize| -> Result<(&Source, String, Vec<u8>)> {
+        ensure!((1..=files.len()).contains(&index), "Invalid index");
+        let source = &files[index - 1];
+        let ext = extension(&source.file)?;
+        ensure!(
+            source.file == format!("source-{index}.{ext}") && source.bytes <= MAX_FILE,
+            "Bad source name"
+        );
+        let bytes = super::read(&dir, &source.file)?;
+        ensure!(
+            bytes.len() == source.bytes && crate::digest(&bytes) == source.sha256,
+            "Source changed"
+        );
+        validate(&ext, &bytes)?;
+        Ok((source, ext, bytes))
+    };
     let (opt, mode) = match action {
+        Action::Portfolio { index } => {
+            let (_, ext, bytes) = verified(index)?;
+            ensure!(ext == "xlsx", "Expected workbook");
+            return portfolio::read(&bytes);
+        }
         Action::Read(opt) => (opt, Mode::Read),
         Action::Inspect(opt) => (opt, Mode::Inspect),
         Action::Query { options, query } => (options, Mode::Query(query)),
@@ -111,24 +136,12 @@ fn execute(root: &Path, args: &[String]) -> Result<Value> {
         }
     };
     ensure!(
-        (1..=files.len()).contains(&opt.index)
-            && (1..=1_000_000).contains(&opt.start)
+        (1..=1_000_000).contains(&opt.start)
             && (1..=200).contains(&opt.limit)
             && (1..=2000).contains(&opt.page),
         "Invalid range"
     );
-    let source = &files[opt.index - 1];
-    let ext = extension(&source.file)?;
-    ensure!(
-        source.file == format!("source-{}.{}", opt.index, ext) && source.bytes <= MAX_FILE,
-        "Bad source name"
-    );
-    let bytes = super::read(&dir, &source.file)?;
-    ensure!(
-        bytes.len() == source.bytes && crate::digest(&bytes) == source.sha256,
-        "Source changed"
-    );
-    validate(&ext, &bytes)?;
+    let (source, ext, bytes) = verified(opt.index)?;
     let mut result = json!({"source":source.file,"start":opt.start,"rows":[],"more":false});
     ensure!(
         opt.sheet.is_none() || ext == "xlsx",

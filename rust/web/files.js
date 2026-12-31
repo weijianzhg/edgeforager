@@ -21,7 +21,7 @@ function showPrivateFiles(mandate) {
   function render(data) {
     allowed = data.allowed;
     $("file-owner").textContent = allowed
-      ? "Only the research agent for “" + mandate.name + "” receives these files in OpenShell, starting with its next scan."
+      ? "Files stay with “" + mandate.name + "”. Its analyst and independent verifier can read the original portfolio workbook in separate offline OpenShell sandboxes."
       : "“" + mandate.name + "” does not run a customizable OpenShell analyst. Choose a research mandate with market feeds to attach files.";
     $("file-guidance").hidden = $("file-limits").hidden = !allowed;
     $("file-count").textContent = data.files.length || "";

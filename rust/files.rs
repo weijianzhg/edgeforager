@@ -476,6 +476,31 @@ fn snapshot(root: &Path, m: &crate::mandates::Mandate) -> Result<Option<MandateF
     }))
 }
 
+// The verifier gets the frozen bytes, never a path, filename or result
+// supplied by the analyst. Stage just this workbook under a fresh alias.
+pub(crate) struct Workbook<'a> {
+    bytes: &'a [u8],
+    index: usize,
+}
+
+impl Workbook<'_> {
+    pub(crate) fn stage(&self, dir: &Path) -> Result<String> {
+        let sha = crate::digest(self.bytes);
+        File::create_new(dir.join("source-1.xlsx"))?.write_all(self.bytes)?;
+        crate::save_json(
+            dir.join("sources.json"),
+            &json!([{"name":"workbook","file":"source-1.xlsx","bytes":self.bytes.len(),"sha256":sha}]),
+        )?;
+        Ok(sha)
+    }
+    pub(crate) fn instructions(&self) -> String {
+        format!(
+            "Read the original with /sandbox/agent agent-worker documents portfolio {}. This Rust summary checks Daily, Accounts and Positions. If snapshot is null, fall back to inspect/query and state what cannot be checked. Otherwise cite the capture time, spot count and rows, each perpetual symbol and signed direction with rows, Daily coverage and Accounts rows missing USD equity. Missing values remain unknown. Limit claims to these facts and verifiable public observations. Do not equate different instruments or assume cash is available. Avoid unrelated history and speculation.",
+            self.index
+        )
+    }
+}
+
 // Freeze bytes before starting a model. All analysts in the same study see
 // exactly this set, even if sync runs again between rounds.
 pub struct Selection {
@@ -535,6 +560,23 @@ impl Selection {
             blobs,
         })
     }
+    pub(crate) fn workbook(&self, question: &str) -> Option<Workbook<'_>> {
+        let q = question.to_ascii_lowercase();
+        if !q.contains("portfolio") && !q.contains("workbook") && !q.contains("positions") {
+            return None;
+        }
+        let mut books = self
+            .blobs
+            .iter()
+            .enumerate()
+            .filter(|(_, (name, _))| name.ends_with(".xlsx"));
+        let (index, (_, bytes)) = books.next()?;
+        books.next().is_none().then_some(Workbook {
+            index: index + 1,
+            bytes,
+        })
+    }
+
     pub(crate) fn needs_ocr_image(&self) -> bool {
         self.blobs.iter().any(|(path, _)| {
             matches!(
@@ -568,6 +610,29 @@ Where warehouse coverage exists, query /sandbox/agent agent-worker tools warehou
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verifier_staging_excludes_unrelated_sources_and_ambiguous_books() -> Result<()> {
+        let mut selection = Selection {
+            manifest: json!([]),
+            blobs: vec![
+                ("source-1.csv".into(), b"unrelated".to_vec()),
+                ("source-2.xlsx".into(), b"original".to_vec()),
+            ],
+        };
+        assert!(selection.workbook("measure volatility").is_none());
+        let book = selection.workbook("Check the portfolio").unwrap();
+        assert_eq!(book.index, 2);
+        let dir = tempfile::tempdir()?;
+        assert_eq!(book.stage(dir.path())?, crate::digest("original"));
+        assert_eq!(fs::read(dir.path().join("source-1.xlsx"))?, b"original");
+        assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+        selection
+            .blobs
+            .push(("source-3.xlsx".into(), b"different".to_vec()));
+        assert!(selection.workbook("Check the portfolio").is_none());
+        Ok(())
+    }
 
     #[test]
     fn identical_feeds_and_filenames_have_independent_scan_inputs() -> Result<()> {

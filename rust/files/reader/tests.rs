@@ -111,6 +111,9 @@ fn synthetic_workbook() -> Result<()> {
     let root = std::env::var("EDGEFORAGER_FILE_FIXTURES")?;
     let book = fs::read(Path::new(&root).join("b.xlsx"))?;
     let dir = stage("xlsx", &book)?;
+    let receipt = table(dir.path(), "portfolio", &[])?;
+    assert!(receipt["snapshot"].is_null());
+    assert_eq!(receipt["source_sha256"], crate::digest(&book));
     let info = table(dir.path(), "inspect", &[])?;
     assert_eq!(info["tables"][1]["first_row"], 3);
     assert_eq!(info["tables"][1]["visibility"], "hidden");

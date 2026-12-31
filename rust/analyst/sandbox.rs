@@ -291,20 +291,38 @@ impl Sandbox {
     }
     // Only a clean worker can receive held-out evidence. Never reuse a
     // workspace in which an OpenClaw session could have changed files.
-    pub fn verify(job: &V) -> Result<V> {
+    pub fn verify(job: &V, workbook: Option<&crate::files::Workbook<'_>>) -> Result<V> {
+        if workbook.is_some() {
+            pinned_gateway()?;
+        }
         let sb = Self::validator()?;
         let temp = tempfile::tempdir()?;
         let inputs = temp.path().join("inputs");
         fs::create_dir(&inputs)?;
         crate::save_json(inputs.join("job.json"), job)?;
+        let expected = if let Some(book) = workbook {
+            sb.network()?;
+            Some(book.stage(&inputs)?)
+        } else {
+            None
+        };
         sb.stage(&inputs)?;
+        let evidence = if let Some(expected) = expected {
+            // No model or analyst commands have executed in this clean C.
+            let raw = sb.exec(&[WORKER, "agent-worker", "documents", "portfolio", "1"])?;
+            ensure!(raw.len() <= 4097, "Oversized verifier receipt");
+            let receipt: crate::files::reader::portfolio::Receipt = serde_json::from_slice(&raw)?;
+            receipt.verified(&expected)?
+        } else {
+            V::Null
+        };
         let bytes = sb.exec(&[WORKER, "agent-worker", "validate"])?;
         let answer: V = serde_json::from_slice(&bytes)?;
         ensure!(
             answer == crate::research::validation::worker(job)?,
             "OpenShell C disagrees with the host"
         );
-        Ok(json!({"sandbox":sb.name,"result":answer}))
+        Ok(json!({"sandbox":sb.name,"result":answer,"workbook":evidence}))
     }
     fn probe(&self, cmd: &str) -> Result<V> {
         let mut data: V = serde_json::from_slice(&self.exec(&[WORKER, "agent-worker", cmd])?)?;

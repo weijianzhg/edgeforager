@@ -212,7 +212,7 @@ pub fn examine(
             && plan["commodities"] == json!([])
             && plan["base"] == false
             && plan["events"] == false
-            && let Ok(hints) = manager.evidence_hints(q)
+            && let Ok(hints) = manager.scan_hints(q, scan.files.is_some())
         {
             plan = crate::evidence::audit(q, bundle, &hints);
             plan["semantic"] = json!(true);
@@ -270,7 +270,7 @@ pub fn examine(
     };
     let scored = chrono::Utc::now();
     scan.phase(ScanPhase::Analyst);
-    let mut turn = manager.analyze(
+    let (mut turn, workbook) = manager.analyze(
         &input,
         live_decision,
         probe,
@@ -279,8 +279,11 @@ pub fn examine(
     )?;
     turn["trace"]["scored_utc"] = json!(scored.to_rfc3339());
     turn["trace"]["returned_utc"] = turn["returned_utc"].take();
-    scan.phase(ScanPhase::Verifier);
-    research::validation::check_scan(&input, &mut turn, verification)?;
+    // The verifier borrows the same frozen upload as the analyst.
+    if let Some(active) = &mut scan.active {
+        active.update(scan_work(p, ScanPhase::Verifier));
+    }
+    research::validation::check_scan(&input, &mut turn, verification, workbook.as_ref())?;
     turn["checks_utc"] = json!(chrono::Utc::now().to_rfc3339());
     if !verify {
         turn["agents"] =

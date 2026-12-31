@@ -232,6 +232,7 @@ pub(crate) fn check_scan(
     input: &V,
     turn: &mut V,
     verification: Option<mandate_checks::Prepared>,
+    workbook: Option<&crate::files::Workbook<'_>>,
 ) -> Result<()> {
     let b = &input["bundle"];
     let fit = &input["fit"];
@@ -268,7 +269,11 @@ pub(crate) fn check_scan(
         turn["verification_planner"] = plan.planner;
     }
     job["decision"] = decision_input(b, fit, &draft, a);
-    let verified = analyst::verify_in_c(&job)?;
+    let mut verified = analyst::verify_in_c(&job, workbook)?;
+    if workbook.is_some() {
+        turn["runtime"]["workbook_verified_in_c"] = json!(verified["workbook"].is_object());
+        turn["verified_workbook"] = verified["workbook"].take();
+    }
     turn["mandate_checks"] = verified["result"]["mandate_checks"].clone();
     turn["decision_checks"] = verified["result"]["checks"].clone();
     turn["validator_sandbox"] = verified["sandbox"].clone();
@@ -288,7 +293,7 @@ pub(super) fn holdout(ideas: &[Idea], from: i64, end: i64) -> Result<V> {
         .map(|i| Case::new(i.clone(), m.clone(), None))
         .collect::<Result<Vec<_>>>()?;
     let job = replay_job(&cases, from, end)?;
-    let checked = analyst::verify_in_c(&job)?;
+    let checked = analyst::verify_in_c(&job, None)?;
     let ids = runs::register(&job, &checked, "study")?;
     Ok(
         json!({"ids":ids,"sandbox":checked["sandbox"],"mandate":m,"reports":checked["result"]["reports"]}),
