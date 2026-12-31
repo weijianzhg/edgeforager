@@ -50,6 +50,10 @@ fn messages(
         "markets": project.settings.markets, "stocks": project.settings.stocks,
         "commodities": project.settings.commodities, "feeds": project.settings.extras,
     });
+    if let Some(c) = &project.settings.calendar {
+        context["calendar_host_time"] = json!(c);
+        context["interval_seconds"] = V::Null;
+    }
     if run["revision"] == input.revision {
         context["last_run"] = json!({"time":run["time"], "status":run["status"],
             "markets_received":run["market_insights"]["received"],
@@ -77,6 +81,38 @@ fn messages(
     );
     messages.push(json!({"role":"user","content":content}));
     messages
+}
+
+// An informational briefing can cite a dated close. Use the same evidence
+// labels as chat without running a decision or requesting another snapshot.
+pub(crate) fn save_briefing(
+    model: &analyst::Analyst,
+    project: &crate::mandates::Mandate,
+    plan: &crate::plan::Plan,
+    bundle: &V,
+) -> Result<()> {
+    let input = Question {
+        id: project.id.clone(),
+        revision: project.revision(),
+        model: String::new(),
+        region: None,
+        question: project.question.clone(),
+        history: vec![],
+        schedule: false,
+    };
+    let reading = market::reading(plan, project, bundle, now())?;
+    let answer = model.answer(messages(&input, project, &V::Null, &V::Null, &reading))?;
+    if crate::mandates::current(&input.id, &input.revision)?.is_some() && !crate::control::paused()?
+    {
+        save_json(
+            state()
+                .join("briefings")
+                .join(format!("{}.json", digest(&input.id))),
+            &json!({"revision":input.revision, "created":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs,true),
+             "sources":reading.sources,"answer":answer}),
+        )?;
+    }
+    Ok(())
 }
 
 // Reuse the managed server for follow-ups. Conversation state stays in the

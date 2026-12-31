@@ -62,7 +62,7 @@ Live prices come through NVIDIA OpenShell. On [Linux](docs/getting-started.md#pr
 - **Linux or Mac** — Run `edgeforager setup`, accept both watches and choose a chat model. Press **s** to leave Market Insights paused. Run `edgeforager dashboard` and leave the terminal open.
 - **Windows 11** — The installer opens the dashboard with both watches configured.
 
-Open [Projects](http://127.0.0.1:18895/#/projects) to [ask a question or schedule research](docs/features.md#ask-a-question-or-schedule-a-project). Chat uses a configured model and the project's full data snapshot. If the snapshot is missing or older than 30 seconds, chat refreshes it through OpenShell.
+Open [Projects](http://127.0.0.1:18895/#/projects) to [ask a question or schedule research](docs/features.md#ask-a-question-or-schedule-a-project). Chat uses a configured model and the project's full data snapshot. If the snapshot is missing or older than 30 seconds, chat refreshes it through OpenShell. Try “Give me a market briefing every weekday at 8 am.” Edit the task, days, times or feeds directly in the draft and confirm once.
 
 In [Findings](http://127.0.0.1:18895/#/findings), select **Start research**. After the first scan, open [**Market Insights**](market-alerts/README.md#switch-to-live-readings) to see your readings. If you skipped model selection, rerun `edgeforager setup` to choose a model and enable Market Insights under **Projects**.
 

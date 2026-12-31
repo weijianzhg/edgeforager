@@ -73,7 +73,7 @@ function projectWorkspace() {
     if (!selected) return;
     const start = $("schedule-start"), controls = $("research-toggle");
     const active = state?.watching || state?.scheduled;
-    const frequency = "Every " + duration(selected.settings.interval);
+    const frequency = scheduleLabel(selected.settings);
     const label = !state ? "Checking status…" : !hasProfile ? "Setup needed" :
       !selected.enabled ? "Paused" : state.mode === "paused" ? "Research paused" :
       state.mode === "stopped" ? "Research stopped" : !active ? "Research idle" :
@@ -225,7 +225,8 @@ function projectWorkspace() {
     $("project-name").textContent = m.name;
     $("project-question").textContent = m.question || "Set instructions";
     $("project-feeds").textContent = marketNames(m) || "Choose feeds";
-    $("project-result").textContent = activityResult(runHealth[m.id], lastChecks[m.id]).label;
+    $("project-result").textContent = m.settings.briefing && runHealth[m.id]?.status === "Completed" ?
+      "Read latest briefing" : activityResult(runHealth[m.id], lastChecks[m.id]).label;
     status(research);
     recent();
   }
@@ -235,7 +236,7 @@ function projectWorkspace() {
     const question = input.value.trim();
     const last = thread?.turns.at(-1);
     const followUp = last?.schedule && !last.cancelled && !last.project &&
-      (last.clarification || /^(?:instead|change|make it|use|actually|try|switch|add)\b/i.test(question));
+      (last.clarification || /^(?:instead|change|make it|use|actually|try|switch|add|at|only on)\b/i.test(question));
     return submit(question, scheduleRequest(question) || !!followUp);
   };
   async function submit(question, schedule, previous = thread.turns, keepDraft = false) {
@@ -270,7 +271,7 @@ function projectWorkspace() {
         for (let i = 2; roster.some(m => m.name.toLowerCase() === name.toLowerCase()); i++) {
           name = response.name.slice(0, 72) + " (" + i + ")";
         }
-        const plan = {...response, name, minutes:response.settings.interval/60,
+        const plan = {...response, name, minutes:response.settings.calendar ? 15 : response.settings.interval/60,
           from:payload.id, revision:payload.revision, model:payload.model};
         chat.turns.push({question, schedule, plan, answer:"Here’s the schedule I suggest."});
       } else {

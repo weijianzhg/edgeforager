@@ -30,6 +30,7 @@ impl Mandate {
     pub(crate) fn accepts_files(&self) -> bool {
         !self.built_in
             && self.agent.is_none()
+            && !self.settings.briefing
             && !self.model_free()
             && !self.settings.market_insights()
     }
@@ -69,6 +70,7 @@ impl Mandate {
         self.settings.retention_days = main.retention_days;
     }
     fn inherit_schedule(&mut self, main: &Settings) {
+        self.settings.calendar = main.calendar.clone();
         self.settings.interval = main.interval;
         self.settings.news_interval = main.news_interval;
         self.settings.retention_days = main.retention_days;
@@ -226,6 +228,9 @@ pub(crate) fn schedule(data: &V) -> Result<V> {
             && !settings.market_insights(),
         "Choose a regular research interval of one minute to 24 hours."
     );
+    if let Some(c) = &settings.calendar {
+        c.check_hours()?;
+    }
     save_with_template(data, Some((settings, None)), true)
 }
 
@@ -382,6 +387,11 @@ fn save_with_template(
         "feeds" => {
             let s: Settings = serde_json::from_value(data["settings"].clone())?;
             s.plan("", true)?;
+            if s.calendar != list[index].settings.calendar
+                && let Some(c) = &s.calendar
+            {
+                c.check_hours()?;
+            }
             crate::sources::scheduled::check_access(&s.plugins)?;
             if index > 0 {
                 let root = &list[0].settings;

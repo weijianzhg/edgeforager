@@ -142,7 +142,7 @@ body:not([data-page=findings]) .intro, [data-page=projects] .foot { display: non
 #sidebar #mandate-list button { gap: 7px; }
 .schedule-badge { flex: none; margin-left: auto; font-size: 11px; color: var(--accent); }
 .schedule-badge.paused { color: #9c9cb7; }
-#conversation .chat-schedule, .schedule-card :is(header, .plan-line, .plan-time, label, footer) {
+#conversation .chat-schedule, .schedule-card :is(header, .plan-time, label, footer) {
   display: flex; align-items: center; gap: 9px;
 }
 #conversation .chat-schedule { margin-top: 14px; padding: 8px 12px; font-size: 13px; }
@@ -154,17 +154,10 @@ body:not([data-page=findings]) .intro, [data-page=projects] .foot { display: non
   overflow-wrap: anywhere;
 }
 .schedule-card header { padding: 0; min-height: 0; color: var(--accent); font-size: 13px; margin-bottom: 8px; }
-.schedule-card input[name=title] {
-  background: transparent; font: inherit; font-weight: 600; font-size: 19px;
-  padding: 5px 0; border: 0; border-radius: 3px;
-}
-#conversation .schedule-card p { color: #dddff2; font-size: 15px; margin: 6px 0 14px; line-height: 1.45; }
 .schedule-card .plan-time { border-top: 1px solid var(--line); padding: 13px 0; flex-wrap: wrap; }
 .schedule-card .plan-time label { margin: 0; }
 .schedule-card .plan-time input { width: 76px; padding: 6px 8px; margin: 0; }
-.schedule-card .plan-time span, .plan-impact, .plan-line, .plan-error { font-size: 13px; line-height: 1.5; color: var(--muted); }
-.schedule-card .plan-time span { margin-left: auto; }
-.schedule-card .plan-line { color: #d0cfec; }
+.plan-impact, .plan-error { font-size: 13px; line-height: 1.5; color: var(--muted); }
 .schedule-card .icon { width: 16px; height: 16px; }
 .plan-impact { margin-top: 8px; }
 .plan-error { color: #ffb6bb; }
@@ -172,8 +165,42 @@ body:not([data-page=findings]) .intro, [data-page=projects] .foot { display: non
 .schedule-card button { font-size: 14px; padding: 9px 14px; }
 @media (max-width: 540px) {
   .schedule-card { padding: 14px; }
-  .schedule-card input[name=title] { font-size: 16px; }
-  .schedule-card .plan-time span { margin-left: 0; }
+  .schedule-card textarea { field-sizing: content; min-height: 62px; max-height: 180px; }
   .schedule-card footer { gap: 6px; }
   .schedule-card button { font-size: 13px; padding: 9px; }
+}
+/* Calendar controls are shared with the saved project's Schedule page. */
+.repeat-picker { margin: 10px 0 4px; }
+.repeat-row, .times, .times > div, .plan-inputs summary { display: flex; align-items: center; gap: 8px; }
+.repeat-row, .times { flex-wrap: wrap; }
+.repeat-row select {
+  border: 1px solid #464869; border-radius: 9px; color: var(--text); background: var(--bg);
+  font: inherit; font-size: 14px; padding: 8px 10px;
+}
+.repeat-summary { margin-left: auto; font-size: 13px; color: var(--accent); }
+.week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 5px; margin: 10px 0; }
+.repeat-picker .week button { font-size: 13px; padding: 8px 0; min-width: 0; justify-content: center; }
+.week button[aria-pressed=true] { color: var(--accent); border-color: #387870; background: #163b41; }
+.repeat-picker .times input { width: auto; max-width: 150px; margin: 0; padding: 6px 9px; font: inherit; font-size: 15px; }
+.repeat-picker .times button { padding: 6px 10px; font-size: 14px; }
+.clock-error { color: #ffb6bb; }
+.clock-error:empty { display: none; }
+.schedule-card label.plan-field { display: block; font-size: 12px; color: var(--muted); margin: 8px 0; }
+.schedule-card .plan-field :is(input,textarea) {
+  font: inherit; font-size: 15px; font-weight: 400; margin-top: 3px; color: var(--text);
+  line-height: 1.4; border: 1px solid #434565; border-radius: 9px; padding: 7px 10px; background: #101126;
+}
+.schedule-card .plan-field input[name=title] { font-size: 17px; font-weight: 600; }
+.schedule-card .plan-time { border: 0; padding: 4px 0; }
+.schedule-card .plan-inputs { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+.schedule-card .plan-inputs summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.schedule-card .plan-feeds { color: var(--text); }
+.schedule-card .plan-hours, #schedule-zone { font-size: 12px; color: var(--muted); }
+.schedule-card label.plan-briefing { font-size: 13px; margin: 10px 0 4px; }
+.schedule-card input[type=checkbox] { flex-shrink: 0; }
+@media(max-width:540px) {
+  .repeat-picker .week { gap: 3px; }
+  .repeat-picker .week button { font-size: 11px; }
+  .repeat-row { gap: 3px; }
+  .schedule-card .plan-field :is(input,textarea) { font-size: 16px; }
 }

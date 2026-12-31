@@ -1171,6 +1171,10 @@ exit 1
     let mut approved = payload;
     approved["confirm"] = json!("add");
     approved["active"] = json!([first["revision"]]);
+    let mut invalid = approved.clone();
+    invalid["settings"]["calendar"] = json!({"days":[1,2,8],"times":["08:00"]});
+    assert_eq!(dash.post_json("/api/schedules", &invalid)?.status(), 400);
+    assert_eq!(roster(&dash)?, before);
     let saved: Value = dash
         .post_json("/api/schedules", &approved)?
         .error_for_status()?
@@ -1184,6 +1188,26 @@ exit 1
     // A replay or second click cannot duplicate the approved schedule.
     assert_eq!(dash.post_json("/api/schedules", &approved)?.status(), 400);
     assert_eq!(roster(&dash)?, after);
+
+    // Confirming an edited calendar persists the visible values, never a
+    // model draft or generated script. Calendar data stays off the wire.
+    approved["active"] = json!([first["revision"], saved["project"]["revision"]]);
+    approved["name"] = json!("Morning digest");
+    approved["question"] = json!("Summarize NVIDIA and label any delayed quotes.");
+    approved["settings"]["calendar"] = json!({"days":[1,2,3,4,5],"times":["08:00","14:30"]});
+    approved["settings"]["interval"] = json!(86400);
+    approved["settings"]["news_interval"] = json!(86400);
+    approved["settings"]["briefing"] = json!(true);
+    let result: Value = dash
+        .post_json("/api/schedules", &approved)?
+        .error_for_status()?
+        .json()?;
+    let digest = &result["project"];
+    assert_eq!(digest["settings"], approved["settings"]);
+    assert_eq!(digest["question"], approved["question"]);
+    assert_eq!(digest["name"], approved["name"]);
+    assert_eq!(digest["accepts_files"], false);
+    assert_eq!(roster(&dash)?[2], *digest);
     Ok(())
 }
 

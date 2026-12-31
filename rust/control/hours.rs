@@ -64,6 +64,10 @@ fn load() -> Result<Option<Hours>> {
     }
 }
 
+pub(crate) fn allows(time: NaiveTime) -> Result<bool> {
+    Ok(load()?.is_none_or(|h| h.contains(time)))
+}
+
 pub(crate) fn open() -> Result<bool> {
     Ok(load()?.is_none_or(|h| h.contains(Local::now().time())))
 }

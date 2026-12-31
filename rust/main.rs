@@ -7,6 +7,8 @@ mod attention;
 mod base;
 #[cfg(analyst_host)]
 mod bundle;
+#[cfg_attr(not(analyst_host), allow(dead_code))]
+mod calendar;
 mod cli;
 #[cfg(analyst_host)]
 mod collection;

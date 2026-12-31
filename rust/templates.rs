@@ -155,6 +155,8 @@ impl Template {
             plugins: vec![],
             base_status: false,
             interval: self.interval_seconds,
+            briefing: false,
+            calendar: None,
             news_interval: self.interval_seconds,
             retention_days: 0, // Set from the current profile under the roster lock.
         };

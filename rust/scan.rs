@@ -895,6 +895,28 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         println!("{summary}");
                         return Ok(json!({"event_moves":summary}));
                     }
+                    if watch
+                        && let Some(m) = mandate
+                        && m.settings.briefing
+                    {
+                        if bundle["deferred"].is_object() {
+                            return Ok(json!({"status":"Deferred","deferred":bundle["deferred"]}));
+                        }
+                        if specialist {
+                            cool_before_turn()?;
+                        }
+                        if manager.is_none() {
+                            manager =
+                                Some(Analyst::new(model(scoped)?, a.bedrock_region.as_deref())?);
+                        }
+                        crate::dashboard::save_briefing(
+                            manager.as_ref().unwrap(),
+                            m,
+                            plan,
+                            &bundle,
+                        )?;
+                        return Ok(json!({"briefing":true}));
+                    }
                     let mut closed = vec![];
                     if watch {
                         if let Some(gap) = prices::gap(plan, &bundle, now()) {
@@ -972,7 +994,8 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         ("price_checks", row)
                     }
                     Ok(row)
-                        if row["comparison"].is_object()
+                        if row["briefing"] == true
+                            || row["comparison"].is_object()
                             || row["event_moves"].is_object()
                             || row["market_insights"].is_object() =>
                     {

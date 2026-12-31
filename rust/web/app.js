@@ -395,7 +395,7 @@ async function loadFindings(page = 1) {
     if (reviews) $("review-count").textContent = data.count;
     const readings = reviews ? "" : mandate ? ranked.readings[mandate] || "" : Object.values(ranked.readings).join("");
     if (!filtered) {
-      status.textContent = !data.count ? "No current ranked findings" :
+      status.textContent = !data.count ? (readings ? "Latest readings" : "No current ranked findings") :
         roster.length > 1 ? "Latest decision per active project · Choose a project for history" : "";
     } else if (!data.count) {
       status.textContent = reviews ? "No alerts in the last 24 hours or saved findings to review." :
@@ -609,13 +609,13 @@ function drawMandates() {
     const badge = document.createElement("small");
     badge.className = "schedule-badge";
     const seconds = m.settings.interval;
-    badge.textContent = !m.enabled ? "Paused" : seconds === 86400 ? "Daily" :
+    badge.textContent = !m.enabled ? "Paused" : m.settings.calendar ? m.settings.calendar.times[0] + (m.settings.calendar.times.length > 1 ? "+" : "") : seconds === 86400 ? "Daily" :
       seconds % 3600 === 0 ? seconds/3600 + "h" : seconds % 60 === 0 ? seconds/60 + "m" : seconds + "s";
     badge.classList.toggle("paused", !m.enabled);
     button.append(badge);
     button.dataset.id = m.id;
     button.setAttribute("aria-pressed", String(selected.id === m.id));
-    button.title = m.name + " · " + (m.enabled ? "Every " + duration(m.settings.interval) : "Paused") + " · " + marketNames(m);
+    button.title = m.name + " · " + (m.enabled ? scheduleLabel(m.settings) : "Paused") + " · " + marketNames(m);
     button.onclick = () => projects.open(m);
     list.append(button);
     if (focusId === m.id) button.focus({preventScroll:true});
@@ -777,7 +777,7 @@ function current() {
     result = {};
   for (const [key, before] of Object.entries(original)) {
     if (key === "benchmark" || key === "plugins") continue;
-    if (scheduleKeys.includes(key)) { result[key] = before; continue; }
+    if (scheduleKeys.includes(key) || key === "calendar" || key === "briefing") { result[key] = before; continue; }
     const raw = data.get(key);
     if (["markets", "rss", "extras"].includes(key)) {
       const selected = data.getAll(key);
@@ -822,12 +822,12 @@ function current() {
 function preview() {
   if (!original) return;
   syncFeedControls();
-  $("schedule-link").textContent = "Every " + duration(original.interval) + ((selected?.built_in || selected?.agent) ? " · View schedule →" : " · Edit schedule →");
+  $("schedule-link").textContent = scheduleLabel(original) + ((selected?.built_in || selected?.agent) ? " · View schedule →" : " · Edit schedule →");
   const settings = current(),
     version = ++previewVersion;
   feeds.render();
   const readingsOnly = settings.plugins?.length && !settings.markets.length;
-  $("instruction-mode").textContent = readingsOnly ? "Readings only" : preset.checked ? "Price alerts" : "OpenShell B";
+  $("instruction-mode").textContent = readingsOnly ? "Readings only" : preset.checked ? "Price alerts" : settings.briefing ? "Briefing" : "OpenShell B";
   $("instruction-note").textContent = readingsOnly
     ? "This project saves provider readings in Findings. Add a market in Data feeds for analyst review of your instructions."
     : preset.checked ? "Price alerts use fixed rules. Editing the instructions leaves the alert conditions unchanged."
@@ -994,17 +994,24 @@ function duration(seconds) {
   }
   return "—";
 }
+let scheduleEditor, scheduleHoursState;
 function scheduleDraft() {
-  return Object.fromEntries(scheduleKeys.map(k => [k, scheduleForm.elements[k].valueAsNumber]));
+  const settings = Object.fromEntries(scheduleKeys.map(k => [k, scheduleForm.elements[k].valueAsNumber]));
+  settings.calendar = scheduleEditor?.value();
+  if (settings.calendar) settings.interval = settings.news_interval = 86400;
+  return settings;
 }
 function previewSchedule() {
   const draft = scheduleDraft(), out = $("schedule-preview");
   for (const b of $("scan-presets").children) b.setAttribute("aria-pressed", String(Number(b.value) === draft.interval));
-  showDirty("schedule-dirty", scheduleKeys.some(k => draft[k] !== original[k]));
+  showDirty("schedule-dirty", scheduleKeys.some(k => draft[k] !== original[k]) || JSON.stringify(draft.calendar) !== JSON.stringify(original.calendar));
   out.replaceChildren();
+  if (draft.calendar && !scheduleEditor.validate()) { out.textContent = "Check your chosen days and times."; return; }
   if (!scheduleForm.matches(":valid")) { out.textContent = "Check the interval and history limits."; return; }
-  row(out, "Scan every " + duration(draft.interval), selected?.settings.extras?.includes("market-insights") ? "Market Insights uses five-minute bars from the last 24 hours." : "News and status at most once every " +
+  if (draft.calendar) row(out, scheduleLabel(draft), "Research host time. Each run includes news and status feeds.", "div");
+  else row(out, "Scan every " + duration(draft.interval), selected?.settings.extras?.includes("market-insights") ? "Market Insights uses five-minute bars from the last 24 hours." : "News and status at most once every " +
     duration(Math.ceil(draft.news_interval / draft.interval) * draft.interval) + ".", "div");
+  if (selected?.settings.briefing) row(out, "Briefing", "Findings keeps the latest summary. No alerts are sent.", "div");
   if (selected?.settings.extras.includes("event-moves"))
     row(out, "Price alerts", "This feed uses fixed price and liquidity rules. Change feeds for model-based research.", "div");
   else if (selected && !selected.settings.markets.length)
@@ -1014,6 +1021,7 @@ function previewSchedule() {
 }
 function fillSchedule(s) {
   for (const k of scheduleKeys) scheduleForm.elements[k].value = s[k];
+  scheduleEditor = repeatEditor(scheduleForm, s.calendar, () => scheduleHoursState, previewSchedule);
 }
 for (const b of $("scan-presets").children) b.onclick = () => {
   scheduleForm.elements.interval.value = b.value;
@@ -1135,6 +1143,9 @@ hoursForm.oninput = () => {
   hoursInputs();
 };
 function showHours({ hours, mode, scheduled, watching }) {
+  scheduleHoursState = hours;
+  $("schedule-zone").textContent = "Working hours · " + scheduleHours(hours);
+  scheduleEditor?.validate();
   const w = hours.window;
   $("hours-clock").textContent = "Research host time · " + hours.host_time;
   $("hours-current").textContent = w ? w.start + " – " + w.end + " daily" : "No daily limit";

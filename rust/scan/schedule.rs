@@ -95,6 +95,8 @@ struct PersistedSchedule {
     mandates: HashMap<String, i64>,
     #[serde(default)]
     news: HashMap<String, i64>,
+    #[serde(default)]
+    calendar: HashMap<String, i64>,
 }
 
 impl PersistedSchedule {
@@ -128,11 +130,14 @@ struct Slot {
 #[derive(Default)]
 struct Cadence {
     slots: HashMap<String, Slot>,
+    calendar: HashMap<String, i64>,
+    polled: HashMap<String, i64>,
 }
 
 impl Cadence {
     fn reset(&mut self) {
         self.slots.clear();
+        self.polled.clear();
     }
     fn due(
         &mut self,
@@ -144,6 +149,37 @@ impl Cadence {
         stagger: bool,
     ) -> Vec<Mandate> {
         let mut active: Vec<Mandate> = roster.into_iter().filter(|m| m.enabled).collect();
+        // Calendar projects are never staggered, started on open, or advanced
+        // by elapsed seconds. Only bridge short delays during active collection.
+        let mut ready = Vec::new();
+        self.polled.retain(|id, _| {
+            active
+                .iter()
+                .any(|m| &m.id == id && m.settings.calendar.is_some())
+        });
+        active.retain(|m| {
+            let Some(c) = &m.settings.calendar else {
+                return true;
+            };
+            let minute = wall_clock.div_euclid(60);
+            let prev = self.polled.insert(m.id.clone(), minute).unwrap_or(minute);
+            for t in (prev.clamp(minute - 5, minute)..=minute).rev() {
+                let Some(local) = chrono::DateTime::from_timestamp(t * 60, 0)
+                    .map(|d| d.with_timezone(&chrono::Local))
+                else {
+                    continue;
+                };
+                if let Some(key) = c.slot(local)
+                    && self.calendar.get(&m.id).is_none_or(|&last| key > last)
+                    && crate::control::hours::allows(local.time()).unwrap_or(false)
+                {
+                    self.calendar.insert(m.id.clone(), key);
+                    ready.push(m.clone());
+                    break;
+                }
+            }
+            false
+        });
         active.sort_by(|a, b| {
             a.settings
                 .interval
@@ -152,7 +188,6 @@ impl Cadence {
         });
         self.slots
             .retain(|id, _| active.iter().any(|m| m.id == *id));
-        let mut ready = Vec::new();
         // Stagger public plans, not individual questions. Matching plans start on
         // one phase, then each mandate advances by its own interval.
         let mut starts = HashMap::new();
@@ -404,11 +439,12 @@ pub(super) fn produce(
     let timer_mode = feed.timer.is_some();
     let persist = roster_mode && timer_mode && cycles == 0 && interval.is_none();
     let stagger = roster_mode && cycles == 0 && !timer_mode && interval.is_none();
-    let mut persisted = if persist {
+    let mut persisted = if roster_mode {
         PersistedSchedule::load()
     } else {
         PersistedSchedule::default()
     };
+    cadence.calendar.clone_from(&persisted.calendar);
     let mut last_news = std::collections::HashMap::<String, i64>::new();
     if persist {
         last_news = persisted.news.clone();
@@ -471,7 +507,10 @@ pub(super) fn produce(
                     stagger,
                 );
                 if due.is_empty() {
-                    if timer_mode && count == 0 {
+                    if (timer_mode || cycles != 0)
+                        && count == 0
+                        && (timer_mode || cadence.slots.is_empty())
+                    {
                         // An early wake just before the next slot must not lose
                         // an entire timer period. Poll through the short gap.
                         if cadence.slots.values().any(|slot| {
@@ -505,6 +544,13 @@ pub(super) fn produce(
                 continue;
             }
             last_news.retain(|key, _| active_keys.contains(key));
+            if cadence.calendar != persisted.calendar {
+                cadence.calendar.retain(|id, _| active_ids.contains(id));
+                persisted.calendar.clone_from(&cadence.calendar);
+                // Claim this local slot before dispatch so a restart within
+                // this minute cannot issue a second copy of the same job.
+                save_json(PersistedSchedule::path(), &json!(persisted))?;
+            }
             if persist {
                 persisted.mandates.retain(|id, _| active_ids.contains(id));
                 persisted.news.retain(|key, _| active_keys.contains(key));
@@ -537,9 +583,14 @@ pub(super) fn produce(
                     0
                 };
                 let news = admission.is_null()
-                    && last_news
-                        .get(&g.key)
-                        .is_none_or(|&t| (wall - t).max(0) as u64 + news_grace >= g.news_interval);
+                    && (g
+                        .mandates
+                        .iter()
+                        .flatten()
+                        .any(|m| m.settings.calendar.is_some())
+                        || last_news.get(&g.key).is_none_or(|&t| {
+                            (wall - t).max(0) as u64 + news_grace >= g.news_interval
+                        }));
                 let plan = if news { g.full } else { g.quiet };
                 eprintln!("Public cycle {count} · {} · news {news}", plan.asset());
                 if concurrent && plan.event_moves() {
@@ -749,6 +800,42 @@ mod tests {
         assert!(feed.eligible(100, 165, 1, 168).is_none());
         assert!(feed.eligible(100, 120, 1, 185).is_none());
     }
+    #[test]
+    fn calendar_only_runs_at_selected_local_minutes_even_after_restart() -> Result<()> {
+        use chrono::TimeZone;
+        let mut task = crate::templates::market_starter(0)?;
+        task.built_in = false;
+        task.settings.calendar = Some(crate::calendar::Calendar {
+            days: vec![1, 2, 3, 4, 5],
+            times: vec!["08:00".into(), "16:30".into()],
+        });
+        let mut c = Cadence::default();
+        let due = |c: &mut Cadence, day, h, m, s| {
+            let wall = chrono::Local
+                .with_ymd_and_hms(2026, 6, day, h, m, s)
+                .unwrap()
+                .timestamp();
+            c.due(vec![task.clone()], Instant::now(), wall, None, None, true)
+                .len()
+        };
+        assert_eq!(due(&mut c, 5, 7, 59, 59), 0);
+        assert_eq!(due(&mut c, 5, 8, 0, 0), 1);
+        assert_eq!(due(&mut c, 5, 8, 0, 17), 0);
+        let mut restarted = Cadence {
+            calendar: c.calendar,
+            ..Default::default()
+        };
+        assert_eq!(due(&mut restarted, 5, 8, 0, 33), 0);
+        assert_eq!(due(&mut restarted, 5, 16, 29, 57), 0);
+        // A slow collector in a running watcher can cross the minute boundary.
+        assert_eq!(due(&mut restarted, 5, 16, 31, 1), 1);
+        assert_eq!(due(&mut restarted, 6, 8, 0, 0), 0);
+        assert_eq!(due(&mut restarted, 7, 8, 0, 0), 0);
+        assert_eq!(due(&mut restarted, 8, 8, 0, 5), 1);
+        assert_eq!(due(&mut Cadence::default(), 8, 8, 1, 0), 0);
+        Ok(())
+    }
+
     #[test]
     fn shared_plan_keeps_independent_five_minute_and_hourly_turns() -> Result<()> {
         let fast = crate::templates::market_starter(0)?;

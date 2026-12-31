@@ -130,13 +130,37 @@
             <p id="chat-hint" hidden></p>
             <p id="chat-error" role="alert" hidden></p>
           </form>
+          <template id="repeat-picker">
+            <div class="repeat-picker">
+              <div class="repeat-row">
+                <select aria-label="Repeat" name="repeat">
+                  <option value="interval">Fixed interval</option>
+                  <option value="clock">At specific times</option>
+                </select>
+                <span class="repeat-summary"></span>
+              </div>
+              <div class="clock-options" hidden>
+                <div class="week" role="group" aria-label="Run on"></div>
+                <div class="times"></div>
+                <small class="clock-error" role="alert"></small>
+              </div>
+            </div>
+          </template>
           <template id="schedule-card">
             <form class="schedule-card">
               <header><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><strong>New scheduled project</strong></header>
-              <input name="title" aria-label="Schedule name" required maxlength="80">
-              <p class="plan-task"></p>
-              <div class="plan-time"><label>Every <input type="number" name="minutes" min="1" max="1440" required> minutes</label><span></span></div>
-              <div class="plan-line"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg><span class="plan-feeds"></span></div>
+              <label class="plan-field">Name<input name="title" aria-label="Schedule name" required maxlength="80"></label>
+              <label class="plan-field">Instructions<textarea class="plan-task" name="task" rows="2" required maxlength="4096"></textarea></label>
+              <div class="repeat-editor"></div>
+              <div class="plan-time"><label>Every <input type="number" name="minutes" min="1" max="1440" required> minutes</label></div>
+              <small class="plan-hours"></small>
+              <details class="plan-inputs">
+                <summary><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg><span class="plan-feeds"></span> · Edit feeds</summary>
+                <label class="plan-field">Stocks and ETFs<input name="symbols" placeholder="SPY, QQQ"></label>
+                <label class="plan-field">Futures<input name="futures" placeholder="GC=F, CL=F"></label>
+                <label><input name="news" type="checkbox"> Include market headlines</label>
+              </details>
+              <label class="plan-briefing"><input type="checkbox" name="briefing"> Write a market briefing</label>
               <div class="plan-impact"></div>
               <div class="plan-error" role="alert"></div>
               <footer><button type="button">Cancel</button><button class="primary">Schedule</button></footer>
@@ -649,6 +673,9 @@
               <fieldset>
                 <legend>Scan frequency</legend>
                 <p>Market feeds and provider checks run each scan. Providers can see request timing.</p>
+                <div class="repeat-editor"></div>
+                <small id="schedule-zone"></small>
+                <div id="interval-options">
                 <div class="action-options" id="scan-presets" role="group" aria-label="Scan frequency">
                   <button type="button" value="60">1 min</button>
                   <button type="button" value="300">5 min</button>
@@ -661,6 +688,7 @@
                 <label>Scan interval in seconds<input type="number" required name="interval" min="1" max="86400" /></label>
                 <label>News and status interval in seconds<input type="number" required name="news_interval" min="1" max="604800" /></label>
                 <small>News and status refresh on the first scan after their interval passes.</small></details>
+                </div>
               </fieldset>
               <div>
                 <fieldset class="preview">

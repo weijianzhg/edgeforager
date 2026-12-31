@@ -155,7 +155,7 @@ function renderActivity(data) {
     add(info, "b", m.name);
     const seconds = m.settings.interval;
     const interval = seconds % 60 ? seconds + " sec" : seconds / 60 + " min";
-    add(info, "small", (time ? activityTime(time) + " · " : "") + "Scan interval " + interval);
+    add(info, "small", (time ? activityTime(time) + " · " : "") + (m.settings.calendar ? scheduleLabel(m.settings) : "Scan interval " + interval));
     const outcome = add(item, "div");
     add(outcome, "span", result.label, "tag " + (result.tone || ""));
     if (result.detail) add(outcome, "p", result.detail);

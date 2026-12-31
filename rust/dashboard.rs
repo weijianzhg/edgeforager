@@ -1,4 +1,5 @@
 mod chat;
+pub(crate) use chat::save_briefing;
 mod comparison;
 mod filters;
 pub(crate) use filters::overview as review_overview;
@@ -367,6 +368,23 @@ fn summary(limit: usize, act: V) -> Result<V> {
         ) && run["revision"] == revision
         {
             runs[&m.id] = run;
+        }
+        if m.settings.briefing && !m.settings.model_free() && !m.settings.market_insights() {
+            if let Some((brief, _)) = reports::document(
+                &state().join("briefings"),
+                &format!("{}.json", digest(&m.id)),
+            ) && brief["revision"] == revision
+            {
+                let esc = |s: &str| html_escape::encode_text(s).into_owned();
+                let sources = crate::rows(&brief["sources"])
+                    .iter()
+                    .map(|v| esc(txt(v)))
+                    .collect::<Vec<_>>()
+                    .join("<br>");
+                readings.insert(m.id.clone(),V::String(format!(r#"<article class="empty"><div><b>{}</b><small>{}</small><p>{}</p><small>{sources}</small></div></article>"#,
+                    esc(&m.name),esc(txt(&brief["created"])),esc(txt(&brief["answer"])).replace('\n',"<br>"))));
+            }
+            continue;
         }
         if m.enabled
             && !m.settings.plugins.is_empty()

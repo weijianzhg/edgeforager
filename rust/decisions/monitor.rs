@@ -174,7 +174,14 @@ fn health(
         } else {
             &Value::Null
         };
-        let (v, msg) = health_step(prior, r, m.settings.interval as i64, clock, epoch);
+        // Closed weekdays do not count as missed intervals. Still surface
+        // consecutive failures, and allow two full weekly cycles for silence.
+        let period = if m.settings.calendar.is_some() {
+            7 * 86400
+        } else {
+            m.settings.interval as i64
+        };
+        let (v, msg) = health_step(prior, r, period, clock, epoch);
         next["checks"][&rev] = v;
         if let Some(msg) = msg {
             let name = if private { "Monitor" } else { label(m) };
