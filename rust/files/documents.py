@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+from itertools import islice
 from pathlib import Path
 import resource
 import subprocess
@@ -83,23 +84,59 @@ def workbook(path, args, result):
         book.close()
 
 
+def table(text, result, delimiter):
+    # Probe a bounded sample with real CSV quoting. A decimal comma or a
+    # repeated pipe in a description isn't enough to choose a column layout.
+    if delimiter is None:
+        candidates = []
+        sample = text[:65536]
+        if len(sample) < len(text):
+            sample = sample.rpartition("\n")[0]
+        for sep in (",", ";", "\t", "|"):
+            try:
+                reader = csv.reader(io.StringIO(sample), delimiter=sep, strict=True)
+                widths = [len(row) for row in islice(reader, 32) if row]
+            except csv.Error:
+                continue
+            if len(widths) >= 2 and widths[0] > 1 and len(set(widths)) == 1:
+                candidates.append(sep)
+        if len(candidates) != 1:
+            result.update(method="lines", warning="Unclear columns. Inspect lines and retry with --delimiter or Python.")
+            return io.StringIO(text)
+        delimiter = candidates[0]
+    result.update(method="table", delimiter=delimiter)
+    return csv.reader(io.StringIO(text), delimiter=delimiter, strict=True)
+
+
 def read(file, args):
     path = ROOT / file["file"]
     if path.parent != ROOT or hashlib.sha256(path.read_bytes()).hexdigest() != file["sha256"]:
         raise ValueError("source changed")
     result = {"source": file["file"], "start": args.start, "rows": [], "more": False}
     ext = path.suffix
+    if (args.raw or args.delimiter) and ext in (".pdf", ".xlsx", ".png", ".jpg", ".jpeg"):
+        raise ValueError("text options require text")
     if ext == ".xlsx":
         rows = workbook(path, args, result)
     elif ext == ".pdf":
         result["page"] = args.page
+        try:
+            info = run("pdfinfo", str(path))
+        except (OSError, subprocess.SubprocessError):
+            info = ""  # Missing metadata should not block page extraction.
+        for line in info.splitlines():
+            if line.startswith("Pages:") and line[6:].strip().isdigit():
+                result["pages"] = int(line[6:])
         result["method"], rows = pdf(path, args)
     elif ext in (".png", ".jpg", ".jpeg"):
         result["method"], rows = "ocr", ocr(path)
     else:
         text = path.read_text(encoding="utf-8-sig")
-        if ext in (".csv", ".tsv"):
-            rows = csv.reader(io.StringIO(text), delimiter="," if ext == ".csv" else "\t", strict=True)
+        if args.raw:
+            result["method"] = "lines"
+            rows = io.StringIO(text)
+        elif args.delimiter or ext in (".csv", ".tsv"):
+            rows = table(text, result, args.delimiter)
         elif ext == ".json":
             rows = json.dumps(json.loads(text), indent=2, ensure_ascii=False).splitlines()
         else:
@@ -110,6 +147,8 @@ def read(file, args):
     for n, row in enumerate(rows, 1):
         if n < args.start:
             continue
+        if result.get("method") == "lines":
+            row = row.rstrip("\r\n")
         length = len(json.dumps(row, default=str))
         if len(result["rows"]) >= args.limit or size + length > MAX_TEXT:
             if not result["rows"]:
@@ -133,8 +172,15 @@ def main():
     parser.add_argument("--limit", type=int, default=50)
     parser.add_argument("--page", type=int, default=1)
     parser.add_argument("--sheet")
-    parser.add_argument("--ocr", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--ocr", action="store_true")
+    mode.add_argument("--raw", action="store_true", help="Read physical lines of a text source")
+    mode.add_argument("--delimiter", help="Override table separator with one character or tab")
     args = parser.parse_args()
+    if args.delimiter == "tab":
+        args.delimiter = "\t"
+    if args.delimiter is not None and (len(args.delimiter) != 1 or args.delimiter in '\r\n"'):
+        parser.error("Expected a single separator or tab")
     files = json.loads((ROOT / "sources.json").read_text())
     if args.action == "list":
         return [{"index": n, "name": f["name"], "file": f["file"], "bytes": f["bytes"]}
@@ -149,4 +195,4 @@ if __name__ == "__main__":
     try:
         print(json.dumps(main(), default=str, ensure_ascii=False, allow_nan=False))
     except Exception:
-        sys.exit("Document read failed. Check the format, page, sheet and resource limits. Report missing evidence.")
+        sys.exit("Document read failed. Check the format, page, sheet and resource limits. Try --raw for text, --ocr for a PDF page, or inspect a small sample with Python.")

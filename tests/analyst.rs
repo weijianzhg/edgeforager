@@ -610,7 +610,15 @@ fn private_files_in_openshell() {
             match turn {
                 0 => {
                     assert!(body.contains("documents.py"));
-                    let cmd = "set -e; cd /sandbox/inputs; test ! -w source-1.csv; test ! -e source-6.txt; for n in 1 2 3 4 5; do python3 -I documents.py read $n; done";
+                    assert!(body.contains("write your own Python"));
+                    let cmd = r#"set -e
+cd /sandbox/inputs
+test ! -w source-1.csv
+test ! -e source-7.txt
+for n in 1 2 3 4 5; do python3 -I documents.py read $n; done
+python3 -I documents.py read 6 --raw
+python3 -I documents.py read 6 --delimiter '^'
+python3 -I -c 'from pathlib import Path; print("parsed lots", int(Path("source-6.txt").read_text().split("^")[1]))'"#;
                     let args = json!({"command":cmd}).to_string();
                     reply(
                         req,
@@ -621,6 +629,9 @@ fn private_files_in_openshell() {
                 1 => {
                     assert!(
                         body.contains("SYNTHETIC")
+                            && body.contains("78,342.00")
+                            && body.contains("desk~lots|SAMPLE^17")
+                            && body.contains("parsed lots 17")
                             && body.contains("Balances")
                             && body.contains("=1+2")
                             && body.matches("78342").count() >= 3,
@@ -656,6 +667,7 @@ fn private_files_in_openshell() {
                 _ => {
                     assert!(
                         body.contains("43 units")
+                            && !body.contains("parsed lots 17")
                             && !body.contains("78342")
                             && !body.contains("SYNTHETIC")
                             && !body.contains("data:image/")
@@ -735,14 +747,15 @@ fn private_files_in_openshell() {
         .path();
     let report = fs::read_to_string(study.join("report.json")).unwrap();
     assert!(
-        !report.contains("78342")
+        !report.contains("parsed lots 17")
+            && !report.contains("78342")
             && !report.contains("SYNTHETIC")
             && !report.contains("data:image/")
     );
     let data: V = serde_json::from_str(&report).unwrap();
     assert_eq!(
         data["discovery"]["private_files"].as_array().unwrap().len(),
-        5
+        6
     );
     assert_eq!(
         data["contributions"][0]["runtime"]["agent_runtime"],

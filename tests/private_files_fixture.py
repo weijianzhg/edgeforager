@@ -6,7 +6,7 @@ from openpyxl import Workbook
 
 root = Path(sys.argv[1])
 root.mkdir(mode=0o700, exist_ok=True)
-(root / "a.csv").write_text("symbol,quantity\nSYNTHETIC,43\n", encoding="utf-8")
+(root / "a.csv").write_text("symbol;quantity;balance\nSYNTHETIC;43;\"78,342.00\"\n", encoding="utf-8")
 book = Workbook()
 book.active.title = "Balances"
 book.active.append(["Cash", 413, "=1+2"])
@@ -16,3 +16,6 @@ ImageDraw.Draw(image).text((48, 25), "BALANCE 78342", font=ImageFont.truetype("D
 image.save(root / "c.png")
 image.save(root / "d.pdf", resolution=120)
 image.save(root / "e.jpg")
+# Deliberately unfamiliar text layout. The researcher can write a parser
+# without teaching the host a new document schema.
+(root / "f.txt").write_text("desk~lots|SAMPLE^17\n", encoding="utf-8")

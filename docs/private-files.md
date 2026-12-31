@@ -36,6 +36,12 @@ Use `--files ID1,ID2` to pin particular versions from `edgeforager files list --
 - Limit each input to 10 MiB. Each folder and study supports up to 64 documents and 40 MiB. Library storage is limited to 512 versions and 200 MiB of source bytes. Use smaller folders or remove older uploads if necessary.
 - Input supports UTF-8 CSV, TSV, TXT, Markdown, JSON, JSONL, XLSX, PDF, PNG and JPEG. Unpack ZIPs separately. The reader returns paged results, exposes formulas as text, never evaluates macros and warns about uncertain OCR. Password-protected workbooks are unsupported. Some damaged or unusually large pages and sheets cannot be read. Missing or unreadable data is not a zero.
 
+## How the analyst reads evidence
+
+The analyst can sample the selected originals, use the document reader or write Python in the isolated workspace. No fixed column schema is required. For an unfamiliar text export, save a UTF-8 copy as `.txt`. Folder sync still accepts only the listed extensions.
+
+The reader checks a sample of CSV and TSV records for a consistent comma, semicolon, tab or pipe separator. When the sample is inconclusive it returns physical lines with a warning. The analyst can check `--raw`, override the separator with `--delimiter` or use a custom parser. A table inferred from a sample still needs checking against the source. PDF reads report page counts when available. A page with a searchable header and a scanned table may need another pass with `--ocr`.
+
 ## Trust and interpretation
 
 Files are copied into an owner-only SQLite database in `$EDGEFORAGER_HOME/private_files` (default `~/.edgeforager/private_files`). It is not encrypted by the application. Use a trusted host, encrypted storage and appropriate backup settings. Originals are staged under generated names in a fresh OpenShell B after checking the gateway, policy and network denial. The local library and folder paths are never mounted. Input copies start with read-only permissions. B can run commands, including Python, and its output is untrusted. Resource limits on the reader are not a security boundary for arbitrary agent commands.
@@ -54,4 +60,4 @@ python3 tests/private_files_fixture.py "$EDGEFORAGER_FILE_FIXTURES"
 cargo test --locked --test analyst private_files_in_openshell -- --ignored --nocapture
 ```
 
-The test uses a scripted loopback server to request real OpenClaw tools in OpenShell. It checks spreadsheet formulas, image transport, OCR on PNG, JPEG and a scanned PDF, source selection, trace privacy, dashboard delivery and review isolation. It does not measure the financial judgment of a trained model.
+The test uses a scripted loopback server to request real OpenClaw tools in OpenShell. It checks a quoted balance in a semicolon-delimited export, a custom Python parser for an unfamiliar text layout, spreadsheet formulas, image transport, OCR on PNG, JPEG and a scanned PDF, source selection, trace privacy, dashboard delivery and review isolation. It does not measure the financial judgment of a trained model.
