@@ -401,7 +401,7 @@ impl Commands {
                 entry.preview(&settings, false)?;
                 mandates::install_template(&entry.name, &entry.instructions(), settings)?;
                 println!(
-                    "\nInstalled paused. Open Mandates → {} in the dashboard to review it.",
+                    "\nInstalled paused. Open Projects → {} in the dashboard to review it.",
                     entry.name
                 );
                 Ok(())

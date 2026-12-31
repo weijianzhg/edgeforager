@@ -1,9 +1,4 @@
 #mandate-panel { margin-bottom: 10px; }
-#mandate-panel > .line { gap: 8px; }
-#mandate-list { max-height: 172px; }
-#mandate-list button[aria-pressed=true] { background: linear-gradient(105deg, #103239, #121d35); border-color: #59bda9; }
-.mandate-info { min-width: 0; }
-.mandate-info small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #collection > p { margin: 8px 0 22px; }
 #public-form .layout { align-items: start; grid-template-columns: minmax(0, 1fr) minmax(270px, 28%); gap: 24px; }
 #public-form .layout > *, #feed-sidebar > * { min-width: 0; }
@@ -89,7 +84,6 @@
 }
 @media(max-width: 700px) {
   .mandate-controls button { font-size: 13px; padding: 6px 8px; }
-  #mandate-panel strong { font-size: 14px; }
   .catalog-bar input[type=search] { max-width: none; }
   .catalog-tabs { width: 100%; }
   .catalog-tabs button { flex: 1 0 auto; font-size: 12px; padding: 7px 4px; }
@@ -114,9 +108,6 @@
 @media(max-width: 610px) {
   #schedule-form footer { gap: 8px; }
   #schedule-form footer button { flex-shrink: 0; padding: 10px 12px; }
-  #mandate-list { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; }
-  #mandate-list button { flex: 0 0 min(94%,330px); scroll-snap-align: start; }
-  .mandate-info strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .subnav[data-parent=private] > div { gap: 12px; font-size: clamp(11px,3.2vw,13px); }
   #collection > p { font-size: 13px; margin-bottom: 12px; }
   #collection .tag { display: none; }
@@ -125,16 +116,13 @@
 }
 .action-options button { overflow-wrap: anywhere; }
 #mandate-panel h2, #profile-heading h2 { margin: 0; }
-#mandate-panel h2 small { letter-spacing: normal; font-size: 13px; vertical-align: middle; }
 #mandate-panel p, #profile-heading p { font-size: 14px; margin: 4px 0 16px; }
 #profile-heading { margin-bottom: 24px; }
 .subnav[data-parent=private] { align-items: center; margin-top: 0; }
 .mandate-controls button { font-size: 13px; padding: 6px 11px; }
 :is(#private,#collection,#schedule,#hours,#alerts) h2 { font-size: 24px; }
 @media(max-width: 700px) {
-  nav button[data-view=hours] span, #mandate-count { display:none; }
   #mandate-panel h2 { font-size: 20px; }
-  #mandate-panel #mandate-new { font-size: 12px; padding: 6px 9px; }
   #mandate-panel p { margin: 6px 0; font-size: 13px; }
   .subnav[data-parent=private] { margin-top: -4px; border: none; }
   .subnav[data-parent=private] [role=group] { width: 100%; border-bottom: 1px solid var(--line); justify-content: space-between; }

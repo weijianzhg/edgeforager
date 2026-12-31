@@ -11,8 +11,8 @@ mod triage;
 use crate::activity::Marker;
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
-pub(crate) use guest::overview_instruments;
 pub use guest::worker;
+pub(crate) use guest::{market_overview, overview_instruments};
 use model::Model;
 pub(crate) use model::llama_server;
 pub use model::{check_endpoint, gpu_model, model_reserve_bytes, models, probe, validate_route};
@@ -371,6 +371,28 @@ impl Analyst {
             prompt,
             120,
         )
+    }
+    pub(crate) fn answer(&self, messages: Vec<V>) -> Result<String> {
+        let mut request = json!({
+            "messages": messages, "stream": false,
+            "max_tokens": self.0.spec["max_tokens"].as_u64().unwrap_or(2048).min(2048)
+        });
+        if self.0.spec["backend"] == "llama-server" {
+            request["chat_template_kwargs"] = json!({"enable_thinking":false});
+        }
+        let (_, raw) = self.0.chat(request, Duration::from_secs(120))?;
+        let response: V = serde_json::from_slice(&raw)?;
+        let choice = &response["choices"][0];
+        ensure!(
+            choice["finish_reason"] == "stop",
+            "Incomplete chat response"
+        );
+        let text = choice["message"]["content"]
+            .as_str()
+            .unwrap_or_default()
+            .trim();
+        ensure!(!text.is_empty(), "No answer from the chat model");
+        Ok(text.to_owned())
     }
     pub fn evidence_hints(&self, q: &str) -> Result<V> {
         self.scan_hints(q, false)

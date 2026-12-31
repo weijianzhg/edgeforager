@@ -417,6 +417,7 @@ fn capture(
             save_json(&cache, &saved)?;
         }
     }
+    let public_plan = p;
     let p = &request;
     crate::sources::scheduled::check_access(&p.plugins)?;
     let mut data = sb.run(p, &id)?;
@@ -447,8 +448,22 @@ fn capture(
             && cap["request_count"].as_u64().is_some_and(|count| count > 0),
         "Stale or invalid public snapshot"
     );
+    // Cache the completed public reading before any private analysis.
+    // Pinned, deferred and burst captures are never full live snapshots.
+    let captured = data["collected_ts"].as_i64();
+    let remember = |bundle: &V| {
+        if !defer
+            && !p.quotes_only
+            && p.pinned.is_none()
+            && let Some(ts) = captured
+        {
+            crate::snapshots::remember(public_plan, ts, bundle);
+        }
+    };
     if p.market_insights() {
-        return crate::market_insights::capture(p, &data, &id);
+        let bundle = crate::market_insights::capture(p, &data, &id)?;
+        remember(&bundle);
+        return Ok(bundle);
     }
     if p.event_moves() {
         let started = data["started"].as_i64().context("Missing start")?;
@@ -484,6 +499,7 @@ fn capture(
         // actual moves need to retain per-contract data across scans.
         stage(&bundle)?;
         bundle["prices"] = prices;
+        remember(&bundle); // Keep unscreened event news out of the cache.
         bundle["news"] = news;
         return Ok(bundle);
     }
@@ -590,6 +606,7 @@ fn capture(
     let mut bundle = json!({"snapshot_id":format!("{ac}-rust-{block}-{}",&id[..12]),"asset_class":ac,"venue":if ac=="crypto"{"base-dex"}else{ac},"source_mode":mode,"collector_sandbox":sb.0,"block":block,"observed_utc":stamp(t)?,"first_seen_utc":Utc::now().to_rfc3339(),"request_descriptor":desc,"request_capture":cap,"request_sha256":cap["request_sha256"],"raw_quotes":raw,"deterministic_calc":calc,"instruments":instruments,"supplement":data["supplement"],"feed_errors":data["errors"],"status_feed":{"event_id":format!("status-{block}"),"available":ok,"text":if ok{status["excerpt"].clone()}else{json!("")},"source":if p.base_status{"status.base.org"}else{"none"},"untrusted":true},"social_feed":social,"content_sha256":digest(json!([calc,instruments,data["supplement"]]).to_string())});
     bundle["reference_comparisons"] = metal_comparisons(&bundle, &state().join("staged"), t);
     stage(&bundle)?;
+    remember(&bundle);
     Ok(bundle)
 }
 // Futures can be delayed while spot updates in real time. Compare like

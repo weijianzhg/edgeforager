@@ -256,7 +256,10 @@ fn save_with_template(
     match action {
         "create" | "edit" => {
             let name = data["name"].as_str().unwrap_or("").trim();
-            let q = data["question"].as_str().unwrap_or("").trim();
+            let q = data["question"]
+                .as_str()
+                .context("Expected project instructions")?
+                .trim();
             ensure!(
                 !name.is_empty()
                     && name.chars().count() <= 80
@@ -271,8 +274,8 @@ fn save_with_template(
                 "Choose a unique mandate name."
             );
             ensure!(
-                !q.is_empty() && q.len() <= 4096,
-                "Write between 1 and 4096 bytes of instructions."
+                (!list[index].enabled || !q.is_empty()) && q.len() <= 4096,
+                "Scheduled projects need 1 to 4096 bytes of instructions."
             );
             if let Some((mut settings, binding)) = template {
                 list[index].agent = binding;
@@ -330,6 +333,10 @@ fn save_with_template(
                         "Pause the existing conversation watch first."
                     );
                 }
+                ensure!(
+                    !list[index].question.trim().is_empty(),
+                    "Add instructions before enabling this schedule."
+                );
                 crate::sources::scheduled::check_access(&list[index].settings.plugins)?;
             }
             list[index].enabled = data["enabled"]

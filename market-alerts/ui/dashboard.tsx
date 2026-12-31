@@ -214,7 +214,7 @@ function useLocalSnapshot(local: boolean) {
               ? "Waiting for the first scan. Choose Start research in EdgeForager’s Findings tab."
               : data.status === "paused"
                 ? "Research is paused or outside working hours."
-                : "Market Insights is disabled. Enable it under Mandates to resume.",
+                : "Market Insights is disabled. Enable it under Projects to resume.",
           );
           return;
         }

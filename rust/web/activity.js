@@ -138,7 +138,7 @@ function renderActivity(data) {
 
   const list = get("activity-checks");
   const enabled = data.mandates.filter(m => m.enabled);
-  get("activity-count").textContent = enabled.length + " of " + data.mandates.length + " mandates enabled";
+  get("activity-count").textContent = enabled.length + " of " + data.mandates.length + " projects enabled";
   const rows = enabled.map(m => {
     const run = data.mandate_runs?.[m.id], check = data.mandate_checks?.[m.id];
     return { m, run, time: run ? run.time : check?.time, result: activityResult(run, check) };
@@ -146,8 +146,8 @@ function renderActivity(data) {
   rows.sort((a, b) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0));
   list.replaceChildren();
   if (!rows.length) {
-    add(list, "p", "All mandates are paused.");
-    add(list, "a", "Manage mandates →", "report-link").href = "#/collection";
+    add(list, "p", "All projects are paused.");
+    add(list, "a", "Manage projects →", "report-link").href = "#/collection";
   }
   for (const { m, run, time, result } of rows) {
     const item = add(list, "article");

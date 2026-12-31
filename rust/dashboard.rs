@@ -1,3 +1,4 @@
+mod chat;
 mod comparison;
 mod filters;
 pub(crate) use filters::overview as review_overview;
@@ -742,6 +743,7 @@ async fn handler(
                     | "/api/refresh-quotes"
                     | "/api/collection"
                     | "/api/preview"
+                    | "/api/chat"
                     | "/api/evidence"
                     | "/api/mandate"
                     | "/api/mandates"
@@ -800,8 +802,14 @@ fn route(
     let json_type = "application/json; charset=utf-8";
     if let Some(body) = body {
         let data: V = serde_json::from_slice(&body)?;
-        let out = update(path, &data)?;
-        SUMMARY_GEN.fetch_add(1, Ordering::Release);
+        let out = match path {
+            "/api/chat" => chat::answer(&data)?,
+            _ => {
+                let result = update(path, &data)?;
+                SUMMARY_GEN.fetch_add(1, Ordering::Release);
+                result
+            }
+        };
         return Ok(Reply::dynamic(json_type, serde_json::to_vec(&out)?));
     }
     Ok(match path {
@@ -838,7 +846,9 @@ fn route(
                 "\n",
                 include_str!("web/findings.css"),
                 "\n",
-                include_str!("web/swarm.css")
+                include_str!("web/swarm.css"),
+                "\n",
+                include_str!("web/projects.css")
             )
             .as_bytes(),
         ),
@@ -852,6 +862,7 @@ fn route(
             Reply::asset("text/javascript", include_bytes!("web/feed-catalog.js"))
         }
         "/files.js" => Reply::asset("text/javascript", include_bytes!("web/files.js")),
+        "/projects.js" => Reply::asset("text/javascript", include_bytes!("web/projects.js")),
         "/app.js" => Reply::asset("text/javascript", include_bytes!("web/app.js")),
         "/timeline.js" => Reply::asset("text/javascript", include_bytes!("web/timeline.js")),
         "/reports.js" => Reply::asset("text/javascript", include_bytes!("web/reports.js")),
@@ -969,9 +980,20 @@ fn serve(port: u16, limit: usize, preview: bool) -> Result<()> {
     }
     // Browsers open several persistent connections at once. An idle socket
     // must never hold a worker while another socket waits to load a script.
-    runtime.block_on(async {
-        loop {
-            let (stream, _) = listener.accept().await?;
+    ctrlc::set_handler(|| crate::STOP.store(true, Ordering::Relaxed))?;
+    let result = runtime.block_on(async {
+        let mut cleanup = Instant::now();
+        while !crate::stopping() {
+            if cleanup.elapsed() >= Duration::from_secs(5) {
+                tokio::task::spawn_blocking(chat::evict_idle);
+                cleanup = Instant::now();
+            }
+            let Ok(connection) =
+                tokio::time::timeout(Duration::from_secs(1), listener.accept()).await
+            else {
+                continue;
+            };
+            let (stream, _) = connection?;
             let _ = stream.set_nodelay(true);
             let token = token.clone();
             tokio::spawn(async move {
@@ -983,7 +1005,12 @@ fn serve(port: u16, limit: usize, preview: bool) -> Result<()> {
                     .await;
             });
         }
-    })
+        Ok(())
+    });
+    // Allow in-flight handlers to release the model before dropping its guard.
+    drop(runtime);
+    chat::shutdown();
+    result
 }
 
 // At most one background inference per dashboard. Never block the HTTP

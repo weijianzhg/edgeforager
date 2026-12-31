@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Installation](getting-started.md) · [FAQ](faq.md)
 
-The [starter mandate](operations.md#prediction-market-price-alerts) tracks Polymarket and Kalshi. Choose **Start research** and look under **Alerts** for the baseline and subsequent price changes. To customize it, select the watch in **Mandates → Instructions** or **Mandates → Data feeds**.
+The [starter mandate](operations.md#prediction-market-price-alerts) tracks Polymarket and Kalshi. Choose **Start research** and look under **Alerts** for the baseline and subsequent price changes. To customize it, select the watch in **Projects → Instructions** or **Projects → Data feeds**.
 
 For a separate research question, suppose you want to know whether a move in AMD is part of a wider shift in technology stocks. Give the analyst that question privately, choose AMD and a benchmark for the public scan, then open the saved comparison to check whether the quotes were close enough in time.
 
@@ -12,21 +12,36 @@ Run `./edgeforager dashboard` if the dashboard is not already running. Open [the
 
 [Mobile view](dashboard-mobile.png) · [Collection settings](collection.png) · [Public market data](sources.md) · [Example reports](reports/README.md)
 
+## Ask a question or schedule a project
+
+Open **Projects** in the sidebar. Each existing mandate appears as a project. Use **+** to create one with just a name. The command line and saved files still use `mandate`.
+
+![Project chat with links to instructions, feeds, schedule and findings](screenshots/project-chat.png)
+
+[Mobile view](screenshots/project-mobile.png) · [Schedule settings](screenshots/project-schedule.png)
+
+- **Ask now.** In a project that tracks NVDA, type “What’s happening with NVIDIA right now?” and press Enter. Shift+Enter adds a line. Chat checks the latest snapshot of all saved project feeds, even with the schedule paused. It reuses a matching snapshot from chat or a scheduled run for up to 30 seconds. If none is fresh, it refreshes the full set through NVIDIA OpenShell. Change **Data feeds** to add a symbol.
+- **Check the answer.** The snapshot time tells you when EdgeForager collected the data. Individual quotes can be older. Check the observation times and warnings about delayed, stale or missing prices below the answer. Chat leaves schedules and alert baselines unchanged and sends no alerts.
+- **Follow up.** Choose **New chat** for a clean conversation or reopen a thread under **Recent chats**. The dashboard keeps conversations in the open page's memory. Reloading or closing it clears them. A managed local model may need time to load on the first question and stays warm for about two idle minutes. Bedrock asks for a region and confirmation before each message. AWS receives the question and context and may charge for inference.
+- **Repeat a task.** Choose **Schedule this** on a draft to turn it into a new paused project, or open **Schedule** on an existing project. Check the instructions and public data feeds, choose **5 min**, **10 min** or another interval, then **Save schedule**. Select **Enable schedule** when ready. If research is idle, **Start research** starts all enabled projects. Built-in projects have fixed settings. Choose **Make a copy** to change them.
+
+The watcher runs saved project settings during working hours while the host is awake. Closing the browser leaves the watcher running. Price alerts use fixed rules and provider-only projects save readings. Choose market feeds for analyst review. Check **Activity** for run status and **Findings** for results.
+
 ## Choose what to collect
 
-Open **Mandates** and select a research mandate or choose **+ New mandate**. Each mandate has three tabs.
+Select a project and open any of its three settings tabs.
 
 | Tab | What you control |
 | --- | --- |
-| [Instructions](screenshots/mandate-instructions.png) | Name the mandate and describe what the analyst should investigate. Review [suggested feeds](operations.md#plan-from-a-private-question) before saving any public terms. |
+| [Instructions](screenshots/mandate-instructions.png) | Name the project and describe what the analyst should investigate. Review [suggested feeds](operations.md#plan-from-a-private-question) before saving any public terms. |
 | [Data feeds](collection.png) | Search the catalog, browse by topic or filter to **Data providers**. Open **Selected** to review your choices. Check the public request preview, then select **Save feeds**. |
-| Scan schedule | Switching mandates highlights the saved preset, such as [10 minutes](screenshots/mandate-schedule.png) or [15 minutes](screenshots/mandate-schedule-15.png). You can also enter exact intervals in seconds. **Save schedule** leaves pending feed edits untouched. |
+| Scan schedule | Switching projects highlights the saved preset, such as [10 minutes](screenshots/project-schedule.png). You can also enter exact intervals in seconds. **Save schedule** leaves pending feed edits untouched. |
 
 For the AMD example, choose **Stocks & ETFs**, enter `AMD` and add **Market benchmark**. Select QQQ, SPY, DIA or IWM. To include economic data, open **FRED** and [configure an action](screenshots/mandate-provider.png). Providers see public inputs, IP address and timing.
 
 For prediction markets, **Event prices** tracks Polymarket events alongside other feeds. **Price alerts** uses a dedicated Polymarket and Kalshi mandate. Open **How alerts work** to see the fixed thresholds. **Switch feeds** lets you edit a regular watch. Use **Reset** before saving to undo the switch.
 
-New mandates start paused. You can [choose data providers](sources.md#schedule-a-provider) during creation. Check the schedule and feeds before choosing **Enable mandate**. Pausing or deleting a mandate preserves its saved findings.
+New projects start paused. You can [choose data providers](sources.md#schedule-a-provider) during creation. Check the schedule and feeds before choosing **Enable schedule**. Pausing or deleting a mandate preserves its saved findings.
 
 **Profile settings** contains working hours, alerts and [provider access](sources.md#choose-data-providers). These apply across mandates, as do the portfolio, model and history retention.
 
@@ -62,7 +77,7 @@ In a [multi-agent study](research-vault.md#start-a-study), agents take turns wit
 
 - **View decision** opens the report for that check. The row explains alert delivery when a matching record is available.
 - **Waiting for market** means fresh quotes are needed. **Previous decision** opens the last saved decision with fresh quotes when available.
-- For missing prices or failed checks, look for affected symbols, repeated failures and any retry time. Check **Mandates → Data feeds** if a source keeps failing.
+- For missing prices or failed checks, look for affected symbols, repeated failures and any retry time. Check **Projects → Data feeds** if a source keeps failing.
 - Expand **Technical details** for watch cycles, automatic research, host resources, the selected model and the model catalog.
 
 ## Read the evidence

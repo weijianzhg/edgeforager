@@ -88,3 +88,97 @@ pub(crate) fn publish<T: Serialize>(mandates: &[&Mandate], value: &T) -> Result<
     tx.commit()?;
     Ok(())
 }
+
+// Chat and the watcher usually run in different processes. A new collection
+// replaces the last public snapshot for that exact plan, independently of
+// watch baselines. Reading a snapshot never extends its lifetime.
+const RECENT_SECONDS: i64 = 30;
+
+fn recent_path() -> PathBuf {
+    state().join("recent-public.sqlite3")
+}
+
+fn store_recent(
+    path: &std::path::Path,
+    plan: &crate::plan::Plan,
+    captured: i64,
+    bundle: &serde_json::Value,
+) -> Result<()> {
+    let key = digest(serde_json::to_vec(plan)?);
+    let bytes = serde_json::to_vec(bundle)?;
+    let mut db = db_open(path)?;
+    let tx = db.transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS recent (
+        plan TEXT PRIMARY KEY, captured INTEGER NOT NULL, data BLOB NOT NULL
+    )",
+    )?;
+    tx.execute(
+        "DELETE FROM recent WHERE captured < ? OR captured > ?",
+        params![captured - RECENT_SECONDS, now()],
+    )?;
+    tx.execute(
+        "INSERT INTO recent VALUES (?,?,?) ON CONFLICT(plan) DO UPDATE SET
+         captured=excluded.captured, data=excluded.data WHERE excluded.captured>=recent.captured",
+        params![key, captured, bytes],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) fn remember(plan: &crate::plan::Plan, captured: i64, bundle: &serde_json::Value) {
+    // A cache write failure must never break a live run.
+    if let Err(err) = store_recent(&recent_path(), plan, captured, bundle) {
+        eprintln!("Skipping snapshot cache: {err}");
+    }
+}
+
+fn load_recent(
+    path: &std::path::Path,
+    plan: &crate::plan::Plan,
+    clock: i64,
+) -> Option<serde_json::Value> {
+    let key = digest(serde_json::to_vec(plan).ok()?);
+    let db = db_open_readonly(path).ok()?;
+    let bytes: Vec<u8> = db
+        .query_row(
+            "SELECT data FROM recent WHERE plan=? AND captured BETWEEN ? AND ?",
+            params![key, clock - RECENT_SECONDS, clock],
+            |row| row.get(0),
+        )
+        .ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+pub(crate) fn recent(plan: &crate::plan::Plan) -> Option<serde_json::Value> {
+    load_recent(&recent_path(), plan, now())
+}
+
+#[test]
+fn fresh_public_snapshot_is_shared_only_for_the_complete_plan() -> Result<()> {
+    use crate::plan::Plan;
+    use serde_json::json;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("recent.sqlite3");
+    let full = Plan {
+        stocks: vec!["AMD".into(), "NVDA".into()],
+        rss: vec!["markets".into()],
+        ..Default::default()
+    };
+    let clock = now();
+    assert!(load_recent(&path, &full, clock).is_none());
+    let bundle = json!({"snapshot_id":"new", "instruments":[{"symbol":"AMD"},{"symbol":"NVDA"}]});
+    store_recent(&path, &full, clock, &bundle)?;
+    store_recent(&path, &full, clock - 1, &json!({"snapshot_id":"older"}))?;
+    assert_eq!(load_recent(&path, &full, clock), Some(bundle.clone()));
+    assert_eq!(load_recent(&path, &full, clock + 30), Some(bundle));
+    assert!(load_recent(&path, &full, clock + 31).is_none());
+    assert!(load_recent(&path, &full, clock - 1).is_none());
+    let mut changed = full.clone();
+    changed.rss.clear();
+    assert!(load_recent(&path, &changed, clock).is_none());
+    let mut changed = full;
+    changed.stocks.pop();
+    assert!(load_recent(&path, &changed, clock).is_none());
+    Ok(())
+}

@@ -357,7 +357,7 @@ fn setup(mut a: Setup) -> Result<()> {
         let insights = if model.is_some() {
             "Market Insights runs every 5 minutes using your chat model."
         } else {
-            "Market Insights is paused. Choose a chat model with edgeforager setup, then enable it under Mandates."
+            "Market Insights is paused. Choose a chat model with edgeforager setup, then enable it under Projects."
         };
         println!(
             "Enabled {} every 10 minutes. {insights} Preview with edgeforager watch --dry-run. Main research starts paused.",

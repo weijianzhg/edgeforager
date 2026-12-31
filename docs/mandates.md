@@ -31,7 +31,7 @@ edgeforager mandates install inflation-surprises
 edgeforager dashboard
 ```
 
-**Installation creates a paused copy.** In **Mandates**, select **Inflation surprises and bond prices**. Review **Instructions**, **Data feeds** and **Scan schedule**. Check **Profile settings → Alerts** for the destination of any future notifications. Select **Enable mandate** only when ready. A running watcher can start checking it on its next cycle. Otherwise choose **Start research** under **Findings**. Use `edgeforager watch --dry-run` to inspect all enabled public plans without contacting providers.
+**Installation creates a paused copy.** In **Projects**, select **Inflation surprises and bond prices**. Review **Instructions**, **Data feeds** and **Scan schedule**. Check **Profile settings → Alerts** for the destination of any future notifications. Select **Enable schedule** only when ready. A running watcher can start checking it on its next cycle. Otherwise choose **Start research** under **Findings**. Use `edgeforager watch --dry-run` to inspect all enabled public plans without contacting providers.
 
 The question, method and invalidation text become private instructions. Author, licence and example output stay in the template. The example output never goes to the analyst. Your existing model, history retention, working hours and notification settings still apply. Installing a duplicate name fails without replacing the existing research. Edit, pause or remove a copy in the dashboard. Changing its source file has no effect on an installed copy.
 

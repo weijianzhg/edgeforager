@@ -90,7 +90,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     assert!(dash.html.contains(r#"<dialog id="validation""#));
     assert!(dash.html.contains("Include related news"));
     let picker = dash.html.find(r#"id="mandate-list""#).unwrap();
-    let tabs = dash.html.find(r#"aria-label="Mandate settings""#).unwrap();
+    let tabs = dash.html.find(r#"aria-label="Project settings""#).unwrap();
     assert!(picker < tabs);
     let profile = dash.html.find(r#"aria-label="Profile settings""#).unwrap();
     let scope = dash.html[tabs..profile]
@@ -128,6 +128,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         "style.css",
         "app.js",
         "files.js",
+        "projects.js",
         "feed-catalog.js",
         "activity.js",
         "swarm.js",
@@ -999,5 +1000,87 @@ fn private_files_require_origin_and_session_and_never_return_bytes() -> Result<(
         .error_for_status()?
         .json()?;
     assert_eq!(removed["files"], json!([]));
+    Ok(())
+}
+
+#[test]
+fn projects_can_start_without_instructions_and_chat_requires_the_current_selection() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    setup_custom_profile(dir.path())?;
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    let first = &roster(&dash)?[0];
+    let project: Value = dash
+        .post_json(
+            "/api/mandates",
+            &json!({
+                "action":"create", "from":"default", "revision":first["revision"],
+                "name":"Questions", "question":""
+            }),
+        )?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(project["enabled"], false);
+    let before = roster(&dash)?;
+    assert_eq!(dash.post_json("/api/mandates", &json!({
+        "action":"enable", "id":project["id"], "revision":project["revision"], "enabled":true
+    }))?.status(),400);
+    let mut body = json!({"id":project["id"], "revision":project["revision"],
+        "question":"", "model":dash.get_json("/api/summary")?["model"], "history":[]});
+    assert_eq!(
+        dash.post_with_headers("/api/chat", &dash.url, "wrong", &body)?
+            .status(),
+        400
+    );
+    assert_eq!(dash.post_json("/api/chat", &body)?.status(), 400);
+    body["question"] = json!("question");
+    body["revision"] = first["revision"].clone();
+    assert_eq!(dash.post_json("/api/chat", &body)?.status(), 400);
+    body["revision"] = project["revision"].clone();
+    body["model"] = json!("unexpected");
+    assert_eq!(dash.post_json("/api/chat", &body)?.status(), 400);
+    assert_eq!(roster(&dash)?, before);
+    Ok(())
+}
+
+#[test]
+fn chat_does_not_substitute_old_data_if_the_snapshot_refresh_fails() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    fs::write(
+        dir.path().join("models.local.json"),
+        json!({"test":{
+            "role":"chat","backend":"external-openai","display_name":"Offline","alias":"test",
+            "base_url":"http://127.0.0.1:1","context_window":32768
+        }})
+        .to_string(),
+    )?;
+    let out = cli_command(dir.path())
+        .args([
+            "setup",
+            "--non-interactive",
+            "--model",
+            "test",
+            "--markets",
+            "stocks",
+            "--stocks",
+            "AMD",
+            "--mandate",
+            "PRIVATE TEST",
+        ])
+        .output()?;
+    assert!(out.status.success(), "{out:?}");
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    let before = roster(&dash)?;
+    let first = &before[0];
+    let body = json!({"id":first["id"],"revision":first["revision"],"model":"test",
+        "question":"What’s happening with NVIDIA right now?","history":[]});
+    let response = dash.post_json("/api/chat", &body)?;
+    assert_eq!(response.status(), 400);
+    let message = response.text()?;
+    assert!(
+        message.contains("No saved prices were substituted"),
+        "{message}"
+    );
+    assert!(!message.contains("PRIVATE TEST"));
+    assert_eq!(roster(&dash)?, before);
     Ok(())
 }

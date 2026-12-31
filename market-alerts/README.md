@@ -6,7 +6,7 @@ Run `edgeforager demo` and open the address it prints. Each launch starts with 2
 
 ## Switch to live readings
 
-1. Accept both starter watches during `edgeforager setup`. Existing profiles keep their current mandates. To add the new watch manually, run `edgeforager mandates install market-insights` and enable the paused copy under **Mandates**.
+1. Accept both starter watches during `edgeforager setup`. Existing profiles keep their current mandates. To add the new watch manually, run `edgeforager mandates install market-insights` and enable the paused copy under **Projects**.
 2. With OpenShell connected, run `edgeforager dashboard` and choose **Start research** in **Findings**. The watch requests 22 symbols from Yahoo Finance every five minutes. Pause or enable each built-in separately. Choose **Make a copy** to change the schedule or feeds on a paused copy.
 3. Choose **Open Market Insights** in Findings or use `edgeforager demo` with the same profile. Select **Live** to view the latest scan. Switch back to **Simulated** at any time. The switch never starts another scan.
 

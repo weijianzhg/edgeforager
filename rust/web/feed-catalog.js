@@ -151,7 +151,7 @@ function feedCatalog({ $, request, preset, changed }) {
         return false;
       }
       if (!existing && list.length >= limit) {
-        error.textContent = "Choose up to " + limit + " actions per mandate.";
+        error.textContent = "Choose up to " + limit + " actions per project.";
         return false;
       }
       if (!creating && !standard()) return false;
@@ -177,7 +177,7 @@ function feedCatalog({ $, request, preset, changed }) {
       if (existing) links.append(button("+ Add another", () => editAction(provider,creating)));
       fields.append(links);
     }
-    fields.append(node("p",existing ? "Edit this action or remove it from the mandate." :
+    fields.append(node("p",existing ? "Edit this action or remove it from the project." :
       "Choose an action to run each scan."), actions, params, note);
     refreshEditor = () => {
       const latest = providers.find(p => p.id === provider.id)?.actions.find(a => a.id === action.id);

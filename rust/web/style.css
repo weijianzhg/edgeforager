@@ -1173,31 +1173,7 @@ body:not([data-page="findings"]) #markets { display: none; }
 /* The same selection controls the private question and public feed editor. */
 #mandate-panel button, .mandate-controls button { padding: 8px 13px; font-size: 14px; border-radius: 9px; }
 .mandate-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-#mandate-options { margin-top: 12px; }
-#mandate-new { color: var(--accent); }
-#mandate-list {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(310px,100%),1fr));
-  gap: 7px;
-  margin: 10px 0;
-  max-height: 350px;
-  overflow-y: auto;
-}
-#mandate-list button {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 14px;
-  width: 100%;
-  text-align: left;
-  background: #10152c;
-}
-#mandate-list button:hover { border-color: #7494ab; }
-#mandate-list button[aria-pressed="true"] { border-color: var(--accent); background: #123036; }
-#mandate-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
-.mandate-info, #alert-mandate-list strong { overflow-wrap: anywhere; }
-.mandate-info small { display: block; margin-top: 3px; font-weight: 400; }
+#alert-mandate-list strong { overflow-wrap: anywhere; }
 #alert-mandate-list .line { gap: 10px; margin: 4px 0; }
 #mandate-delete { color: #ffb6bb; }
 #new-mandate { color: var(--text); background: var(--bg); width: min(520px,94vw); border-radius: 18px; padding: 24px; border: 1px solid var(--line); }
@@ -1209,7 +1185,6 @@ body:not([data-page="findings"]) #markets { display: none; }
 
 #alert-mandate-list a, #alert-mandate-list small { display: block; margin-top: 5px; font-size: 13px; }
 
-#mandate-count { font-weight: normal; margin-left: 8px; }
 #mandate-target { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
 #mandate-search { margin-top: 10px; }
 #mandate-search[hidden] { display: none; }
