@@ -9,6 +9,7 @@ pub(crate) mod bayes;
 pub(crate) mod kinematics;
 pub(crate) mod math;
 pub(crate) mod microstructure;
+mod risk;
 pub(crate) mod wavelet;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -110,6 +111,11 @@ enum QuantCmd {
     Wavelet(wavelet::WaveletArgs),
     /// Price kinematics & regime diagnostics (velocity, acceleration, ACF, Variance Ratio, Hurst)
     Kinematics(kinematics::KinematicsArgs),
+    /// Realised volatility from squared log returns, split by observation spacing
+    #[command(alias = "realised-volatility", alias = "realized-volatility")]
+    Volatility(risk::RiskArgs),
+    /// Current and maximum price drawdown, including recovery if observed
+    Drawdown(risk::RiskArgs),
     /// Market microstructure: Cont-Kukanov-Stoikov Order Flow Imbalance & top-of-book liquidity
     Ofi(microstructure::OfiArgs),
     /// Conjugate Beta-Bernoulli posterior, credible interval and P(p > threshold)
@@ -136,6 +142,20 @@ fn catalog() -> V {
                 "causal": true,
                 "summary": "Rolling log-return velocity, acceleration, volatility, ACF(1..5), Variance Ratio and R/S Hurst exponent.",
                 "requires": "price series (--instrument or --file)"
+            },
+            {
+                "name": "volatility",
+                "category": "risk",
+                "causal": true,
+                "summary": "Realised volatility in bps over the selected window, split into regular and irregular intervals.",
+                "requires": "price series (>= 2 observations) via --instrument or --file"
+            },
+            {
+                "name": "drawdown",
+                "category": "risk",
+                "causal": true,
+                "summary": "Current and maximum price drawdown in bps, with peak, trough and recovery timestamps.",
+                "requires": "price series (>= 2 observations) via --instrument or --file"
             },
             {
                 "name": "ofi",
@@ -180,6 +200,20 @@ fn help_for(tool: Option<&str>) -> Result<V> {
             "flags": "--instrument ID | --file PATH [--window 10] [--vr-q 5] [--since UNIX] [--before UNIX]",
             "caveats": "Robust and constant-variance tests are asymptotic. Short samples can bias R/S.",
             "example": "quant kinematics --instrument NVDA --window 10 --vr-q 5"
+        }),
+        "volatility" | "realised-volatility" | "realized-volatility" => json!({
+            "tool": "volatility",
+            "formula": "10000 * sqrt(sum(log(P[t]/P[t-1])^2)). No demeaning or annualisation.",
+            "flags": "--instrument ID | --file PATH [--window N] [--step-sec S] [--since UNIX] [--before UNIX]",
+            "caveats": "Last N returns require N+1 prices. Default is all loaded prices. The total includes intervals differing from step-sec, reported separately as gaps. Variances add, volatilities do not. A missing group or undefined variance share is null.",
+            "example": "quant volatility --instrument NVDA --backfill-interval 5m --step-sec 300 --window 12"
+        }),
+        "drawdown" => json!({
+            "tool": "drawdown",
+            "formula": "Positive loss in bps = 10000 * (1 - price / running peak). Report the latest loss and the largest observed loss.",
+            "flags": "--instrument ID | --file PATH [--window N] [--since UNIX] [--before UNIX]",
+            "caveats": "Last N changes require N+1 prices. Default is all loaded prices. Peaks reset at window start. The first worst trough uses the most recent equal peak. Recovery is the first subsequent price at or above that peak, or null. No decline gives a null episode. Intrabar lows are unknown.",
+            "example": "quant drawdown --instrument NVDA --backfill-interval 1h --window 24"
         }),
         "ofi" => json!({
             "tool": "ofi",
@@ -630,6 +664,8 @@ pub(crate) fn run(args: &[String], db_path: Option<&Path>) -> Result<V> {
         QuantCmd::Help { tool } => help_for(tool.as_deref()),
         QuantCmd::Wavelet(a) => wavelet::run(a, db_path),
         QuantCmd::Kinematics(a) => kinematics::run(a, db_path),
+        QuantCmd::Volatility(a) => risk::run(a, db_path, risk::Metric::Volatility),
+        QuantCmd::Drawdown(a) => risk::run(a, db_path, risk::Metric::Drawdown),
         QuantCmd::Ofi(a) => microstructure::run(a, db_path),
         QuantCmd::Bayes(a) => bayes::run(a),
         QuantCmd::Backtest(a) => backtest::run(a, db_path),
@@ -697,6 +733,84 @@ mod regression {
         assert_eq!(bars[0].price, 5.);
         let (_, live) = load_from_warehouse(f.path(), "x", None, None, Some(300), 10).unwrap();
         assert_eq!(live[0].ts, 250);
+    }
+
+    #[test]
+    fn risk_tools_are_discoverable_from_the_guest() {
+        let list = run(&["quant".into(), "list".into()], None).unwrap();
+        for name in ["volatility", "drawdown"] {
+            assert!(
+                list["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["name"] == name)
+            );
+            let doc = run(&["quant".into(), "help".into(), name.into()], None).unwrap();
+            assert_eq!(doc["tool"], name);
+            assert!(doc["formula"].is_string());
+        }
+    }
+
+    #[test]
+    fn realised_volatility_splits_irregular_returns_without_demeaning() {
+        let mut f = tempfile::NamedTempFile::new().unwrap();
+        writeln!(f, "ts,price\n1,100\n2,200\n5,100\n6,100").unwrap();
+        let out = tool(&f, "realised-volatility", &[]);
+        assert_eq!(out["realised_volatility_bps"], 9802.581435);
+        assert_eq!(out["regular_returns"], 2);
+        assert_eq!(out["gap_returns"], 1);
+        assert_eq!(out["regular_volatility_bps"], 6931.471806);
+        assert_eq!(out["gap_share_of_variance"], 0.5);
+        let flat = tool(&f, "volatility", &["--window", "1"]);
+        assert_eq!(flat["realised_volatility_bps"], 0.0);
+        assert!(flat["gap_volatility_bps"].is_null());
+        assert!(flat["gap_share_of_variance"].is_null());
+        let gap = tool(&f, "volatility", &["--window", "1", "--before", "5"]);
+        assert!(gap["regular_volatility_bps"].is_null());
+        assert_eq!(gap["gap_share_of_variance"], 1.0);
+    }
+
+    #[test]
+    fn drawdown_uses_latest_equal_peak_and_observed_recovery_only() {
+        let mut f = tempfile::NamedTempFile::new().unwrap();
+        writeln!(f, "ts,price\n1,100\n2,100\n3,75\n4,90\n5,100\n6,95").unwrap();
+        let out = tool(&f, "drawdown", &[]);
+        assert_eq!(out["max_drawdown_bps"], 2500.0);
+        assert_eq!(out["current_drawdown_bps"], 500.0);
+        assert_eq!(out["bars_since_peak"], 1);
+        let episode = &out["max_drawdown_episode"];
+        assert_eq!(episode["peak_ts"], 2);
+        assert_eq!(episode["trough_ts"], 3);
+        assert_eq!(episode["recovery_ts"], 5);
+        let past = tool(&f, "drawdown", &["--before", "4"]);
+        assert!(past["max_drawdown_episode"]["recovery_ts"].is_null());
+        assert_eq!(past["current_drawdown_bps"], 1000.0);
+        let rising = tool(&f, "drawdown", &["--window", "2", "--before", "5"]);
+        assert_eq!(rising["window_start_ts"], 3);
+        assert_eq!(rising["max_drawdown_bps"], 0.0);
+        assert!(rising["max_drawdown_episode"].is_null());
+    }
+
+    #[test]
+    fn risk_windows_require_all_requested_returns() {
+        let file = fixture(3, |_| false, 3);
+        for name in ["volatility", "drawdown"] {
+            for flags in [
+                ["--before", "1700000000"],
+                ["--window", "3"],
+                ["--window", "0"],
+            ] {
+                let args = [
+                    name,
+                    "--file",
+                    file.path().to_str().unwrap(),
+                    flags[0],
+                    flags[1],
+                ];
+                assert!(run(&args.map(str::to_string), None).is_err());
+            }
+        }
     }
 
     #[test]

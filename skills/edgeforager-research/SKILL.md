@@ -21,7 +21,7 @@ Run `/sandbox/agent agent-worker tools` for the market, edge and portfolio fit t
 - `read_social` — Sanitized, untrusted public discussions with optional NVIDIA Nemotron 3.5 Decision 8B screening
 - `read_status` — Sanitized, untrusted operational status feed
 - `triage` — Read the decision already staged by the host for this snapshot
-- `quant list` — Progressive-discovery menu of native pure-Rust quantitative tools (`wavelet`, `kinematics`, `ofi`, `bayes`, `backtest`); run `quant help <tool>` for flags and formulas
+- `quant list` — Progressive-discovery menu of native pure-Rust quantitative tools (`wavelet`, `kinematics`, `volatility`, `drawdown`, `ofi`, `bayes`, `backtest`); run `quant help <tool>` for flags and formulas
 
 Use `/sandbox/agent agent-worker tools --limits` for an optional preview of eligibility. The worker automatically checks the final verdict.
 

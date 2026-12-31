@@ -116,7 +116,7 @@ enum Cmd {
     Validate(research::validation::Args),
     /// Manage and query the local Point-in-Time market & social data warehouse
     Warehouse(crate::warehouse::WarehouseArgs),
-    /// Run pure-Rust quantitative research tools (wavelet, kinematics, OFI, Bayes, backtest)
+    /// Run pure-Rust quantitative research tools (see quant list)
     Quant(crate::quant::QuantArgs),
 }
 #[derive(Args, Default, PartialEq)]

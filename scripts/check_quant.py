@@ -1,9 +1,9 @@
-"""Independent reference for the default quant backtest on complete CSV data.
+"""Independent reference for quant risk tools and the default backtest on complete CSV data.
 
 Run with NumPy 2.x and SciPy. Without --inputs this generates two synthetic
 fixtures. For historical replay supply a directory of 5m-*.csv and 1h-*.csv
 (ts,price) and *_bbo_1s.csv (ts,price,bid,ask,bid_size,ask_size).
-Use --results to check saved JSON files instead of running the Rust binary.
+Use --results to check saved backtest JSON only, without running Rust.
 """
 
 import argparse
@@ -110,6 +110,53 @@ def execution(data, side, h, cost):
     return count, (marks[-1] - 1) * 10000, drawdown.max() * 10000
 
 
+def check_risk(binary, path, data, step, window=None):
+    flags = ["--file", str(path), "--step-sec", str(step)]
+    if window is not None:
+        data = data[-(window + 1) :]
+        flags.extend(["--window", str(window)])
+    ts, p = data[:, :2].T
+
+    def run(tool):
+        result = json.loads(subprocess.check_output([binary, "quant", tool, *flags]))
+        assert result["window_start_ts"] == ts[0] and result["window_end_ts"] == ts[-1]
+        assert result["window_bars"] == len(p) - 1
+        return result
+
+    def compare(actual, expected):
+        if expected is None:
+            assert actual is None
+        else:
+            np.testing.assert_allclose(actual, expected, atol=6e-7, rtol=0)
+
+    vol = run("volatility")
+    returns = np.log(p[1:] / p[:-1]) * 10000
+    gaps = np.diff(ts) != step
+    compare(vol["realised_volatility_bps"], np.linalg.norm(returns))
+    for group, mask in [("gap", gaps), ("regular", ~gaps)]:
+        assert vol[group + "_returns"] == mask.sum()
+        compare(vol[group + "_volatility_bps"], np.linalg.norm(returns[mask]) if mask.any() else None)
+    total = (returns**2).sum()
+    compare(vol["gap_share_of_variance"], (returns[gaps] ** 2).sum() / total if total else None)
+
+    dd = run("drawdown")
+    highs = np.maximum.accumulate(p)
+    losses = (1 - p / highs) * 10000
+    compare(dd["current_drawdown_bps"], losses[-1])
+    compare(dd["max_drawdown_bps"], losses.max())
+    high = np.flatnonzero(p == highs[-1])[-1]
+    assert dd["current_peak_ts"] == ts[high] and dd["bars_since_peak"] == len(p) - 1 - high
+    episode = dd["max_drawdown_episode"]
+    if losses.max() == 0:
+        assert episode is None
+        return
+    trough = losses.argmax()
+    peak = np.flatnonzero(p[:trough] == highs[trough])[-1]
+    recovery = ts[trough:][p[trough:] >= p[peak]]
+    assert episode["peak_ts"] == ts[peak] and episode["trough_ts"] == ts[trough]
+    assert episode["recovery_ts"] == (recovery[0] if recovery.size else None)
+
+
 def check(path, args):
     data = np.loadtxt(path, delimiter=",", skiprows=1)
     quotes = path.stem.endswith("_bbo_1s")
@@ -120,6 +167,9 @@ def check(path, args):
     if args.results:
         result = json.loads((args.results / (path.stem + ".json")).read_text())
     else:
+        for window in (None, 12):
+            check_risk(args.binary, path, data, step, window)
+        print(path.name, "volatility and drawdown passed (full series and last 12 returns)")
         result = json.loads(
             subprocess.check_output(
                 [

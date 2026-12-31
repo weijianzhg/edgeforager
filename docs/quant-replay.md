@@ -15,6 +15,22 @@ python3 scripts/check_quant.py
 
 The Python implementation independently checks net basis points, Brier scores, Spearman correlations, paired net differences by elapsed time, trade counts, compounded returns and marked drawdowns. Rust unit tests cover the paired bootstrap and small samples. Neither check establishes statistical coverage or future profitability.
 
+## Check price risk
+
+Run these commands with a CSV of Unix seconds and positive prices (columns `ts,price`). Both tools also accept `--instrument` with an optional `--backfill-interval` for warehouse data.
+
+~~~sh
+target/release/edgeforager quant volatility --file inputs/5m-NVDA.csv --step-sec 300 --window 12
+target/release/edgeforager quant drawdown --file inputs/5m-NVDA.csv
+~~~
+
+Both tools use the loaded series through the inclusive `--before` cutoff. A window of 12 uses the last 13 observations. Omitting the window uses the full loaded series. The window timestamps describe the calculation, while `series` describes all loaded data.
+
+- **Volatility** gives the square root of summed squared log returns in basis points over the window, without annualisation. Intervals that differ from the expected spacing include closures, missing observations and short bars. The total includes those returns. The gap share measures their fraction of squared returns. Set `--step-sec` explicitly when the first interval may be atypical.
+- **Drawdown** measures positive losses from the running price peak inside the window. For example, a fall from 100 to 95 is 500 bps. Recovery means the first observed price back at or above the peak. A null recovery means the sample ended before recovery was observed. The calculation uses observed prices and can miss intrabar lows. The backtest separately reports strategy drawdown after costs.
+
+When invoked with a binary, the Python checker also verifies both tools against NumPy on the full series and the last 12 returns. Saved backtest JSON files alone do not contain the price risk results.
+
 ## Historical inputs
 
 The table below uses the saved Yahoo backfills of 30 November to 30 December 2026 at five minutes and 30 December 2025 to 30 December 2026 at one hour. The quote files contain Binance best bids and offers sampled once per second on 30 December 2026 from 17:12:12 through 17:14:11 UTC. The three captures cover the same interval. Sampling omits events between snapshots. Backfills rely on vendor timestamps and cannot establish what a live feed would have shown at each forecast.
