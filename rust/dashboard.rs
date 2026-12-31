@@ -851,6 +851,7 @@ fn route(
         "/feed-catalog.js" => {
             Reply::asset("text/javascript", include_bytes!("web/feed-catalog.js"))
         }
+        "/files.js" => Reply::asset("text/javascript", include_bytes!("web/files.js")),
         "/app.js" => Reply::asset("text/javascript", include_bytes!("web/app.js")),
         "/timeline.js" => Reply::asset("text/javascript", include_bytes!("web/timeline.js")),
         "/reports.js" => Reply::asset("text/javascript", include_bytes!("web/reports.js")),

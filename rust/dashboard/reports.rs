@@ -46,7 +46,8 @@ fn report(root: &Path, id: &str, detail: bool) -> Option<V> {
     let (r, completed) = document(&dir, "report.json")?;
     let notes = r["contributions"].as_array()?;
     let panel = r["panel"]["rule"]["instrument"].as_str();
-    let quotes = if panel.is_some() {
+    let sources = r["discovery"]["private_files"].as_array();
+    let quotes = if panel.is_some() || sources.is_some() {
         None
     } else {
         Some(r["discovery"]["scheduled_quotes"].as_u64()?)
@@ -56,6 +57,9 @@ fn report(root: &Path, id: &str, detail: bool) -> Option<V> {
         .find_map(|n| n["discovery"]["idea"]["name"].as_str());
     let mut entry = json!({"id":id,"completed":completed,"automatic":r["automated"]==true,
         "quotes":quotes,"title":test,"tests":r["tests_requested"],"trigger_block":r["trigger_block"]});
+    if let Some(files) = sources {
+        entry["title"] = json!(format!("Private file study · {} sources", files.len()));
+    }
     if let Some(name) = panel {
         entry["title"] = json!(format!("Prediction markets · {name}"));
     }
@@ -251,6 +255,24 @@ mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
 
+    #[test]
+    fn private_file_study_has_no_quote_requirement() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let id = "study-f1";
+        save_json(
+            temp.path().join(id).join("report.json"),
+            &json!({"contributions":[],"question":"Private question","discovery":{"private_files":[{"file":"source-1.csv","id":"private-id"}]}}),
+        )?;
+        let summary = report(temp.path(), id, false).unwrap();
+        assert_eq!(summary["quotes"], V::Null);
+        assert!(!summary.to_string().contains("private-id"));
+        assert!(!summary.to_string().contains("Private question"));
+        assert_eq!(
+            report(temp.path(), id, true).unwrap()["question"],
+            "Private question"
+        );
+        Ok(())
+    }
     #[test]
     fn latest_decision_index_respects_mandate_and_revision() -> Result<()> {
         let temp = tempfile::tempdir()?;

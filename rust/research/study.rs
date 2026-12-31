@@ -37,6 +37,9 @@ pub struct ResearchArgs {
     /// Allow the configured loopback model server to see private documents and drafts.
     #[arg(long)]
     trust_local_endpoint: bool,
+    // Keep questions from the dashboard out of ps and shell history.
+    #[arg(long, hide = true, requires = "files", conflicts_with = "question")]
+    question_stdin: bool,
     /// Retry only the independent review of a saved manual study, using its original model.
     #[arg(long, value_name="STUDY_ID", conflicts_with_all=["question","panel","agents","rounds","model","as_of","holdout_from"])]
     retry_review: Option<String>,
@@ -317,10 +320,11 @@ fn retry_review(id: &str, trust_local_endpoint: bool) -> Result<()> {
     };
     let mut active = Marker::start(progress(StudyPhase::Review))?;
     let review = {
-        let team = analyst::Study::new(&draft.model)?;
-        if draft.manifest["private_files"].is_array() {
-            team.require_private_model(trust_local_endpoint)?;
-        }
+        let team = if draft.manifest["private_files"].is_array() {
+            analyst::Study::with_files(&draft.model, trust_local_endpoint)?
+        } else {
+            analyst::Study::new(&draft.model)?
+        };
         draft
             .review(&team, None, analyst::MAX_TURN_SECONDS)
             .with_context(|| retry_hint(&dir))?
@@ -334,6 +338,16 @@ fn execute(
     mut args: ResearchArgs,
     automatic: Option<(Trigger, Instant, History, Plan)>,
 ) -> Result<(PathBuf, V)> {
+    if args.question_stdin {
+        use std::io::Read;
+        let mut question = String::new();
+        std::io::stdin().take(4097).read_to_string(&mut question)?;
+        ensure!(
+            !question.trim().is_empty() && question.len() <= 4096,
+            "Invalid file study question"
+        );
+        args.question = question;
+    }
     let (cutoff, end) = args.window.bounds()?;
     let model = match args.model {
         Some(model) => model,
@@ -446,10 +460,11 @@ fn execute(
                 &memory,
             )?
         };
-        let team = analyst::Study::new(&model)?;
-        if selection.is_some() {
-            team.require_private_model(args.trust_local_endpoint)?;
-        }
+        let team = if selection.is_some() {
+            analyst::Study::with_files(&model, args.trust_local_endpoint)?
+        } else {
+            analyst::Study::new(&model)?
+        };
         for round in 1..=args.rounds {
             for worker in 1..=args.agents {
                 ensure!(!crate::stopping(), "Study cancelled");
@@ -1020,6 +1035,7 @@ pub fn swarm(args: SwarmArgs) -> Result<()> {
         "OpenClaw is researching the latest observations locally.",
     )?;
     let args = ResearchArgs {
+        question_stdin: false,
         files: None,
         trust_local_endpoint: false,
         retry_review: None,

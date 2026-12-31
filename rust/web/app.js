@@ -426,13 +426,14 @@ function showTab(name) {
   if (!$("mandate-panel").hidden && $("mandate-list").scrollWidth > $("mandate-list").clientWidth) {
     $("mandate-list").scrollLeft = $("mandate-list").querySelector('[aria-pressed="true"]')?.offsetLeft || 0;
   }
-  $("profile-heading").hidden = !["hours", "alerts"].includes(name);
+  $("profile-heading").hidden = !["hours", "alerts", "files"].includes(name);
   // Preserve old validation bookmarks.
   if (page === "validation") {
     history.replaceState(null, "", "#/findings");
     validation.open();
   } else if ($("validation").open) $("validation").close();
   showAlerts(name === "alerts");
+  if (name === "files") showPrivateFiles();
   if (name === "reviews" || name === "findings") {
     loadFindings(previousPage === "reports" ? findingPage : 1);
   }

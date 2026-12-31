@@ -919,3 +919,45 @@ fn validate_yahoo_period_before_creating_or_editing_a_mandate() -> Result<()> {
     assert_eq!(roster(&dash)?[1], saved);
     Ok(())
 }
+
+#[test]
+fn private_files_require_origin_and_session_and_never_return_bytes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    assert!(dash.html.contains("href=\"#/files\""));
+    let path = "/api/files";
+    let upload = json!({"action":"add","name":"account.txt","content":"U0VDUkVU"});
+    assert_eq!(
+        dash.post_with_headers(path, &dash.url, "bad", &upload)?
+            .status(),
+        400
+    );
+    assert_eq!(
+        dash.post_with_headers(path, "https://untrusted.invalid", &dash.token, &upload)?
+            .status(),
+        400
+    );
+    let body = dash.post_json(path, &upload)?.error_for_status()?.text()?;
+    assert!(!body.contains("SECRET") && !body.contains("U0VDUkVU"));
+    let file = &serde_json::from_str::<Value>(&body)?["files"][0];
+    assert_eq!(file["bytes"], 6);
+    assert_eq!(
+        dash.post_json(path, &json!({"action":"sync","folder":"/tmp"}))?
+            .status(),
+        400
+    );
+    assert_eq!(
+        dash.post_json(
+            path,
+            &json!({"action":"study","ids":"all","question":"read everything"})
+        )?
+        .status(),
+        400
+    );
+    let removed: Value = dash
+        .post_json(path, &json!({"action":"remove","id":file["id"]}))?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(removed["files"], json!([]));
+    Ok(())
+}

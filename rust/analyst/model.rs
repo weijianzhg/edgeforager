@@ -425,6 +425,19 @@ impl Model {
         ensure!(!crate::stopping(), "Inference cancelled");
         Self::launch(selected(id, region)?, study)
     }
+    pub(super) fn for_documents(id: &str, trust_endpoint: bool) -> Result<Self> {
+        ensure!(!crate::stopping(), "Inference cancelled");
+        // Authorize the exact spec before checking resources or starting any
+        // model process. Never reload the catalog between the check and launch.
+        let spec = selected(id, None)?;
+        ensure!(
+            spec["backend"] == "llama-server"
+                || (trust_endpoint && spec["backend"] == "external-openai"),
+            "Private files require a managed local model or explicit --trust-local-endpoint"
+        );
+        super::sandbox::pinned_gateway()?;
+        Self::launch(spec, true)
+    }
     fn launch(spec: V, study: bool) -> Result<Self> {
         let mut model = Self {
             spec,

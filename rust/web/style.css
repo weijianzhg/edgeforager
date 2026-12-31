@@ -1326,3 +1326,22 @@ body[data-configured="true"] .research-actions {
     margin-top: 6px;
   }
 }
+
+.file-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 16px;
+  margin: 22px 0;
+}
+.file-layout article { min-width: 0; margin: 0; align-self: start; }
+.file-layout p, .file-layout small { color: var(--muted); font-size: 13px; }
+.file-layout p, .file-layout label { display: block; margin: 12px 0; }
+.file-layout label.check, #file-list label { display: flex; gap: 12px; align-items: center; }
+.file-layout textarea { display: block; margin: 8px 0; width: 100%; }
+.file-layout summary { cursor: pointer; color: var(--accent); }
+#file-list { max-height: 400px; overflow: auto; margin: 20px 0; }
+#file-list > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); }
+#file-list span, #files code { overflow-wrap: anywhere; }
+#file-list small { display: block; }
+#file-sync:not([hidden]) { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+@media (max-width: 740px) { .file-layout { grid-template-columns: 1fr; } }

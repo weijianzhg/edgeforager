@@ -52,8 +52,8 @@ fn local_gateway(status: &V) -> Result<String> {
 
 // The collector, analyst and verifier must use the same gateway, even if
 // another terminal changes the active OpenShell profile during a scan.
-fn pinned_gateway() -> Result<&'static str> {
-    static ENDPOINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static ENDPOINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+pub(super) fn pinned_gateway() -> Result<&'static str> {
     if let Some(url) = ENDPOINT.get() {
         return Ok(url);
     }
@@ -80,7 +80,7 @@ impl std::fmt::Display for GatewayUnavailable {
 pub(crate) fn openshell(seconds: u64) -> Result<Command> {
     let mut cmd = cli(seconds);
     cmd.stdin(Stdio::null());
-    if cfg!(target_os = "macos") || docker_enabled() {
+    if cfg!(target_os = "macos") || docker_enabled() || ENDPOINT.get().is_some() {
         cmd.env_remove("OPENSHELL_GATEWAY_INSECURE").env(
             "OPENSHELL_GATEWAY_ENDPOINT",
             pinned_gateway().context(GatewayUnavailable)?,
@@ -365,6 +365,15 @@ impl Sandbox {
         );
         let session = Uuid::new_v4().to_string();
         let mut cfg = config(&model.spec, model.provider());
+        // Only a private document study may opt a trusted loopback model into
+        // inline images. The independent reviewer and normal scans stay text-only.
+        let vision = role == "documents"
+            && model.spec["backend"] == "external-openai"
+            && model.spec["vision"] == true;
+        if vision {
+            cfg["models"]["providers"][model.provider()]["models"][0]["input"] =
+                json!(["text", "image"]);
+        }
         if role == "validator" {
             cfg["tools"]["allow"] = json!(["read"]);
         }
@@ -418,7 +427,11 @@ impl Sandbox {
                     ensure!(Uuid::parse_str(actor).is_ok(), "Invalid session label");
                     ensure!(completed < 32, "Exceeded OpenShell request budget");
                     let mut chat: V = serde_json::from_slice(&body)?;
-                    limits |= check_chat(&chat)?;
+                    limits |= if vision {
+                        check_document_chat(&chat, true)?
+                    } else {
+                        check_chat(&chat)?
+                    };
                     // Use greedy decoding for structured verification on managed local models.
                     if role == "validator" && model.spec["backend"] == "llama-server" {
                         chat["temperature"] = json!(0);

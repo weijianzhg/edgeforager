@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/mo.js"></script>
     <script defer src="/timeline.js"></script>
+    <script defer src="/files.js"></script>
     <script defer src="/reports.js"></script>
     <script defer src="/validation.js"></script>
     <script defer src="/research-status.js"></script>
@@ -110,6 +111,7 @@
         <div class="subnav" role="navigation" aria-label="Profile settings" data-parent="hours" hidden>
           <a href="#/hours">Working hours</a>
           <a href="#/alerts">Alerts</a>
+          <a href="#/files">Private files</a>
           <a href="/providers" target="_blank" rel="noopener" title="Opens in a new tab">Provider access ↗</a>
         </div>
         <dialog id="new-mandate">
@@ -173,6 +175,37 @@
             <div id="aws-commands"></div>
             <small id="command-note">Run commands in a second terminal on the same host, in the same checkout and profile. <a href="#/system">Check activity</a></small>
           </article>
+        </section>
+        <section id="files" hidden>
+          <h2>Private files</h2>
+          <p>Choose the evidence for a local study. Regular scans never receive these files.</p>
+          <div class="file-layout">
+            <article>
+              <div class="line"><b id="file-count">Library</b><button id="file-add" type="button">Add files</button></div>
+              <input hidden id="file-picker" type="file" multiple accept=".csv,.tsv,.xlsx,.json,.jsonl,.pdf,.txt,.md,.png,.jpg,.jpeg" />
+              <p>Excel, CSV, TSV, JSON, text, PDF, PNG or JPEG · 10 MiB each</p>
+              <div id="file-list"></div>
+              <div id="file-sync" hidden>
+                <button id="file-refresh" type="button">Sync now</button>
+                <button id="file-disconnect" type="button">Disconnect folder</button>
+              </div>
+              <details><summary>Sync a folder</summary>
+                <p>On the machine running EdgeForager, link a dedicated folder once. Supported files at its top level refresh before each file study.</p>
+                <code>{{CLI}} files sync ~/Portfolio</code>
+                <p>Sync mirrors removals. Older versions of a file remain available while its name stays in the folder.</p>
+              </details>
+            </article>
+            <article>
+              <b>Research selected files</b>
+              <label>Question<textarea id="file-question" rows="4" maxlength="4096" placeholder="Compare exposure across both statements. Where might holdings overlap?"></textarea></label>
+              <p>Requires a local model and the offline document image. Reports and drafts stay in this profile and can contain private details.</p>
+              <label class="check"><input type="checkbox" id="file-trust" />Allow my configured local endpoint to process this study. Its operator can see tool results and images if vision is enabled.</label>
+              <button type="button" class="primary" disabled id="file-study">Run local study</button>
+              <p id="file-progress" role="status"></p>
+              <a class="report-link" href="#/reports">View reports →</a>
+            </article>
+          </div>
+          <p id="file-status" role="status"></p>
         </section>
         <section id="hours" hidden>
           <h2>Working hours</h2>

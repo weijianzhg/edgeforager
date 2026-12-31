@@ -2,6 +2,7 @@
 
 //! Verify the native guest, OpenClaw and a deterministic loopback model together.
 //! Run with cargo test --release --test analyst -- --ignored on an OpenShell host.
+mod common;
 use serde_json::{Value as V, json};
 use std::{fs, path::Path, process::Command, time::Duration};
 use tiny_http::{Header, Method, Response, Server};
@@ -597,19 +598,19 @@ fn private_files_in_openshell() {
     let port = server.server_addr().to_ip().unwrap().port();
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
-    let catalog = json!({"desk":{"role":"chat","backend":"external-openai","display_name":"synthetic","alias":"offline","base_url":format!("http://127.0.0.1:{port}"),"api_key":"host-only-marker","context_window":32768,"max_tokens":4096}});
+    let catalog = json!({"desk":{"vision":true,"role":"chat","backend":"external-openai","display_name":"synthetic","alias":"offline","base_url":format!("http://127.0.0.1:{port}"),"api_key":"host-only-marker","context_window":32768,"max_tokens":4096}});
     fs::write(home.join("models.local.json"), catalog.to_string()).unwrap();
     let fixtures = std::env::var("EDGEFORAGER_FILE_FIXTURES").expect("Generate fixtures first");
     let sync = command(home, &["files", "sync", &fixtures]);
     assert!(sync.status.success(), "{sync:?}");
     let handle = std::thread::spawn(move || {
-        for turn in 0..4 {
+        for turn in 0..5 {
             let (req, data) = chat_request(&server);
             let body = data.to_string();
             match turn {
                 0 => {
                     assert!(body.contains("documents.py"));
-                    let cmd = "set -e; cd /sandbox/inputs; test ! -w source-1.csv; for n in 1 2 3 4 5; do python3 -I documents.py read $n; done";
+                    let cmd = "set -e; cd /sandbox/inputs; test ! -w source-1.csv; test ! -e source-6.txt; for n in 1 2 3 4 5; do python3 -I documents.py read $n; done";
                     let args = json!({"command":cmd}).to_string();
                     reply(
                         req,
@@ -625,13 +626,26 @@ fn private_files_in_openshell() {
                             && body.matches("78342").count() >= 3,
                         "Missing sandbox output: {body}"
                     );
+                    let args = json!({"path":"/sandbox/inputs/source-3.png"}).to_string();
+                    reply(
+                        req,
+                        json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_image","type":"function","function":{"name":"read","arguments":args}}]}),
+                        "tool_calls",
+                    );
+                }
+                2 => {
+                    assert!(
+                        body.contains("data:image/png;base64,")
+                            || body.contains("data:image/jpeg;base64,"),
+                        "No inline image reached the configured local vision endpoint"
+                    );
                     reply(
                         req,
                         json!({"role":"assistant","content":"Source 1 reports 43 units. Check for duplicate statements."}),
                         "stop",
                     );
                 }
-                2 => {
+                3 => {
                     let args = json!({"path":"/sandbox/inputs/challenge.json"}).to_string();
                     reply(
                         req,
@@ -644,6 +658,7 @@ fn private_files_in_openshell() {
                         body.contains("43 units")
                             && !body.contains("78342")
                             && !body.contains("SYNTHETIC")
+                            && !body.contains("data:image/")
                     );
                     reply(
                         req,
@@ -654,20 +669,63 @@ fn private_files_in_openshell() {
             }
         }
     });
-    let out = command(
+    let setup = command(
         home,
         &[
-            "research",
+            "setup",
+            "--non-interactive",
             "--model",
             "desk",
-            "--trust-local-endpoint",
-            "--files",
-            "all",
-            "--question",
-            "Which entries overlap?",
+            "--markets",
+            "crypto",
+            "--no-decision-model",
         ],
     );
-    assert!(out.status.success(), "{out:?}");
+    assert!(setup.status.success(), "{setup:?}");
+    let port = common::free_port().unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_edgeforager"));
+    cmd.env("EDGEFORAGER_HOME", home)
+        .env("EDGEFORAGER_ROOT", env!("CARGO_MANIFEST_DIR"))
+        .args(["dashboard", "--port", &port.to_string()]);
+    let dash =
+        common::DashboardHarness::from_command(cmd, format!("http://127.0.0.1:{port}")).unwrap();
+    let api = |payload: V| -> V {
+        dash.post_json("/api/files", &payload)
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .unwrap()
+    };
+    // Exclude an upload from the selected study. It must not enter B.
+    let library = api(json!({"action":"add","name":"unselected.txt","content":"ZXhjbHVkZWQ="}));
+    let ids = library["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["synced"] == true)
+        .map(|f| f["id"].as_str().unwrap())
+        .collect::<Vec<_>>()
+        .join(",");
+    let study = api(
+        json!({"action":"study","question":"Which entries overlap?","ids":ids,"trust_endpoint":true}),
+    );
+    assert_eq!(study["study"], "running");
+    let start = std::time::Instant::now();
+    loop {
+        let state = api(json!({"action":"list"}));
+        if state["study"] != "running" {
+            assert_eq!(state["study"], "complete");
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(300),
+            "Study did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let reports = dash.get_json("/api/reports").unwrap();
+    assert!(reports.to_string().contains("Private file study"));
     handle.join().unwrap();
     let study = fs::read_dir(home.join("state/research"))
         .unwrap()
@@ -676,7 +734,11 @@ fn private_files_in_openshell() {
         .unwrap()
         .path();
     let report = fs::read_to_string(study.join("report.json")).unwrap();
-    assert!(!report.contains("78342") && !report.contains("SYNTHETIC"));
+    assert!(
+        !report.contains("78342")
+            && !report.contains("SYNTHETIC")
+            && !report.contains("data:image/")
+    );
     let data: V = serde_json::from_str(&report).unwrap();
     assert_eq!(
         data["discovery"]["private_files"].as_array().unwrap().len(),

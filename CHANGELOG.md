@@ -4,6 +4,8 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+- [Research private files](docs/private-files.md) with a local OpenShell study. Upload documents, sync a dedicated folder and inspect spreadsheets, PDFs and screenshots.
+
 - Build a standalone Pi extension archive with `node integrations/pi/pack.mjs`. It uses the same adapter as the analyst CLI.
 - [Bring Mo to your desktop](docs/mascot.md#desktop-pet) with `edgeforager mo`. Close the terminal once the cube appears. Click Mo to start, pause or resume research and open the dashboard.
 
