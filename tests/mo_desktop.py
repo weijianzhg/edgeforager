@@ -8,17 +8,17 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rust/mo"))
-from pet import CLOSE, HEIGHT, WIDTH, GLib, Gtk, Pet, Scout, cairo, paint
+from pet import CLOSE, HEIGHT, MENU_TOP, WIDTH, GLib, Gtk, Pet, Scout, cairo, paint
 
 SCOUT = Scout(ROOT / "src/assets/mo.svg")
 
 
 class Desktop(unittest.TestCase):
-    def test_transparent_poses_and_detail(self):
-        def render(pose, t=0, detail=False):
+    def test_transparent_poses_and_menu(self):
+        def render(pose, t=0, menu_open=False):
             surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, WIDTH, HEIGHT)
             paint(cairo.Context(surface), SCOUT, (pose, "Researching", "Analysing evidence"),
-                  t, detail, False)
+                  t, menu_open, False)
             pixels = bytes(surface.get_data())
             self.assertEqual(pixels[:4], bytes(4))
             self.assertTrue(any(pixels[:100 * surface.get_stride()]))
@@ -28,7 +28,9 @@ class Desktop(unittest.TestCase):
         self.assertNotEqual(render("idle"), busy)
         self.assertNotEqual(render("rest"), render("idle"))
         self.assertNotEqual(render("busy", .8), busy)
-        self.assertNotEqual(render("busy", detail=True), busy)
+        # The status pill disappears completely when buttons take its place.
+        self.assertTrue(any(busy[MENU_TOP * WIDTH * 4:]))
+        self.assertFalse(any(render("busy", menu_open=True)[MENU_TOP * WIDTH * 4:]))
 
     def test_glass_cube_stays_in_place(self):
         # The opaque glass cube has a fixed outline, even as Mo changes pose.
@@ -62,8 +64,9 @@ class Desktop(unittest.TestCase):
             event = SimpleNamespace(button=1, x=80, y=70, x_root=80, y_root=70, time=1)
             pet.pressed(pet, event)
             pet.released(pet, event)
-            self.assertTrue(pet.detail)
             self.assertTrue(pet.controls.get_visible())
+            self.assertEqual(pet.controls.get_margin_top(), MENU_TOP)
+            self.assertEqual(pet.dashboard.get_label(), "Open dashboard")
             self.assertEqual(pet.toggle.get_label(), "Pause research")
             with patch("sys.stdout", new_callable=io.StringIO) as requests:
                 pet.toggle.clicked()
@@ -84,7 +87,20 @@ class Desktop(unittest.TestCase):
                 pet.drag(pet, event)
                 pet.released(pet, event)
                 move.assert_called_once()
-                self.assertTrue(pet.detail)
+                self.assertTrue(pet.controls.get_visible())
+            out.write('{"status":["idle","Setup needed","Run setup"],"action":null,"reply":"Dashboard unavailable"}\n')
+            out.flush()
+            while context.pending():
+                context.iteration(False)
+            self.assertFalse(pet.controls.get_visible())
+            pet.show_controls()
+            self.assertEqual([b.get_label() for b in pet.controls if b.get_visible()], ["Open dashboard"])
+            out.write('{"status":["idle","Idle","No active research"],"action":"start","reply":null}\n')
+            out.flush()
+            while context.pending():
+                context.iteration(False)
+            self.assertEqual([b.get_label() for b in pet.controls if b.get_visible()],
+                             ["Start research", "Open dashboard"])
             event.x, event.y = CLOSE
             GLib.idle_add(lambda: pet.pressed(pet, event) and False)
             GLib.timeout_add_seconds(3, Gtk.main_quit)

@@ -21,6 +21,7 @@ except (ImportError, ValueError) as error:
     sys.exit(f"Mo needs GTK 3, PyGObject, Pycairo and librsvg. See docs/mascot.md.\n{error}")
 
 WIDTH, HEIGHT = 184, 158
+MENU_TOP = 124
 CENTRE = WIDTH // 2
 CLOSE = (WIDTH - 16, 16)
 COLOURS = {"idle": "#99bfff", "busy": "#69f3d0", "rest": "#ffcf87"}
@@ -125,14 +126,15 @@ def caption(cr, text, y, size, dot=None):
     PangoCairo.show_layout(cr, label)
 
 
-def paint(cr, scout, status, seconds, detail, hover):
-    pose, title, message = status
+def paint(cr, scout, status, seconds, menu_open, hover, notice=None):
+    pose, title, _ = status
     scout.draw(cr, pose, seconds)
-    if detail:
-        caption(cr, message, 137, 12)
-    else:
-        caption(cr, title, 137, 13, COLOURS[pose])
-    if hover or detail:
+    if not menu_open:
+        if notice:
+            caption(cr, notice, 137, 12)
+        else:
+            caption(cr, title, 137, 13, COLOURS[pose])
+    if hover or menu_open:
         x, y = CLOSE
         pill(cr, x - 12, y - 12, 24, 24)
         colour(cr, "#ffffff")
@@ -150,7 +152,7 @@ class Pet(Gtk.Window):
         self.scout = scout
         self.still = still or not self.get_settings().get_property("gtk-enable-animations")
         self.status = ("idle", "Mo", "Checking activity")
-        self.hover = self.detail = False
+        self.hover = False
         self.press = None
         self.start = time.monotonic()
         self.set_decorated(False)
@@ -185,7 +187,7 @@ class Pet(Gtk.Window):
         self.notice = None
         self.notice_until = 0
         self.controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        self.controls.set_margin_top(HEIGHT)
+        self.controls.set_margin_top(MENU_TOP)
         self.controls.set_margin_start(5)
         self.controls.set_margin_end(5)
         self.controls.set_margin_bottom(4)
@@ -210,11 +212,10 @@ class Pet(Gtk.Window):
         self.controls.show_all()
         self.controls.hide()
         self.controls.set_no_show_all(True)
-        self.toggle.set_sensitive(False)
+        self.toggle.hide()
 
     def show_controls(self):
-        self.detail = not self.detail
-        self.controls.set_visible(self.detail)
+        self.controls.set_visible(not self.controls.get_visible())
         self.queue_draw()
 
     def request(self, button):
@@ -224,8 +225,7 @@ class Pet(Gtk.Window):
         self.pending = True
         self.toggle.set_sensitive(False)
         self.dashboard.set_sensitive(False)
-        self.notice = "Opening dashboard…" if action == "dashboard" else "Updating research…"
-        self.queue_draw()
+        self.notice = None
         print(action, flush=True)
 
     def clear_notice(self):
@@ -250,11 +250,15 @@ class Pet(Gtk.Window):
                 self.pending = False
                 self.notice = update["reply"]
                 if self.notice:
+                    # Report failures on the collapsed cube, keeping the menu action-only.
+                    self.controls.hide()
                     self.notice_until = time.monotonic() + 4
                     GLib.timeout_add(4100, self.clear_notice)
         labels = {"start": "Start research", "restart": "Start research",
                   "resume": "Resume research", "pause": "Pause research"}
-        self.toggle.set_label(labels.get(self.action, "Research unavailable"))
+        self.toggle.set_visible(self.action in labels)
+        if self.action in labels:
+            self.toggle.set_label(labels[self.action])
         self.toggle.set_sensitive(not self.pending and self.action in labels)
         self.dashboard.set_sensitive(not self.pending)
         self.get_accessible().set_name("Mo · " + self.status[2])
@@ -272,18 +276,17 @@ class Pet(Gtk.Window):
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
         t = 0 if self.still or self.status[0] == "rest" else time.monotonic() - self.start
-        status = (*self.status[:2], self.notice) if self.notice else self.status
-        paint(cr, self.scout, status, t, self.detail, self.hover)
+        paint(cr, self.scout, self.status, t, self.controls.get_visible(), self.hover, self.notice)
 
     def highlight(self, _, event, hover):
         self.hover = hover
         self.queue_draw()
 
     def pressed(self, _, event):
-        if event.y >= HEIGHT:
+        if event.y >= (MENU_TOP if self.controls.get_visible() else HEIGHT):
             return False
         if event.button == 1:
-            if math.dist((event.x, event.y), CLOSE) <= 14 and (self.hover or self.detail):
+            if math.dist((event.x, event.y), CLOSE) <= 14 and (self.hover or self.controls.get_visible()):
                 self.destroy()
             else:
                 self.press = (event.x_root, event.y_root)

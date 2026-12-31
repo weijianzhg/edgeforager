@@ -17,7 +17,7 @@ The dashboard checks local activity while the tab is visible. It respects reduce
 
 Run `edgeforager mo` in a graphical session on the research computer. Once the cube appears, you can close the terminal. Launching Mo leaves the current research settings alone.
 
-Click the cube to see the current task and two controls. Click it again to hide them.
+Click the cube to replace the status label with the available actions. Click again to return to the status label.
 
 - **Start research** starts your saved watcher. **Pause research** lets the current scan finish and holds future scans. **Resume research** follows your saved working hours. For a new profile, run `edgeforager setup` first.
 - **Open dashboard** opens the local dashboard in your browser and starts the server if needed. The default port is 18895. For a dashboard on a different port, launch Mo with that port, for example `edgeforager mo --port 18920`.
