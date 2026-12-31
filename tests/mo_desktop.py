@@ -17,7 +17,7 @@ class Desktop(unittest.TestCase):
         def render(pose, t=0, detail=False):
             surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, WIDTH, HEIGHT)
             paint(cairo.Context(surface), SCOUT, (pose, "Researching", "Analysing evidence"),
-                  t, detail, False, False)
+                  t, detail, False)
             pixels = bytes(surface.get_data())
             self.assertEqual(pixels[:4], bytes(4))
             self.assertTrue(any(pixels[:100 * surface.get_stride()]))
@@ -49,7 +49,7 @@ class Desktop(unittest.TestCase):
         import os
         reader, writer = os.pipe()
         with os.fdopen(reader) as stream, os.fdopen(writer, "w") as out, patch("sys.stdin", stream):
-            pet = Pet(SCOUT, still=True, demo=False)
+            pet = Pet(SCOUT, still=True)
             pet.show_all()
             out.write('["busy","Reviewing","Checking the analysis"]\n')
             out.flush()

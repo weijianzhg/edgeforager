@@ -11,9 +11,6 @@ use std::{
 
 #[derive(clap::Args)]
 pub struct Options {
-    /// Cycle through simulated activity without reading the research profile
-    #[arg(long)]
-    demo: bool,
     /// Disable animation inside the cube
     #[arg(long)]
     still: bool,
@@ -26,7 +23,6 @@ const COLLECT: Status = ("busy", "Collecting", "Fetching market data");
 const ANALYSE: Status = ("busy", "Researching", "Analysing evidence");
 const REVIEW: Status = ("busy", "Reviewing", "Checking the analysis");
 const STUDY: Status = ("busy", "Studying", "Comparing past data");
-const DEMO: [Status; 5] = [WATCH, COLLECT, ANALYSE, REVIEW, STUDY];
 
 fn describe(active: &Active, control: &Value) -> Status {
     let busy =
@@ -108,21 +104,13 @@ impl Options {
         if self.still {
             command.arg("--still");
         }
-        if self.demo {
-            command.arg("--demo");
-        }
         let mut child = command
             .spawn()
             .context("Mo needs Python 3 and GTK. See docs/mascot.md")?;
         let mut pipe = child.stdin.take().unwrap();
         let mut last = None;
-        let mut tick = 0usize;
         while child.try_wait()?.is_none() {
-            let status = if self.demo {
-                DEMO[(tick / 4) % DEMO.len()]
-            } else {
-                current().unwrap_or(("rest", "Unavailable", "Cannot read activity"))
-            };
+            let status = current().unwrap_or(("rest", "Unavailable", "Cannot read activity"));
             if last != Some(status) {
                 let line = serde_json::to_string(&status)?;
                 if writeln!(pipe, "{line}").is_err() {
@@ -130,7 +118,6 @@ impl Options {
                 }
                 last = Some(status);
             }
-            tick += 1;
             std::thread::sleep(Duration::from_secs(1));
         }
         drop(pipe);

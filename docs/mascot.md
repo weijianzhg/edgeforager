@@ -24,9 +24,8 @@ Run `edgeforager mo` in a graphical session on the research computer. Mo watches
 | Ubuntu 24.04 | `sudo apt install python3-gi-cairo gir1.2-gtk-3.0 gir1.2-rsvg-2.0` |
 | Apple silicon macOS (experimental) | `brew install python gtk+3 pygobject3 librsvg` |
 
-Use an analyst build that includes this command. From source on Linux, try `cargo run --locked -- mo --demo`. On Mac, [build the analyst](macos.md#install-the-analyst-from-source) and run `./edgeforager mo --demo`.
+Use an analyst build that includes this command. From source on Linux, try `cargo run --locked -- mo`. On Mac, [build the analyst](macos.md#install-the-analyst-from-source) and run `./edgeforager mo`.
 
-- **Try it** with `edgeforager mo --demo`. The demo cycles through simulated work without reading a profile.
 - **Follow your watcher** with `edgeforager mo`. Mo stays inside the glass cube, lifts a magnifying glass during research and rests when paused. Click to see the current task. Click again to return to the short label.
 - **Drag the cube** to place it where you want it. It stays there until you drag it again. Your window manager controls transparency and whether Mo stays on top.
 - **Reduce motion** with `--still`. Mo also checks the GTK animation setting at launch.

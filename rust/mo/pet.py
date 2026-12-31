@@ -124,18 +124,13 @@ def caption(cr, text, y, size, dot=None):
     PangoCairo.show_layout(cr, label)
 
 
-def paint(cr, scout, status, seconds, detail, hover, demo):
+def paint(cr, scout, status, seconds, detail, hover):
     pose, title, message = status
     scout.draw(cr, pose, seconds)
     if detail:
         caption(cr, message, 137, 12)
     else:
         caption(cr, title, 137, 13, COLOURS[pose])
-    if demo:
-        cr.save()
-        cr.translate(34 - CENTRE, 0)
-        caption(cr, "DEMO", 16, 10)
-        cr.restore()
     if hover or detail:
         x, y = CLOSE
         pill(cr, x - 12, y - 12, 24, 24)
@@ -149,11 +144,10 @@ def paint(cr, scout, status, seconds, detail, hover, demo):
 
 
 class Pet(Gtk.Window):
-    def __init__(self, scout, still, demo):
+    def __init__(self, scout, still):
         super().__init__(title="Mo · EdgeForager")
         self.scout = scout
         self.still = still or not self.get_settings().get_property("gtk-enable-animations")
-        self.demo = demo
         self.status = ("idle", "Mo", "Checking activity")
         self.hover = self.detail = False
         self.press = None
@@ -203,7 +197,7 @@ class Pet(Gtk.Window):
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
         t = 0 if self.still or self.status[0] == "rest" else time.monotonic() - self.start
-        paint(cr, self.scout, self.status, t, self.detail, self.hover, self.demo)
+        paint(cr, self.scout, self.status, t, self.detail, self.hover)
 
     def highlight(self, _, event, hover):
         self.hover = hover
@@ -241,7 +235,6 @@ class Pet(Gtk.Window):
 if __name__ == "__main__":
     if not Gtk.init_check()[0]:
         sys.exit("Mo needs a graphical desktop. Run edgeforager mo from your desktop session.")
-    pet = Pet(Scout(Path(__file__).with_name("mo.svg")), "--still" in sys.argv,
-              "--demo" in sys.argv)
+    pet = Pet(Scout(Path(__file__).with_name("mo.svg")), "--still" in sys.argv)
     pet.show_all()
     Gtk.main()

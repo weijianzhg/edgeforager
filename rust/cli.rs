@@ -363,6 +363,10 @@ mod tests {
         #[cfg(analyst_host)]
         {
             Analyst::command().debug_assert();
+            assert!(Analyst::try_parse_from(["edgeforager", "mo"]).is_ok());
+            assert!(Analyst::try_parse_from(["edgeforager", "mo", "--still"]).is_ok());
+            assert!(Analyst::try_parse_from(["edgeforager", "mo", "--demo"]).is_err());
+            assert!(Analyst::try_parse_from(["edgeforager", "demo"]).is_ok());
             for args in [
                 &["setup"][..],
                 &["dashboard"],
