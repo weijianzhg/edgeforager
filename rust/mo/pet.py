@@ -160,7 +160,7 @@ class Pet(Gtk.Window):
         self.start = time.monotonic()
         self.set_decorated(False)
         self.set_resizable(False)
-        self.set_default_size(WIDTH, HEIGHT)
+        self.set_size_request(WIDTH, HEIGHT)
         self.set_keep_above(True)
         self.set_focus_on_map(False)
         self.set_app_paintable(True)

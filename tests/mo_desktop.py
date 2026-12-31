@@ -57,6 +57,7 @@ class Desktop(unittest.TestCase):
             while context.pending():
                 context.iteration(False)
             self.assertEqual(pet.status[1], "Reviewing")
+            self.assertEqual(tuple(pet.get_size()), (WIDTH, HEIGHT))
             event = SimpleNamespace(button=1, x=80, y=70, x_root=80, y_root=70, time=1)
             pet.pressed(pet, event)
             pet.released(pet, event)
