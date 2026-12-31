@@ -397,6 +397,12 @@ fn tools(args: &[String]) -> Result<()> {
         println!("{}", crate::warehouse::query::run(&db, args, None)?);
         return Ok(());
     }
+    if args.first().is_some_and(|s| s == "quant") {
+        let wh = Path::new(INPUTS).join("warehouse.sqlite3");
+        let db = wh.is_file().then_some(wh.as_path());
+        println!("{}", crate::quant::run(args, db)?);
+        return Ok(());
+    }
     let snap = staged("snapshot")?;
     let mut answer = json!({});
     let defaults = [
@@ -452,6 +458,7 @@ fn tools(args: &[String]) -> Result<()> {
                 "past_failures",
                 "history",
                 "warehouse",
+                "quant",
                 "read_supplement",
                 "read_status",
                 "read_social",
