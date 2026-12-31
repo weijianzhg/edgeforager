@@ -111,6 +111,22 @@ fn synthetic_workbook() -> Result<()> {
     let root = std::env::var("EDGEFORAGER_FILE_FIXTURES")?;
     let book = fs::read(Path::new(&root).join("b.xlsx"))?;
     let dir = stage("xlsx", &book)?;
+    let info = table(dir.path(), "inspect", &[])?;
+    assert_eq!(info["tables"][1]["first_row"], 3);
+    assert_eq!(info["tables"][1]["visibility"], "hidden");
+    assert!(table(dir.path(), "query", &["--select", "A"]).is_err());
+    let q = table(
+        dir.path(),
+        "query",
+        &["--sheet", "History", "--select", "A,C"],
+    )?;
+    assert_eq!(q["rows"], json!([[3, [null, -17.25]]]));
+    let groups = table(
+        dir.path(),
+        "query",
+        &["--sheet", "Balances", "--count-by", "A", "--sign", "C"],
+    )?;
+    assert_eq!(groups["groups"][0]["unknown"], 1);
     let main = read(dir.path(), &[])?;
     assert_eq!(main["sheets"], json!(["Balances", "History"]));
     assert_eq!(main["rows"], json!([["Cash", 413, "=1+2"]]));
@@ -121,5 +137,100 @@ fn synthetic_workbook() -> Result<()> {
         json!([[null, "2026-12-30 09:15:00", -17.25]])
     );
     assert!(read(dir.path(), &["--sheet", "Unknown"]).is_err());
+    Ok(())
+}
+
+fn table(dir: &Path, action: &str, args: &[&str]) -> Result<Value> {
+    execute(
+        dir,
+        &["documents", action, "1"]
+            .into_iter()
+            .chain(args.iter().copied())
+            .map(String::from)
+            .collect::<Vec<_>>(),
+    )
+}
+
+#[test]
+fn filtered_pages_preserve_source_coordinates_and_omit_unselected_data() -> Result<()> {
+    let dir = stage(
+        "csv",
+        b"Type,Asset,Size,Id\nspot,A,1,private\nother,B,2,private\nspot,C,3,private\n",
+    )?;
+    let info = table(dir.path(), "inspect", &[])?;
+    assert_eq!(
+        info["header_candidate"],
+        json!({"A":"Type","B":"Asset","C":"Size","D":"Id"})
+    );
+    assert_eq!(info["nonempty_rows"], 4);
+    assert!(!info.to_string().contains("private"));
+    let first = table(
+        dir.path(),
+        "query",
+        &["--select", "C,B", "--filter", "A=spot", "--limit", "1"],
+    )?;
+    assert_eq!(first["rows"], json!([[2, ["1", "A"]]]));
+    assert_eq!(first["next_start"], 4);
+    assert_eq!(first["more"], true);
+    assert!(first.get("matched").is_none());
+    assert!(!first.to_string().contains("private"));
+    let last = table(
+        dir.path(),
+        "query",
+        &["--select", "B", "--filter", "A=spot", "--start", "4"],
+    )?;
+    assert_eq!(last["rows"], json!([[4, ["C"]]]));
+    assert_eq!(last["more"], false);
+    for args in [
+        &["--select", "ZZ"][..],
+        &["--select", "A", "--filter", "Q=bad"],
+        &["--count-by", "A", "--select", "B"],
+        &["--sign", "C"],
+        &["--select", "A", "--raw"],
+        &[],
+    ] {
+        assert!(table(dir.path(), "query", args).is_err(), "{args:?}");
+    }
+    fs::write(dir.path().join("source-1.csv"), b"changed")?;
+    assert!(table(dir.path(), "inspect", &[]).is_err());
+    assert!(table(dir.path(), "query", &["--select", "A"]).is_err());
+    Ok(())
+}
+
+#[test]
+fn counts_scan_beyond_a_page_and_keep_unknown_values_separate() -> Result<()> {
+    let mut input = String::from("Kind\tQty\n");
+    input.push_str(&"item\t1\n".repeat(230));
+    input.push_str("item\t-1e-999\nitem\t-0.00\nitem\t=1+2\nitem\t\nother\t+12\n");
+    let dir = stage("tsv", input.as_bytes())?;
+    let q = table(
+        dir.path(),
+        "query",
+        &["--start", "2", "--count-by", "A", "--sign", "B"],
+    )?;
+    assert_eq!(q["matched"], 235);
+    assert_eq!(
+        q["groups"][0],
+        json!({"value":"item","positive":230,"negative":1,"zero":1,"missing":1,"unknown":1,"count":234,"first_row":2,"last_row":235})
+    );
+    assert_eq!(q["groups"][1]["positive"], 1);
+    let many = (0..33).map(|i| format!("{i},record\n")).collect::<String>();
+    let dir = stage("csv", many.as_bytes())?;
+    assert!(table(dir.path(), "query", &["--count-by", "A"]).is_err());
+    Ok(())
+}
+
+#[test]
+fn wide_tables_allow_small_projections_and_never_return_partial_totals() -> Result<()> {
+    let large = "x".repeat(2200);
+    let csv = format!("label,data\none,{large}\ntwo,{large}\n");
+    let dir = stage("csv", csv.as_bytes())?;
+    let page = table(dir.path(), "query", &["--select", "B", "--start", "2"])?;
+    assert!(serde_json::to_vec(&page)?.len() <= 4096);
+    assert_eq!(page["next_start"], 3);
+    assert!(table(dir.path(), "query", &["--count-by", "B"]).is_err());
+    let small = table(dir.path(), "query", &["--select", "A", "--start", "2"])?;
+    assert_eq!(small["matched"], 2);
+    assert!(!small.to_string().contains(&large));
     Ok(())
 }

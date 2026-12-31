@@ -1,5 +1,6 @@
 //! OpenClaw inside a fresh OpenShell B or C. Chat traffic crosses a bounded stdio
 //! protocol. The Rust host brokers requests directly with no listening socket.
+mod completion;
 mod guest;
 mod model;
 mod resources;
@@ -327,6 +328,14 @@ impl Study {
     }
 }
 
+fn direct_answer(request: &mut V) {
+    request["chat_template_kwargs"] = json!({"enable_thinking":false});
+    request["reasoning_effort"] = json!("none");
+    // Templates that still start a reasoning block need room to close
+    // it. A zero budget can make Inkling repeat empty blocks.
+    request["reasoning_budget_tokens"] = json!(128);
+}
+
 // Review calls share the model with other analyst tasks. Request a direct
 // answer for this turn only, leaving the server's reasoning defaults intact.
 fn market_review_request(spec: &V, system: &str, user: &str) -> V {
@@ -337,11 +346,7 @@ fn market_review_request(spec: &V, system: &str, user: &str) -> V {
         "response_format":{"type":"json_object"}
     });
     if spec["backend"] == "llama-server" {
-        request["chat_template_kwargs"] = json!({"enable_thinking":false});
-        request["reasoning_effort"] = json!("none");
-        // Templates that still start a reasoning block need room to close
-        // it. A zero budget can make Inkling repeat empty blocks.
-        request["reasoning_budget_tokens"] = json!(128);
+        direct_answer(&mut request);
     }
     request
 }
@@ -523,13 +528,14 @@ fn analyze_with(
     manager.check()?;
     let sb = if let Some(selection) = files {
         sandbox::pinned_gateway()?;
-        let sb = if selection.needs_ocr_image() {
+        let mut sb = if selection.needs_ocr_image() {
             Sandbox::documents()?
         } else {
             Sandbox::create()?
         };
         sb.network()?;
         selection.stage(&dir)?;
+        sb.has_files = true;
         sb
     } else {
         Sandbox::create()?

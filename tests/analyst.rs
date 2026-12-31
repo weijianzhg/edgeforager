@@ -620,6 +620,9 @@ test ! -e documents.py
 (
     PATH=/nonexistent
     /sandbox/agent agent-worker documents list
+    /sandbox/agent agent-worker documents inspect 2
+    /sandbox/agent agent-worker documents query 1 --start 2 --count-by A --sign B
+    /sandbox/agent agent-worker documents query 2 --sheet History --select C
     for n in 1 2 3 4 5; do /sandbox/agent agent-worker documents read "$n"; done
     /sandbox/agent agent-worker documents read 2 --sheet History --start 3
     /sandbox/agent agent-worker documents read 6 --raw
@@ -640,6 +643,8 @@ python3 -I -c 'from pathlib import Path; print("parsed lots", int(Path("source-6
                 1 => {
                     assert!(
                         body.contains("SYNTHETIC")
+                            && body.contains("header_candidate")
+                            && body.contains("count_by")
                             && body.contains("78,342.00")
                             && body.contains("desk~lots|SAMPLE^17")
                             && body.contains("parsed lots 17") == with_python

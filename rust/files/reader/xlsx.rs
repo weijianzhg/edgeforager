@@ -1,7 +1,10 @@
 //! Read only worksheet values, preserving coordinates and unevaluated formulas.
 mod archive;
 
-use super::{Options, paginate};
+use super::{
+    Options,
+    table::{self, Mode},
+};
 use anyhow::{Context, Result, bail, ensure};
 use archive::Archive;
 use chrono::{NaiveDate, TimeDelta};
@@ -183,7 +186,7 @@ impl Cells {
     }
 }
 
-pub(super) fn read(bytes: &[u8], opt: &Options, result: &mut Value) -> Result<()> {
+pub(super) fn read(bytes: &[u8], opt: &Options, mode: &Mode, result: &mut Value) -> Result<()> {
     let archive = Archive::open(bytes)?;
     let workbook = archive.required("xl/workbook.xml")?;
     let doc = parse(&workbook)?;
@@ -191,14 +194,70 @@ pub(super) fn read(bytes: &[u8], opt: &Options, result: &mut Value) -> Result<()
         .descendants()
         .filter(|n| n.has_tag_name("sheet"))
         .collect();
-    result["sheets"] = json!(
-        sheets
-            .iter()
-            .take(64)
-            .filter_map(|s| s.attribute("name"))
-            .collect::<Vec<_>>()
+    let rels = archive.required("xl/_rels/workbook.xml.rels")?;
+    let links = parse(&rels)?;
+    let strings = if let Some(xml) = archive.part("xl/sharedStrings.xml")? {
+        parse(&xml)?
+            .descendants()
+            .filter(|n| n.has_tag_name("si"))
+            .map(rich_text)
+            .collect()
+    } else {
+        vec![]
+    };
+    let cells = Cells {
+        strings,
+        dates: date_styles(&archive)?,
+        epoch_1904: doc.descendants().any(|n| {
+            n.has_tag_name("workbookPr") && matches!(n.attribute("date1904"), Some("1" | "true"))
+        }),
+    };
+
+    if matches!(mode, Mode::Inspect) {
+        let mut tables = Vec::new();
+        let mut size = 0;
+        let mut omitted = false;
+        for &sheet in sheets.iter().filter(|s| {
+            opt.sheet
+                .as_deref()
+                .is_none_or(|name| s.attribute("name") == Some(name))
+        }) {
+            ensure!(tables.len() < 64, "Inspect a single sheet");
+            let mut info = json!({});
+            read_sheet(&archive, &links, &cells, sheet, opt, mode, &mut info)?;
+            size += serde_json::to_vec(&info)?.len() + 1;
+            if size > table::OUTPUT - 128 {
+                // Retain the sheet inventory even when headers are too wide.
+                // A single-sheet inspection or a paged read can resolve them.
+                omitted = true;
+                info.as_object_mut().unwrap().remove("header_candidate");
+            }
+            tables.push(info);
+        }
+        ensure!(!tables.is_empty(), "Missing sheet");
+        if omitted {
+            for table in &mut tables {
+                table.as_object_mut().unwrap().remove("header_candidate");
+            }
+            result["headers_omitted"] = json!(true);
+        }
+        result["tables"] = Value::Array(tables);
+        return Ok(());
+    }
+    if matches!(mode, Mode::Read) {
+        result["sheets"] = json!(
+            sheets
+                .iter()
+                .take(64)
+                .filter_map(|s| s.attribute("name"))
+                .collect::<Vec<_>>()
+        );
+        result["sheet_count"] = json!(sheets.len());
+    }
+    ensure!(
+        matches!(mode, Mode::Read) || opt.sheet.is_some() || sheets.len() == 1,
+        "Select a worksheet"
     );
-    result["sheet_count"] = json!(sheets.len());
     let sheet = sheets
         .iter()
         .find(|s| {
@@ -207,16 +266,32 @@ pub(super) fn read(bytes: &[u8], opt: &Options, result: &mut Value) -> Result<()
                 .is_none_or(|name| s.attribute("name") == Some(name))
         })
         .context("Missing sheet")?;
+
+    read_sheet(&archive, &links, &cells, *sheet, opt, mode, result)
+}
+
+fn read_sheet(
+    archive: &Archive<'_>,
+    links: &Document<'_>,
+    cells: &Cells,
+    sheet: Node<'_, '_>,
+    opt: &Options,
+    mode: &Mode,
+    result: &mut Value,
+) -> Result<()> {
     result["sheet"] = json!(sheet.attribute("name").context("Missing title")?);
-    result["visibility"] = json!(sheet.attribute("state").unwrap_or("visible"));
-    result["formulas"] = json!("literal, unevaluated");
+    let visibility = sheet.attribute("state").unwrap_or("visible");
+    if matches!(mode, Mode::Read) || visibility != "visible" {
+        result["visibility"] = json!(visibility);
+    }
+    if matches!(mode, Mode::Read) {
+        result["formulas"] = json!("literal, unevaluated");
+    }
     let id = sheet
         .attributes()
         .find(|a| a.name() == "id")
         .context("Missing sheet ID")?
         .value();
-    let rels = archive.required("xl/_rels/workbook.xml.rels")?;
-    let links = parse(&rels)?;
     let link = links
         .descendants()
         .find(|n| n.has_tag_name("Relationship") && n.attribute("Id") == Some(id))
@@ -237,22 +312,6 @@ pub(super) fn read(bytes: &[u8], opt: &Options, result: &mut Value) -> Result<()
         part.starts_with("xl/worksheets/") && !part.contains(".."),
         "Invalid sheet"
     );
-    let strings = if let Some(xml) = archive.part("xl/sharedStrings.xml")? {
-        parse(&xml)?
-            .descendants()
-            .filter(|n| n.has_tag_name("si"))
-            .map(rich_text)
-            .collect()
-    } else {
-        vec![]
-    };
-    let cells = Cells {
-        strings,
-        dates: date_styles(&archive)?,
-        epoch_1904: doc.descendants().any(|n| {
-            n.has_tag_name("workbookPr") && matches!(n.attribute("date1904"), Some("1" | "true"))
-        }),
-    };
     let xml = archive.required(&part)?;
     let sheet = parse(&xml)?;
     let data = sheet
@@ -278,7 +337,7 @@ pub(super) fn read(bytes: &[u8], opt: &Options, result: &mut Value) -> Result<()
         rows.next();
         Some(cells.row(row, number))
     });
-    paginate(records, opt, result)
+    table::process(records, opt, mode, result)
 }
 
 #[cfg(test)]

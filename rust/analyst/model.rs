@@ -644,6 +644,22 @@ fn one_complete_context_per_relay() {
     assert!(single_slot(&mut vec!["--parallel".into()]).is_err());
 }
 
+#[derive(Debug)]
+pub(super) struct OutputLimit(pub Option<u64>);
+impl std::fmt::Display for OutputLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Model output token limit reached")?;
+        if let Some(n) = self.0 {
+            write!(f, " (requested limit {n} tokens)")?;
+        }
+        write!(
+            f,
+            ". The response was cut short. Request a shorter answer or review the model's output allowance."
+        )
+    }
+}
+impl std::error::Error for OutputLimit {}
+
 // A complete transport can still carry a truncated answer. Inspect only the
 // provider's choice metadata, never text or tool arguments inside the reply.
 fn check_completion(raw: &[u8], stream: bool, request: &V) -> Result<()> {
@@ -669,12 +685,7 @@ fn check_completion(raw: &[u8], stream: bool, request: &V) -> Result<()> {
         let limit = request["max_completion_tokens"]
             .as_u64()
             .or_else(|| request["max_tokens"].as_u64());
-        let detail = limit
-            .map(|n| format!(" (requested limit {n} tokens)"))
-            .unwrap_or_default();
-        bail!(
-            "Model output token limit reached{detail}. The response was cut short. Request a shorter answer or review the model's output allowance."
-        );
+        bail!(OutputLimit(limit));
     }
     ensure!(!stream || completed(raw), "Incomplete model stream");
     Ok(())
@@ -686,9 +697,9 @@ fn truncated_choices_are_not_successful_even_when_the_stream_is_done() {
     let body = r#"{"choices":[{"finish_reason":"length","message":{"content":"private draft"}}]}"#;
     let stream = format!("data: {body}\r\n\r\ndata: {{\"choices\":[]}}\n\ndata: [DONE]\n");
     for (reply, sse) in [(body, false), (stream.as_str(), true)] {
-        let message = check_completion(reply.as_bytes(), sse, &request)
-            .unwrap_err()
-            .to_string();
+        let error = check_completion(reply.as_bytes(), sse, &request).unwrap_err();
+        assert!(error.is::<OutputLimit>());
+        let message = error.to_string();
         assert!(message.contains("output token limit") && message.contains("4096"));
         assert!(!message.contains("private draft"));
     }

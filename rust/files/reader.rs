@@ -1,5 +1,6 @@
 //! Document tools for the disposable Linux guest only. No host paths in the CLI.
 mod media;
+mod table;
 mod xlsx;
 
 use super::{MAX_COUNT, MAX_FILE, extension, validate};
@@ -8,6 +9,7 @@ use clap::Parser;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
+use table::Mode;
 
 const MAX_TEXT: usize = 16_000;
 
@@ -15,6 +17,13 @@ const MAX_TEXT: usize = 16_000;
 enum Action {
     List,
     Read(Options),
+    Inspect(Options),
+    Query {
+        #[command(flatten)]
+        options: Options,
+        #[command(flatten)]
+        query: table::Query,
+    },
 }
 
 #[derive(clap::Args)]
@@ -75,7 +84,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     #[cfg(target_os = "linux")]
     limits()?;
     let result = execute(Path::new("/sandbox/inputs"), args)
-        .map_err(|_| anyhow::anyhow!("Document read failed. Check the source, page, sheet and limits. Try --raw for text or --ocr for a PDF page."))?;
+        .map_err(|_| anyhow::anyhow!("Document read failed. Check source and ranges. Narrow to one sheet, select fewer columns or use read with --limit. Try --delimiter for tables, --raw for text or --ocr for PDF."))?;
     println!("{result}");
     Ok(())
 }
@@ -87,14 +96,19 @@ fn execute(root: &Path, args: &[String]) -> Result<Value> {
     ensure!(manifest.len() <= 256 * 1024, "Invalid manifest");
     let files: Vec<Source> = serde_json::from_slice(&manifest)?;
     ensure!(files.len() <= MAX_COUNT, "Too many sources");
-    let Action::Read(opt) = action else {
-        return Ok(Value::Array(
-            files
-                .iter()
-                .enumerate()
-                .map(|(i, f)| json!({"index":i+1,"name":f.name,"file":f.file,"bytes":f.bytes}))
-                .collect(),
-        ));
+    let (opt, mode) = match action {
+        Action::Read(opt) => (opt, Mode::Read),
+        Action::Inspect(opt) => (opt, Mode::Inspect),
+        Action::Query { options, query } => (options, Mode::Query(query)),
+        Action::List => {
+            return Ok(Value::Array(
+                files
+                    .iter()
+                    .enumerate()
+                    .map(|(i, f)| json!({"index":i+1,"name":f.name,"file":f.file,"bytes":f.bytes}))
+                    .collect(),
+            ));
+        }
     };
     ensure!(
         (1..=files.len()).contains(&opt.index)
@@ -129,11 +143,29 @@ fn execute(root: &Path, args: &[String]) -> Result<Value> {
             || !matches!(ext.as_str(), "xlsx" | "pdf" | "png" | "jpeg" | "jpg"),
         "Text options require text"
     );
-    match ext.as_str() {
-        "xlsx" => xlsx::read(&bytes, &opt, &mut result)?,
-        "pdf" | "png" | "jpeg" | "jpg" => media::read(&bytes, &ext, &opt, &mut result)?,
-        _ => text(std::str::from_utf8(&bytes)?, &ext, &opt, &mut result)?,
+    let table = !matches!(mode, Mode::Read);
+    if table {
+        ensure!(
+            matches!(ext.as_str(), "xlsx" | "csv" | "tsv") && !opt.raw,
+            "Expected a table"
+        );
+        result = json!({"source":source.file});
+        if matches!(mode, Mode::Query(_)) {
+            result["start"] = json!(opt.start);
+            result["more"] = json!(false);
+        } else {
+            ensure!(opt.start == 1, "Inspection covers the whole table");
+        }
     }
+    match ext.as_str() {
+        "xlsx" => xlsx::read(&bytes, &opt, &mode, &mut result)?,
+        "pdf" | "png" | "jpeg" | "jpg" => media::read(&bytes, &ext, &opt, &mut result)?,
+        _ => text(std::str::from_utf8(&bytes)?, &ext, &opt, &mode, &mut result)?,
+    }
+    ensure!(
+        !table || serde_json::to_vec(&result)?.len() <= table::OUTPUT,
+        "Narrow the query or inspect a single sheet"
+    );
     Ok(result)
 }
 
@@ -196,7 +228,7 @@ fn infer(text: &str) -> Option<u8> {
     candidates.next().is_none().then_some(sep)
 }
 
-fn text(input: &str, ext: &str, opt: &Options, result: &mut Value) -> Result<()> {
+fn text(input: &str, ext: &str, opt: &Options, mode: &Mode, result: &mut Value) -> Result<()> {
     let text = input
         .trim_start_matches('\u{feff}')
         .replace("\r\n", "\n")
@@ -220,9 +252,10 @@ fn text(input: &str, ext: &str, opt: &Options, result: &mut Value) -> Result<()>
                 ensure!(row.len() <= MAX_TEXT, "Too many fields");
                 Ok(Value::Array(row.iter().map(|s| json!(s)).collect()))
             });
-            return paginate(rows, opt, result);
+            return table::process(rows, opt, mode, result);
         }
         result["method"] = json!("lines");
+        ensure!(matches!(mode, Mode::Read), "Specify a delimiter");
         result["warning"] = json!("Unclear columns. Inspect lines and retry with --delimiter.");
     } else if ext == "json" {
         let data: Value = serde_json::from_str(&text)?;

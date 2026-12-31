@@ -49,6 +49,26 @@ The XLSX reader uses the first worksheet by default. Use `--sheet NAME` to selec
 
 The reader checks a sample of CSV and TSV records for a consistent comma, semicolon, tab or pipe separator. When the sample is inconclusive it returns physical lines with a warning. The analyst can check `--raw`, override the separator with `--delimiter` or use a custom parser. A table inferred from a sample still needs checking against the source. PDF reads report page counts when available. A page with a searchable header and a scanned table may need another pass with `--ocr`.
 
+### Query a table inside the analyst sandbox
+
+For Excel, CSV and TSV, inspect the file once and ask for only the evidence needed. For example, suppose the first row contains headers, column A is an instrument, B is a category and C is a signed quantity. The analyst can run these commands in OpenShell B.
+
+```bash
+/sandbox/agent agent-worker documents inspect 1
+/sandbox/agent agent-worker documents query 1 --sheet Inventory --start 2 --count-by B --sign C
+/sandbox/agent agent-worker documents query 1 --sheet Inventory --start 2 --filter B=open --select A,C --limit 10
+```
+
+- `inspect` reports nonempty row counts including headers, column widths in fields and the first nonempty row as a possible header. Check that assumption. For wide workbooks with `headers_omitted`, inspect one sheet with `--sheet NAME` or use a short `read`.
+- `query` uses column letters A through IV and one-based source rows. CSV and TSV rows are logical records, including quoted multiline fields. Omit `--sheet` for text tables. Use `--delimiter` if detection is ambiguous. Start at the first data row to exclude headers. Both query modes skip entirely blank records and support one exact, case-sensitive filter.
+- `--select` returns pairs of source row number and selected values. If `more` is true, resume with `--start` set to `next_start`. A page does not establish a total. Use the sheet, column letters and original rows for citations.
+- `--count-by` scans all matching rows from the start row, even beyond one page. Each group reports its count and first and last matching rows. Intervening rows can belong to other groups. Optional `--sign` counts positive, negative, zero, missing and unrecognised values separately. The reader leaves formulas unevaluated. A sign alone does not establish the economic meaning of a position.
+- Each inspection or query returns at most 4 KiB. Select up to 32 columns or count up to 32 groups. A count that exceeds the limits fails without returning partial totals.
+
+### Model limits
+
+For managed llama-server models, file analysts request up to 512 reasoning tokens and validators up to 256, each capped at a quarter of the requested completion allowance. Model support for these controls varies. A length cutoff can trigger one direct-answer retry per turn within the original time and 32-request limits. The relay discards the incomplete response before OpenClaw can execute tool calls. It keeps the same inputs and output ceiling. A successful retried turn records `retried_output_limit` in its runtime metadata. Context overflow, network failures, external endpoints and Bedrock do not trigger this retry.
+
 ## Trust and interpretation
 
 Files are copied into separate owner-only SQLite databases in `$EDGEFORAGER_HOME/private_files` (default `~/.edgeforager/private_files`). The application does not encrypt them. Use a trusted host, encrypted storage and appropriate backup settings. Originals are staged under generated names in a fresh OpenShell B after checking the gateway, policy and network denial. The local library and folder paths are never mounted. Input copies start with read-only permissions. B can run commands, including Python, and its output is untrusted. Resource limits on the reader are not a security boundary for arbitrary agent commands.

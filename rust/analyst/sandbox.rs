@@ -187,6 +187,7 @@ fn openclaw_release_matches_vm_wsl_and_ec2() {
 
 pub(super) struct Sandbox {
     pub name: String,
+    pub(super) has_files: bool,
     pub(super) review: Option<review::Review>,
 }
 impl Drop for Sandbox {
@@ -245,7 +246,11 @@ impl Sandbox {
         if !out.status.success() && !matches!(out.status.code(), None | Some(124 | 137)) {
             bail!("OpenShell creation rejected ({})", out.status);
         }
-        let sb = Sandbox { name, review: None };
+        let sb = Sandbox {
+            name,
+            review: None,
+            has_files: false,
+        };
         ensure!(out.status.success(), "OpenShell creation timed out");
         let status: V = serde_json::from_slice(&shell(&[
             "policy", "get", "--full", "-o", "json", &sb.name,
@@ -405,6 +410,7 @@ impl Sandbox {
         let mut trace = trace::Trace::default();
         let mut helpers = std::collections::HashMap::new();
         let mut completed = 0;
+        let mut turn = completion::Turn::new(&model.spec, role, self.has_files);
         let mut probes = json!({});
         let mut limits = false;
         let mut review_input = None;
@@ -425,7 +431,6 @@ impl Sandbox {
                 frame if frame == "chat" || frame.starts_with("chat:") => {
                     let actor = frame.strip_prefix("chat:").unwrap_or(&session);
                     ensure!(Uuid::parse_str(actor).is_ok(), "Invalid session label");
-                    ensure!(completed < 32, "Exceeded OpenShell request budget");
                     let mut chat: V = serde_json::from_slice(&body)?;
                     limits |= if vision {
                         check_document_chat(&chat, true)?
@@ -450,7 +455,7 @@ impl Sandbox {
                     let requested = Instant::now();
                     // Helper IDs are scoped to the current turn. A repeated
                     // request from the same session keeps the same ordinal.
-                    let request = || model.chat(chat, time);
+                    let request = || turn.request(chat, time, |data, left| model.chat(data, left));
                     let response = match active.as_deref_mut() {
                         Some(marker) if actor != session => {
                             let next = helpers.len() + 1;
@@ -504,6 +509,9 @@ impl Sandbox {
             probes["network"] = self.network()?;
         }
         let mut runtime = json!({"sandbox":self.name,"agent_runtime":if role=="validator" {"openshell-c"} else {"openshell-b"},"model_id":model.spec["id"],"model_alias":model.spec["alias"],"provider":model.provider(),"backend":model.spec["backend"],"fallback_used":false,"tools":tools,"session_id":session,"limits_result_seen":limits});
+        if turn.retried {
+            runtime["retried_output_limit"] = json!(true);
+        }
         if model.spec["region"].is_string() {
             runtime["region"] = model.spec["region"].clone();
         }
