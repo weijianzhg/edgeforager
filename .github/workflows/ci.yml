@@ -20,6 +20,7 @@ jobs:
     outputs:
       docs: ${{ steps.scope.outputs.docs }}
       mac: ${{ steps.scope.outputs.mac }}
+      mo: ${{ steps.scope.outputs.mo }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +36,7 @@ jobs:
           # previous tip after a multi-commit push, so default to full CI.
           if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo 'mac=true' >> "$GITHUB_OUTPUT"
+            echo 'mo=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # Keep both required checks on the PR. Disable rename detection
@@ -44,8 +46,11 @@ jobs:
             git diff --check "$BASE" HEAD
             exit 0
           fi
-          if ! git diff --quiet "$BASE" HEAD -- Cargo.toml Cargo.lock build.rs rust/ tests/ mandates/ config/ policies/ edgeforager install.sh setup.sh deploy/macos-analyst.sh deploy/release/macos-worker.sh .github/workflows/ci.yml; then
+          if ! git diff --quiet "$BASE" HEAD -- Cargo.toml Cargo.lock build.rs rust/ tests/ src/assets/mo.svg mandates/ config/ policies/ edgeforager install.sh setup.sh deploy/macos-analyst.sh deploy/release/macos-worker.sh .github/workflows/ci.yml; then
             echo 'mac=true' >> "$GITHUB_OUTPUT"
+          fi
+          if ! git diff --quiet "$BASE" HEAD -- rust/mo.rs rust/mo/ src/assets/mo.svg tests/mo_desktop.py; then
+            echo 'mo=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Test and package the Rust EC2 launcher
         if: steps.scope.outputs.docs != 'true'
@@ -83,6 +88,12 @@ jobs:
           target/debug/edgeforager alerts pair --help
           target/debug/edgeforager alerts test --help
 
+      - name: Test desktop Mo on Apple silicon
+        if: needs.launcher.outputs.mo == 'true'
+        run: |
+          brew install python gtk+3 pygobject3 librsvg
+          "$(brew --prefix)/bin/python3" -B tests/mo_desktop.py -v
+
   rust:
     needs: launcher
     if: ${{ !cancelled() && needs.launcher.outputs.docs != 'true' }}
@@ -114,6 +125,12 @@ jobs:
           cargo fmt --all -- --check
           cargo test --locked --all-targets
           node --test tests/*.test.cjs market-alerts/*.test.mjs market-alerts/ui/*.test.mjs
+      - name: Test desktop Mo on a virtual display
+        if: needs.launcher.outputs.mo == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth python3-gi-cairo gir1.2-gtk-3.0 gir1.2-rsvg-2.0
+          xvfb-run -a /usr/bin/python3 -B tests/mo_desktop.py -v
       - name: Verify embedded market dashboard and Telegram rules
         working-directory: market-alerts/ui
         run: |

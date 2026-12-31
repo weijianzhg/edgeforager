@@ -57,7 +57,7 @@ impl Work {
 #[derive(Serialize, Deserialize)]
 pub struct Job {
     #[serde(flatten)]
-    work: Work,
+    pub(crate) work: Work,
     #[serde(skip_serializing_if = "Option::is_none")]
     helper: Option<usize>,
 }

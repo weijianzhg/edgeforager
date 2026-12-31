@@ -168,13 +168,19 @@ fn scheduled() -> bool {
 }
 
 pub fn status() -> Result<Value> {
+    let mut status = local_status()?;
+    status["scheduled"] = json!(scheduled());
+    Ok(status)
+}
+
+// The desktop pet polls frequently. Never spawn systemctl on its refresh path.
+pub(crate) fn local_status() -> Result<Value> {
     Ok(json!({
         "mode": mode()?,
         "hours": hours::status()?,
         "watching": occupied("watch.lock")?,
         "validating": occupied("validation.lock")?,
         "workers": occupied("research-workers.lock")?,
-        "scheduled": scheduled(),
         "configured": home().join("profile.json").is_file(),
     }))
 }

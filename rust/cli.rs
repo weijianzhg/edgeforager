@@ -67,6 +67,9 @@ enum Cmd {
     },
     /// Explore simulated markets and switch to an enabled Market Insights watch
     Demo(crate::demo::Options),
+    /// Float Mo on the desktop to follow local research
+    #[cfg(analyst_host)]
+    Mo(crate::mo::Options),
     /// Check the local analyst installation and explain how to fix problems
     ///
     /// Queries gateway status and, when needed, the selected local endpoint's
@@ -251,9 +254,9 @@ impl Collection {
 #[cfg(analyst_host)]
 pub fn run() -> Result<()> {
     let command = Analyst::parse();
-    // Demo assets are embedded. Skip installation lookup and bundle extraction.
-    if let Analyst::Shared(demo @ Cmd::Demo(_)) = command {
-        return shared(demo);
+    // These commands carry their own assets, even in a standalone installation.
+    if let Analyst::Shared(embedded @ (Cmd::Demo(_) | Cmd::Mo(_))) = command {
+        return shared(embedded);
     }
     let _resources = crate::live::is_installed()
         .then(crate::bundle::unpack)
@@ -284,6 +287,8 @@ fn shared(command: Cmd) -> Result<()> {
         #[cfg(analyst_host)]
         Cmd::Mandates { action } => return action.run(),
         Cmd::Demo(options) => return options.run(),
+        #[cfg(analyst_host)]
+        Cmd::Mo(options) => return options.run(),
         #[cfg(analyst_host)]
         Cmd::Doctor { json, sandbox } => return crate::doctor::run(json, sandbox),
         Cmd::Maintenance(command) => return command.run(),

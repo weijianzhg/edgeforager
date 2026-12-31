@@ -64,6 +64,8 @@ Live prices come through NVIDIA OpenShell. On [Linux](docs/getting-started.md#pr
 
 In [Findings](http://127.0.0.1:18895/), select **Start research**. After the first scan, open **Market Insights** and select [**Live**](market-alerts/README.md#switch-to-live-readings). If you skipped model selection, rerun `edgeforager setup` to choose a model and enable Market Insights under **Mandates**.
 
+Want to see when your analyst is busy? [Run Mo as a desktop pet](docs/mascot.md#desktop-pet) on Linux or Apple silicon (experimental).
+
 ### Build from source
 
 Clone this repository and follow the build instructions for [Linux](docs/rust-install.md#ubuntu-build-tools) or [Apple silicon](docs/macos.md#install-the-analyst-from-source). Run `./install.sh` from the repository root, then use the PATH line above. On Windows, extract the source ZIP and double-click `Install.cmd`.

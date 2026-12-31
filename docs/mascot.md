@@ -11,6 +11,31 @@
 
 The dashboard checks local activity while the tab is visible. It respects reduced motion. Enable JavaScript for dashboard controls and automatic updates. The terminal view is available through `./edgeforager dashboard --terminal`.
 
+## Desktop pet
+
+![Simulated desktop preview of Mo floating, inspecting a scan and showing the current task on click](mo-desktop.gif)
+
+Run `edgeforager mo` in a graphical session on the research computer. Mo watches the same local profile as the analyst, even with the dashboard closed. Start research separately as usual. Closing Mo leaves the watcher alone.
+
+**Install the optional desktop libraries once.** Use the system Python on Ubuntu or Homebrew Python on Apple silicon. If you use a virtual environment, leave it first.
+
+| Desktop | Command |
+| --- | --- |
+| Ubuntu 24.04 | `sudo apt install python3-gi-cairo gir1.2-gtk-3.0 gir1.2-rsvg-2.0` |
+| Apple silicon macOS (experimental) | `brew install python gtk+3 pygobject3 librsvg` |
+
+Use an analyst build that includes this command. From source on Linux, try `cargo run --locked -- mo --demo`. On Mac, [build the analyst](macos.md#install-the-analyst-from-source) and run `./edgeforager mo --demo`.
+
+- **Try it** with `edgeforager mo --demo --roam`. The demo cycles through simulated work without reading a profile.
+- **Follow your watcher** with `edgeforager mo`. Mo floats in place, lifts a magnifying glass during research and rests when paused. Click to see the current task. Click again to return to the short label.
+- **Move Mo** by dragging. Add `--roam` to drift along the screen during work. Hover or open the detail to keep Mo in place. On Wayland use drag instead. Your window manager controls placement, transparency and whether Mo stays on top.
+- **Reduce motion** with `--still`. Mo also checks the GTK animation setting at launch.
+- **Quit** with the × that appears on hover, or press Escape with Mo focused. Nothing starts at login.
+
+Mo reads activity locks and research controls once a second under `EDGEFORAGER_HOME` (default `~/.edgeforager`). A watcher waiting between scans shows **Monitoring**. A scheduled run with no live watcher can show **Idle** between runs. Brief tasks can finish between updates. Mo observes local work only, including when you access your dashboard on a custom port.
+
+The analyst unpacks its embedded viewer and artwork into a temporary directory. It sends fixed status labels over a pipe. No profile text, prompts, positions or findings are displayed. The pet makes no network requests and saves no activity history.
+
 ## Terminal setup
 
 Run `edgeforager setup` to meet Mo. In a 256-color or true-color terminal, Mo appears beside the keyboard shortcuts. Set `NO_COLOR=1` for a text greeting. Scripted setup with `--non-interactive` skips the greeting and tips.
