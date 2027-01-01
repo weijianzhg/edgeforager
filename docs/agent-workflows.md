@@ -77,7 +77,7 @@ Use the matching EdgeForager checkout and a clean OpenClaw test profile. From th
 ```sh
 mkdir -p target
 npm pack ./integrations/agents --ignore-scripts --pack-destination ./target
-archive="$PWD/target/weijianzhg-edgeforager-0.8.0.tgz"
+archive="$PWD/target/weijianzhg-edgeforager-0.9.0.tgz"
 tar -tzf "$archive"
 ```
 

@@ -118,7 +118,7 @@ For a live check, run `edgeforager sources smoke --only bis`. To sample every en
 
 ## Connect an agent
 
-For OpenClaw or Pi, follow the [quick setup](../README.md#use-with-your-existing-agent). An agent with shell access can also use the [public research skill](../skills/edgeforager-sources/SKILL.md). Keep the private analyst skill inside its sandbox.
+For OpenClaw or Pi, follow the [quick setup](use-with-your-agent.md#check-a-market-once). An agent with shell access can also use the [public research skill](../skills/edgeforager-sources/SKILL.md). Keep the private analyst skill inside its sandbox.
 
 **Choose a profile first.** The MCP server can read locally saved source history. For an agent that should start with empty history, set `EDGEFORAGER_HOME` in the server’s environment to a new, dedicated directory. A fresh profile enables all public providers by default. Check provider settings before sharing results. A separate profile does not restrict other tools that already have filesystem access.
 
