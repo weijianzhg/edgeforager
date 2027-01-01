@@ -45,7 +45,7 @@ if ! command -v cargo >/dev/null; then
   chmod +x "$temp/rustup-init"
   "$temp/rustup-init" -y --profile minimal --default-toolchain 1.100.1
 fi
-openclaw_version=2026.12.22
+openclaw_version=2026.12.26
 openclaw_matches() {
   local version
   version=$(openclaw --version) || return 1

@@ -79,7 +79,7 @@ The test host was an Ubuntu 24.04 x86_64 `m8i.2xlarge` in Ireland with nested vi
 ./install.sh --preview
 ```
 
-To prepare for research too, use `./deploy/ec2/prepare-ubuntu.sh --install` without the preview flag. This installs missing AWS CLI v2 and Node tools and pins OpenClaw to 2026.12.22 under `$HOME/.local`. On this dedicated host, rerunning the full installer replaces a different OpenClaw version in that prefix. Preview mode skips OpenClaw. The script checks the public preview prerequisites. [Bedrock access](ec2-developer.md#add-amazon-ergo) is optional and separate.
+To prepare for research too, use `./deploy/ec2/prepare-ubuntu.sh --install` without the preview flag. This installs missing AWS CLI v2 and Node tools and pins OpenClaw to 2026.12.26 under `$HOME/.local`. On this dedicated host, rerunning the full installer replaces a different OpenClaw version in that prefix. Preview mode skips OpenClaw. The script checks the public preview prerequisites. [Bedrock access](ec2-developer.md#add-amazon-ergo) is optional and separate.
 
 If the gateway cannot use KVM after the group change, sign out of all sessions, sign back in and repeat the first command before continuing. A lingering systemd user manager may also need a fresh session. After a reboot, use `systemctl --user start openshell-gateway`. For the [Bedrock probe and live scan](#first-look-with-amazon-ergo), open a second session in the checkout using the same profile. Stop the instance when finished to avoid idle compute charges. Storage can still cost money.
 
@@ -204,7 +204,7 @@ To remove the limit, uncheck the box and save. You can also [manage working hour
 ## Prepare for analyst scans
 
 1. Install [OpenClaw](https://docs.openclaw.ai/install) and [OpenShell](https://github.com/ai-openshell/openshell) on the host. Start the OpenShell gateway and check the tools below. On Linux, microVMs need access to `/dev/kvm`. On [Apple silicon](macos.md), use the local Mac gateway.
-2. Allow the gateway to pull `docker.io/library/debian:trixie-slim` for the public collector and `ghcr.io/openclaw/openclaw:2026.12.22` for the analyst and verifier. The [collector policy](../policies/collector.yaml) lists approved endpoints. The [analyst policy](../policies/agent.yaml) has no public network destinations.
+2. Allow the gateway to pull `docker.io/library/debian:trixie-slim` for the public collector and `ghcr.io/openclaw/openclaw:2026.12.26` for the analyst and verifier. The [collector policy](../policies/collector.yaml) lists approved endpoints. The [analyst policy](../policies/agent.yaml) has no public network destinations.
 3. Choose local inference or Bedrock. The host relays model requests from the sandbox. OpenClaw and the analyst’s tools run inside OpenShell B.
 
 ```bash

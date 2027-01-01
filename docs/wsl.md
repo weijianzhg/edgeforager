@@ -81,7 +81,7 @@ export EDGEFORAGER_OPENSHELL_DOCKER=1
 cargo test --release --locked --test analyst -- --ignored --test-threads=1
 ```
 
-After upgrading, rerun `./deploy/wsl.sh` before your next scan. The script builds `localhost/edgeforager-openclaw:2026.12.22` from the pinned OpenClaw image, changing only its working directory. Docker otherwise starts in `/app`, with no `/sandbox` for the worker. The check creates a temporary sandbox, checks its effective offline policy and OpenClaw version, and verifies the non-root user can create the workspace. The integration tests use a synthetic model with real OpenClaw workers and supervisor checks. They require no model weights or provider keys.
+After upgrading, rerun `./deploy/wsl.sh` before your next scan. The script builds `localhost/edgeforager-openclaw:2026.12.26` from the pinned OpenClaw image, changing only its working directory. Docker otherwise starts in `/app`, with no `/sandbox` for the worker. The check creates a temporary sandbox, checks its effective offline policy and OpenClaw version, and verifies the non-root user can create the workspace. The integration tests use a synthetic model with real OpenClaw workers and supervisor checks. They require no model weights or provider keys.
 
 Repeat the export in every terminal that starts EdgeForager. This option pins a local HTTPS gateway and selects the local image for the analyst and verifier. The collector uses the existing Debian image and public feed allowlist. Start the gateway again with `systemctl --user start openshell-gateway` after WSL stops.
 

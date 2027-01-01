@@ -4,6 +4,8 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+- Update OpenClaw to 2026.12.26 for the analyst, verifier and full EC2 setup. Refresh the [WSL image](docs/wsl.md#verify-the-sandbox-and-run) and rebuild the document image with `./deploy/documents.sh` if you use private files.
+
 - Attach [private files](docs/private-files.md) to one research mandate in OpenShell. Terminal studies and folder sync use a separate library.
 
 - Build a standalone Pi extension archive with `node integrations/pi/pack.mjs`. It uses the same adapter as the analyst CLI.

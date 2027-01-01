@@ -147,9 +147,9 @@ fn docker_enabled() -> bool {
 
 fn agent_image(docker: bool) -> &'static str {
     if docker {
-        "localhost/edgeforager-openclaw:2026.12.22"
+        "localhost/edgeforager-openclaw:2026.12.26"
     } else {
-        "ghcr.io/openclaw/openclaw:2026.12.22"
+        "ghcr.io/openclaw/openclaw:2026.12.26"
     }
 }
 
@@ -157,7 +157,7 @@ fn agent_image(docker: bool) -> &'static str {
 fn openclaw_release_matches_vm_wsl_and_ec2() {
     let vm = agent_image(false);
     let version = vm.strip_prefix("ghcr.io/openclaw/openclaw:").unwrap();
-    assert_eq!(version, "2026.12.22");
+    assert_eq!(version, "2026.12.26");
     assert_eq!(
         agent_image(true),
         format!("localhost/edgeforager-openclaw:{version}")
@@ -169,7 +169,7 @@ fn openclaw_release_matches_vm_wsl_and_ec2() {
         .unwrap();
     assert_eq!(
         digest,
-        "dd00c94d73eb53d490a149841f0f4dd09781b3cc0f2ce282f9a89f404b75ce20"
+        "3769edc15332de597516537340d26577b47ffdc10b39983243740467125272da"
     );
     assert!(
         script
@@ -177,6 +177,17 @@ fn openclaw_release_matches_vm_wsl_and_ec2() {
             .any(|line| line == format!("image={}", agent_image(true)))
     );
     assert!(script.contains("WORKDIR /sandbox\n"));
+    let documents = include_str!("../../deploy/documents.sh");
+    let workflow = include_str!("../../.github/workflows/private-files.yml");
+    let base = format!("FROM {vm}@sha256:{digest}");
+    for build in [documents, workflow] {
+        assert!(build.lines().any(|line| line.trim() == base));
+    }
+    assert!(workflow.contains(&format!("--tag {} ", agent_image(true))));
+    assert!(documents.contains(&format!(
+        "image=localhost/edgeforager-documents:{version}\n"
+    )));
+    assert!(documents.contains(&format!("documents-{version}.tar\"")));
     let ec2 = include_str!("../../deploy/ec2/prepare-ubuntu.sh");
     assert!(
         ec2.lines()
@@ -207,9 +218,9 @@ impl Sandbox {
     pub fn documents() -> Result<Self> {
         // No fallback to an image without the offline document tools.
         let image = if docker_enabled() {
-            "localhost/edgeforager-documents:2026.12.22".to_owned()
+            "localhost/edgeforager-documents:2026.12.26".to_owned()
         } else {
-            let path = crate::home().join("documents-2026.12.22.tar");
+            let path = crate::home().join("documents-2026.12.26.tar");
             ensure!(
                 path.is_file(),
                 "Prepare the offline file image with deploy/documents.sh first"
