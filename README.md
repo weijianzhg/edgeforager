@@ -9,15 +9,12 @@
 
 <p align="center">
   <strong>Run autonomous market research agents on your own computer.</strong><br>
-  <a href="#install-and-get-started">Install</a> · <a href="#try-the-offline-demo">Demo</a> · <a href="#use-with-your-existing-agent">Use with your agent</a> · <a href="#contribute">Contribute</a> · <a href="docs/getting-started.md">Docs</a> · <a href="https://tunedtensor.com/edgeforager">Website</a>
+  <a href="#install-and-get-started">Install</a> · <a href="#try-the-offline-demo">Demo</a> · <a href="docs/use-with-your-agent.md">Use with your agent</a> · <a href="#contribute">Contribute</a> · <a href="docs/getting-started.md">Docs</a> · <a href="https://tunedtensor.com/edgeforager">Website</a>
 </p>
 
-<a href="#try-the-offline-demo">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/offline-demo.png">
-    <img src="docs/screenshots/market-insights.gif" alt="Simulated Market Insights dashboard. Lines connect Bitcoin and Ethereum price moves on the left to a joint alert on the right.">
-  </picture>
-</a>
+[![Market Insights project chat with a proposed schedule change from every five minutes to every fifteen minutes. Mo, the desktop pet, sits beside the conversation.](docs/screenshots/project-schedule-review.png)](docs/features.md#ask-a-question-or-schedule-a-project)
+
+Ask Mo to change a schedule in chat, then review the proposal before saving. The [desktop pet](docs/mascot.md#desktop-pet) on the left shows when research is running.
 
 ## Why EdgeForager?
 
@@ -43,6 +40,11 @@ export PATH="$HOME/.local/share/edgeforager:$PATH"
 ```bash
 edgeforager demo
 ```
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/offline-demo.png">
+  <img src="docs/screenshots/market-insights.gif" alt="Simulated Market Insights dashboard. Lines connect Bitcoin and Ethereum price moves on the left to a joint alert on the right.">
+</picture>
 
 <details>
 <summary>Run the demo from Windows PowerShell</summary>
@@ -73,38 +75,6 @@ In [Activity](http://127.0.0.1:18895/#/system), select **Start research**. After
 Clone this repository and follow the build instructions for [Linux](docs/rust-install.md#ubuntu-build-tools) or [Apple silicon](docs/macos.md#install-the-analyst-from-source). Run `./install.sh` from the repository root, then use the PATH line above. On Windows, extract the source ZIP and double-click `Install.cmd`.
 
 To try the demo directly from source on Linux or Apple silicon, run `cargo run --locked -- demo`. The first build may download dependencies.
-
-## Use with your existing agent
-
-https://github.com/user-attachments/assets/6fc1b3a1-fdba-4ec8-86b5-fe268218c2ba
-
-[Set up alerts in OpenClaw or Pi](docs/agent-workflows.md) · [Install the CLI for one-off checks](#install-and-get-started)
-
-**OpenClaw** — If your agent can run the CLI, install the [EdgeForager Market Research skill on ClawHub](https://clawhub.ai/weijianzhg/skills/edgeforager-sources) to investigate a question and draft a follow-up mandate. The public skill has no permission to start monitoring.
-
-```sh
-openclaw skills install @weijianzhg/edgeforager-sources
-```
-
-Alternatively, connect the MCP tools directly.
-
-```sh
-openclaw mcp add edgeforager --command "$(command -v edgeforager)" --arg sources --arg mcp
-openclaw mcp probe edgeforager
-```
-
-**Pi**
-
-```sh
-pi mcp add edgeforager -- "$(command -v edgeforager)" sources mcp
-pi mcp list
-```
-
-**[LangChain and other MCP clients](docs/sources.md#connect-an-agent)** can start the same MCP server over stdio. After connecting your agent, try this question in a fresh session.
-
-> Use EdgeForager to check the US 10-year minus 2-year Treasury spread. Did it widen over the last week and the last 30 days? Show the dates and changes in basis points.
-
-Check the answer against [FRED’s T10Y2Y series](https://fred.stlouisfed.org/series/T10Y2Y). The two periods can point in opposite directions. Providers see public queries and your IP. The MCP server can read saved source history in the selected profile, and your agent’s model can see tool results. [How to isolate your profile](docs/sources.md#connect-an-agent)
 
 ## Contribute
 
