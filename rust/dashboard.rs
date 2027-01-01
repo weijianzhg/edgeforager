@@ -133,7 +133,12 @@ fn refresh_quotes() -> Result<()> {
         "Start the dashboard with --preview to refresh quotes."
     );
     ensure!(*status != Some("collecting"), "Already fetching quotes.");
-    let plan = Settings::load()?.plan("", true)?;
+    let plan = crate::mandates::load()?
+        .into_iter()
+        .find(|m| m.id == crate::mandates::PRIMARY && m.enabled)
+        .context("The preview project is paused or no longer exists.")?
+        .settings
+        .plan("", true)?;
     *status = Some("collecting");
     std::thread::spawn(move || {
         let result = crate::collection::live(&plan, false);
@@ -583,7 +588,8 @@ fn summary(limit: usize, act: V) -> Result<V> {
     } else {
         V::Null
     };
-    let settings = &roster[0].settings;
+    let primary = roster.iter().find(|m| m.id == crate::mandates::PRIMARY);
+    let settings = primary.map(|m| &m.settings);
     let upcoming = crate::scan::schedule::forecast::estimates(&roster, &act["research"]);
     let mandates = roster
         .iter()
@@ -642,7 +648,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .max_by_key(|c| txt(&c["created_utc"]))
         .map(|c| txt(&c["card_id"]));
     Ok(
-        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"market_telegram":crate::market_insights::telegram_enabled(&p["notifications"]),"model":crate::team::chat(&p).ok(),"research_model":research_model,"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
+        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"market_telegram":crate::market_insights::telegram_enabled(&p["notifications"]),"model":crate::team::chat(&p).ok(),"research_model":research_model,"alerts":p["notifications"]["mode"],"mandate":primary.map(|m| &m.question),"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
     )
 }
 fn update(path: &str, data: &V) -> Result<V> {
@@ -706,7 +712,7 @@ fn update(path: &str, data: &V) -> Result<V> {
             "Write between 1 and 4096 bytes of instructions."
         );
         ensure!(
-            p["research_mandate"] == data["previous"],
+            p["mandate_deleted"] != true && p["research_mandate"] == data["previous"],
             "Instructions changed. Reload before editing."
         );
         p["research_mandate"] = json!(text);
@@ -717,8 +723,10 @@ fn update(path: &str, data: &V) -> Result<V> {
     let plan = settings.plan("", true)?;
     crate::sources::scheduled::check_access(&plan.plugins)?;
     if path == "/api/collection" {
+        let _lock = crate::mandates::lock()?;
         ensure!(
-            serde_json::to_value(Settings::load()?)? == data["previous"],
+            (!home().join("profile.json").try_exists()? || profile()?["mandate_deleted"] != true)
+                && serde_json::to_value(Settings::load()?)? == data["previous"],
             "Settings changed. Reload before editing."
         );
         settings.save()?;
@@ -1053,7 +1061,11 @@ fn serve(port: u16, limit: usize, preview: bool) -> Result<()> {
     })?;
     let token = Arc::new(uuid::Uuid::new_v4().simple().to_string());
     println!("EdgeForager dashboard · http://127.0.0.1:{port}/");
-    if preview && crate::mandates::load()?[0].enabled {
+    if preview
+        && crate::mandates::load()?
+            .iter()
+            .any(|m| m.id == crate::mandates::PRIMARY && m.enabled)
+    {
         println!("Collecting public quotes. Providers can see requested symbols and topics.");
         *PREVIEW.lock().unwrap() = Some("ready");
         refresh_quotes()?;

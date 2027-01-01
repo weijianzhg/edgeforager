@@ -185,6 +185,7 @@ mod tests {
             name: "Research".into(),
             enabled: false,
             built_in: false,
+            starter: None,
             agent: None,
             settings,
             question: "PRIVATE: compare AMD to QQQ".into(),

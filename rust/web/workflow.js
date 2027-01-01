@@ -136,7 +136,7 @@ function projectWorkflow() {
 
   function preview(m, token) {
     const instructions = step("Your instructions", m.question || "Add instructions to guide this project.");
-    add(instructions, "a", m.built_in || m.agent ? "View instructions" : "Edit instructions").href = "#/private";
+    add(instructions, "a", "Edit instructions").href = "#/private";
     const sources = [marketNames(m), ...[...(m.settings.rss || []), ...m.settings.extras]
       .filter(id => !["tech-index","event-moves","market-insights","event-news"].includes(id))
       .map(id => feedName(id, m.settings.benchmark))].filter(Boolean);
@@ -296,12 +296,17 @@ function projectWorkflow() {
     if (!current) return;
     const phase = workflowPhase(jobs, current.id);
     const state = phase ? "Running · " + phase : label;
-    $("workflow-status").textContent = state + " · View workflow";
+    $("workflow-status").textContent = state;
     const live = scheduleLabel(current.settings) + " · " + state;
     if ($("workflow-live").textContent !== live) $("workflow-live").textContent = live;
   }
 
   function refresh(m) {
+    if (!m) {
+      dialog.close();
+      scope = current = view = files = null;
+      return;
+    }
     const next = JSON.stringify([m.id, m.revision]);
     const result = JSON.stringify([runHealth[m.id], lastChecks[m.id]]);
     if (scope !== next) {
@@ -324,7 +329,7 @@ function projectWorkflow() {
       view = files = null;
     } else if (!files) loadFiles();
   }
-  $("workflow-preview").onclick = $("workflow-open").onclick = () => {
+  $("workflow-preview").onclick = () => {
     if (!current) return;
     $("workflow-title").textContent = current.name;
     const toggle = $("mandate-toggle");

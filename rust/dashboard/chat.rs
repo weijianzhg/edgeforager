@@ -310,6 +310,7 @@ fn conversation_includes_only_matching_evidence_and_plain_turns() -> Result<()> 
         id: "one".into(),
         name: "Watch".into(),
         built_in: false,
+        starter: None,
         agent: None,
         enabled: false,
         settings: Settings::defaults()?,

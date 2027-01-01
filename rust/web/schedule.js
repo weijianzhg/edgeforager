@@ -1,14 +1,21 @@
 "use strict";
 
+function scheduleNews(s) {
+  return s.extras?.includes("event-moves")
+    ? {list:"extras", key:"event-news", label:"Related news"}
+    : {list:"rss", key:"markets", label:"Market headlines"};
+}
+
 // Carry the editable card into a follow-up. Never forward provider
 // configuration, internal IDs, credentials, or a second project's state.
 function pendingChanges(plan) {
   const s = plan.settings;
+  const news = scheduleNews(s);
   return {
     name:plan.name, instructions:plan.question,
     stocks:s.markets.includes("stocks") ? s.stocks : [],
     commodities:s.markets.includes("commodities") ? s.commodities : [],
-    news:s.rss.includes("markets"), crypto:s.markets.includes("crypto"),
+    news:s[news.list].includes(news.key), crypto:s.markets.includes("crypto"),
     events:s.markets.includes("prediction-markets"), briefing:!!s.briefing,
     ...(s.calendar ? {calendar:s.calendar} : s.interval % 60 === 0 ? {minutes:s.interval/60} : {})
   };
@@ -45,7 +52,7 @@ function proposalChanges(plan) {
     const from = before[key].join(", "), to = after[key].join(", ");
     if (from !== to) rows.push([label, from, to || "None"]);
   }
-  for (const [key,label] of [["news","Market headlines"], ["crypto","Base WETH/USDC"], ["events","Polymarket"]]) {
+  for (const [key,label] of [["news",scheduleNews(plan.settings).label], ["crypto","Base WETH/USDC"], ["events","Polymarket"]]) {
     if (before[key] !== after[key]) rows.push([label, before[key] ? "On" : "Off", after[key] ? "On" : "Off"]);
   }
   if (before.briefing !== after.briefing)
@@ -213,13 +220,21 @@ function scheduleDraftCard(turn, state, alerts, done) {
   const s = plan.settings, existing = plan.existing, activate = !!plan.activate;
   const {task, symbols, futures, news, crypto, events, briefing} = card.elements;
   find("header strong").textContent = (activate ? "Schedule" : "Review changes") + " · " + existing.name;
-  title.readOnly = task.readOnly = existing.id === "default";
+  const moves = s.extras.includes("event-moves"), insights = s.extras.includes("market-insights");
+  const headlines = scheduleNews(s);
+  if (moves || insights) {
+    // An existing specialist monitor keeps its workflow. Only offer its
+    // supported inputs, even when the user edits the proposed card by hand.
+    for (const input of [events,crypto,briefing,...(moves ? [symbols,futures] : [news])])
+      input.closest("label").hidden = true;
+    if (moves) news.closest("label").querySelector("span").textContent = "Include related news";
+  }
   // Legacy projects can have a custom interval in seconds.
   if (!s.calendar && s.interval % 60) { minutes.min = "0"; minutes.step = "any"; }
   task.value = plan.question;
   symbols.value = s.markets.includes("stocks") ? s.stocks.join(", ") : "";
   futures.value = s.markets.includes("commodities") ? s.commodities.join(", ") : "";
-  news.checked = s.rss.includes("markets");
+  news.checked = s[headlines.list].includes(headlines.key);
   crypto.checked = s.markets.includes("crypto");
   events.checked = s.markets.includes("prediction-markets");
   briefing.checked = !!s.briefing;
@@ -232,6 +247,7 @@ function scheduleDraftCard(turn, state, alerts, done) {
   const edit = find(".plan-editor");
   const editor = repeatEditor(card, s.calendar, () => state?.hours, calendar => {
     s.calendar = calendar;
+    if (!calendar) s.interval = Math.round(minutes.valueAsNumber * 60);
     updateCard();
   });
   function updateCard(event) {
@@ -247,14 +263,14 @@ function scheduleDraftCard(turn, state, alerts, done) {
       if (!s[key].length) s.markets = s.markets.filter(k => k !== key);
       else if (!s.markets.includes(key)) s.markets.push(key);
     }
-    for (const [input, list, key] of [[news, "rss", "markets"], [events, "markets", "prediction-markets"], [crypto, "markets", "crypto"]]) {
+    for (const [input, list, key] of [[news, headlines.list, headlines.key], [events, "markets", "prediction-markets"], [crypto, "markets", "crypto"]]) {
       if (event?.target !== input) continue;
       if (!input.checked) s[list] = s[list].filter(k => k !== key);
       else if (!s[list].includes(key)) s[list].push(key);
     }
     if (event?.target === briefing) s.briefing = briefing.checked;
     const feeds = [marketNames(plan), ...s.rss.map(id => feedName(id) || id),
-      ...s.extras.filter(x => x !== "tech-index").map(id => feedName(id) || id),
+      ...s.extras.filter(x => !["tech-index","market-insights","event-moves","event-news"].includes(x)).map(id => feedName(id) || id),
       ...(s.hacker_news ? ["Hacker News"] : []), ...s.topics].filter(Boolean);
     find(".plan-feeds").textContent = feeds.join(" · ") || "No feeds";
     const changes = proposalChanges(plan);
@@ -267,17 +283,21 @@ function scheduleDraftCard(turn, state, alerts, done) {
     if (activate) impact.push("Enables this project.");
     else if (!existing.enabled) impact.push("This project will stay paused.");
     else if (state?.mode === "paused" || state?.mode === "stopped") impact.push("Research will stay " + state.mode + ".");
-    if (existing.id === "default" && edit.open) impact.push("Edit the main project’s name and task in Instructions.");
+    if (moves && (edit.open || task.value.trim() !== existing.question))
+      impact.push("Instructions describe the monitor. Price and liquidity thresholds stay fixed.");
     if (activate && !s.calendar && window && !state.hours.open) impact.push("Checks resume at " + window.start + ".");
     if (activate && action !== "add" && enabled.length) impact.push("Also starts " + enabled.map(m => m.built_in ? m.alert_label : m.name).join(", ") + ".");
     find(".plan-impact").textContent = impact.join(" ");
-    const needsMarket = s.rss.length || s.extras.length || s.hacker_news || activate || (existing.enabled && !s.plugins?.length);
+    const needsMarket = s.rss.length || s.extras.length || s.hacker_news || ((activate || existing.enabled) && !s.plugins?.length);
     const hasFeeds = s.markets.length || !needsMarket;
+    const textChange = ([label]) => label === "Name" || label === "Instructions";
+    const splitSave = existing.id === "default" && changes.some(textChange) && !changes.every(textChange);
     const validSchedule = editor.validate();
     if (!validSchedule || !hasFeeds || !title.validity.valid || !task.validity.valid || !minutes.validity.valid) edit.open = true;
     if (!hasFeeds) find(".plan-inputs").open = true;
-    submit.disabled = !state || !!turn.saving || !validSchedule || !hasFeeds || !changes.length;
+    submit.disabled = !state || !!turn.saving || !validSchedule || !hasFeeds || !changes.length || splitSave;
     find(".plan-error").textContent = !hasFeeds ? "Choose at least one market." :
+      splitSave ? "Save the main project’s name and instructions separately from its feeds and schedule." :
       turn.error || (changes.length ? "" : "No changes to save.");
   }
   for (const el of [title,task,minutes,symbols,futures,news,crypto,events,briefing]) el.oninput = updateCard;

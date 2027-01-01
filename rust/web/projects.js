@@ -115,10 +115,11 @@ function projectWorkspace() {
 
   function page(name) {
     const titles = {team:"Team", projects:"Projects", findings: "Findings", reports: "Saved reports", reviews: "For review",
-      system: "Activity", hours: "Working hours", alerts: "Alerts", schedule: "Schedule",
+      system: "Activity", defaults: "Default projects", hours: "Working hours", alerts: "Alerts", schedule: "Schedule",
       collection: "Data feeds", private: "Instructions", files: "Private files"};
     $("page-title").textContent = titles[name] || selected?.name || "Projects";
-    $("all-projects").hidden = $("project-schedule").hidden = $("workflow-open").hidden = name !== "project";
+    $("all-projects").hidden = name !== "project";
+    $("project-delete").hidden = name !== "project" || !hasProfile || !selected;
     recent();
     workflow.page(name);
     menu(false);
@@ -128,13 +129,13 @@ function projectWorkspace() {
   const key = id => JSON.stringify([id, model?.id, model?.backend]);
   function open(project, chat) {
     if (savingMandate) return;
-    if (project.id !== selected.id && draftChanged() && !confirm("Discard unsaved changes and switch projects?")) return;
+    if (project.id !== selected?.id && draftChanged() && !confirm("Discard unsaved changes and switch projects?")) return;
     // Opening a project always lands on its overview. Only a deliberate
     // click on a project conversation should reopen the transcript.
     const previous = current.get(key(project.id));
     if (chat) current.set(key(project.id), chat);
     else if (previous?.turns.length || previous?.pending) current.delete(key(project.id));
-    if (project.id !== selected.id) chooseMandate(project);
+    if (project.id !== selected?.id) chooseMandate(project);
     else refresh();
     location.hash = "/project";
     menu(false);
@@ -238,7 +239,7 @@ function projectWorkspace() {
     const hosted = model?.backend === "bedrock";
     const unavailable = !hasProfile || !model || (model.backend === "llama-server" && !model.installed);
     input.disabled = !hasProfile;
-    input.placeholder = thread?.turns.length ? "Ask a follow-up…" : selected?.built_in || selected?.agent ?
+    input.placeholder = thread?.turns.length ? "Ask a follow-up…" : selected?.agent ?
       "Ask a question or test a rule…" : "Ask, test an idea or suggest a change…";
     $("chat-model").textContent = model ? "OpenClaw · " + model.name : "No chat model";
     $("chat-aws").hidden = !hosted;
@@ -247,7 +248,7 @@ function projectWorkspace() {
     $("chat-hint").textContent = unavailable ? "Run " + document.body.dataset.cli +
       " setup to choose an available chat model." : "";
     $("send").disabled = unavailable || !input.value.trim() || !!thread?.pending;
-    $("schedule-question").hidden = selected?.built_in || !!selected?.agent || !hasProfile || !input.value.trim();
+    $("schedule-question").hidden = !!selected?.agent || !hasProfile || !input.value.trim();
     $("schedule-question").disabled = $("send").disabled;
     $("chat-error").hidden = !thread?.error;
     $("chat-error").textContent = thread?.error || "";
@@ -317,7 +318,7 @@ function projectWorkspace() {
         } else {
           reply.querySelector("p").textContent = "Previous draft · " + turn.plan.name;
         }
-      } else if (!turn.cancelled && !selected.built_in && !selected.agent) {
+      } else if (!turn.cancelled && !selected.agent) {
         const button = item("clock", "Schedule this");
         button.className = "chat-schedule";
         button.disabled = !!chat.pending;
@@ -381,8 +382,24 @@ function projectWorkspace() {
     $("recents").hidden = document.body.dataset.page !== "project" || !list.childElementCount;
   }
 
+  function forget(id) {
+    for (const [scope, chat] of current) if (chat.id === id) current.delete(scope);
+    for (let i = threads.length - 1; i >= 0; --i) if (threads[i].id === id) threads.splice(i, 1);
+  }
+
   function refresh() {
     const m = selected;
+    library();
+    $("no-projects").hidden = !!roster.length || !hasProfile;
+    $("project-delete").hidden = document.body.dataset.page !== "project" || !hasProfile || !m;
+    if (!m) {
+      thread = null;
+      log.replaceChildren();
+      input.value = "";
+      workflow.refresh(null);
+      recent();
+      return;
+    }
     const scope = key(m.id);
     if (!current.has(scope)) current.set(scope, {id:m.id, turns:[], draft:""});
     if (thread !== current.get(scope)) {
@@ -390,13 +407,10 @@ function projectWorkspace() {
       thread.key = scope;
       render();
     } else compose();
-    library();
     if (document.body.dataset.page === "project") $("page-title").textContent = m.name;
     const empty = !m.settings.markets.length && !m.settings.plugins?.length;
     $("project").classList.toggle("empty-project", empty);
     $("project").classList.toggle("needs-instructions", !m.question);
-    $("project").classList.toggle("fixed-project", !!(m.built_in || m.agent));
-    $("chat-heading").textContent = m.built_in ? "Ask about this project" : "Ask in this project";
     $("project-name").textContent = m.name;
     $("project-question").textContent = m.question || "Add instructions";
     $("project-feeds").textContent = marketNames(m) || "Add data feeds";
@@ -460,6 +474,6 @@ function projectWorkspace() {
       recent();
     }
   };
-  return {item, page, open, refresh, status, get research() { return research; },
+  return {item, page, open, refresh, forget, status, get research() { return research; },
     model(value, delivery) { model = value; alerts = delivery; }};
 }

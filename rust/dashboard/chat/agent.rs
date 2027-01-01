@@ -9,8 +9,8 @@ Return ONE JSON object, no markup, with action and a concise answer. Lead with t
 - {"action":"answer","answer":"..."} for questions, advice (including whether a schedule makes sense), or clarification. For live prices use ONLY snapshot, cite source, observation time, currency, change and freshness. Explain missing inputs. Never invent a quote or cause.
 - {"action":"test","answer":"..."} when asked to try an idea once. Evaluate the rule NOW on snapshot evidence. Show the calculation, threshold, result, limitations and a useful next test. A single observation cannot establish historical performance or the best frequency. If data is missing explain that and suggest which feeds to add. Never schedule a test.
 - {"action":"edit","answer":"...","patch":{...}} when asked to modify this project. Only include changed keys. Preserve other fields and exact thresholds. Never claim changes are saved. For follow-ups, revise the pending draft.
-- {"action":"schedule","answer":"Review this schedule.","patch":{"calendar":{"days":[1,2,3,4,5],"times":["08:00"]}}} when asked to schedule or enable. Keep existing instructions and feeds unless asked to change them. A paused 60-second default is not a user preference. If missing, propose standalone instructions and relevant feeds. Choose a sensible frequency if unspecified. Fixed projects cannot be edited.
-- {"action":"pause","answer":"..."} or {"action":"resume","answer":"..."} only for a direct request to pause or re-enable an existing schedule unchanged. These actions are also available for fixed plans.
+- {"action":"schedule","answer":"Review this schedule.","patch":{"calendar":{"days":[1,2,3,4,5],"times":["08:00"]}}} when asked to schedule or enable. Keep existing instructions and feeds unless asked to change them. A paused 60-second default is not a user preference. If missing, propose standalone instructions and relevant feeds. Choose a sensible frequency if unspecified.
+- {"action":"pause","answer":"..."} or {"action":"resume","answer":"..."} only for a direct request to pause or re-enable an existing schedule unchanged.
 Allowed patch keys: name (only if explicitly renaming), instructions (string), stocks (complete list of uppercase ticker strings), commodities (complete list of futures symbols), news (market headlines boolean), crypto (Base WETH/USDC boolean), events (Polymarket boolean), briefing (boolean, public digest without alerts), minutes (1-1440), calendar (object). Use minutes OR calendar, never both. Use only the requested days and times. Monday=1 Sunday=7, local 24-hour HH:MM. Keep unaffected days and times. For a timing-only change the patch must contain exactly one key, calendar or minutes. For an ambiguous request ask a question."#;
 
 // On a managed model, constrain explicit schedule requests and format repair.
@@ -84,16 +84,26 @@ impl Patch {
         if let Some(q) = self.instructions {
             *task = q.trim().to_owned();
         }
-        if let Some(stocks) = self.stocks {
+        // Draft follow-ups include empty lists for inactive feeds. Leave
+        // their saved tickers alone on a timing or instructions edit.
+        if let Some(stocks) = self.stocks
+            && (!stocks.is_empty() || s.has("stocks"))
+        {
             toggle(&mut s.markets, "stocks", !stocks.is_empty());
             s.stocks = stocks;
         }
-        if let Some(futures) = self.commodities {
+        if let Some(futures) = self.commodities
+            && (!futures.is_empty() || s.has("commodities"))
+        {
             toggle(&mut s.markets, "commodities", !futures.is_empty());
             s.commodities = futures;
         }
         if let Some(on) = self.news {
-            toggle(&mut s.rss, "markets", on);
+            if s.extras.iter().any(|feed| feed == "event-moves") {
+                toggle(&mut s.extras, "event-news", on);
+            } else {
+                toggle(&mut s.rss, "markets", on);
+            }
         }
         if let Some(on) = self.crypto {
             toggle(&mut s.markets, "crypto", on);
@@ -179,9 +189,9 @@ fn interpret(
             json!({"answer":"Review the schedule change below. Nothing has changed yet.","existing":project.view(),"name":project.name,"toggle":enabled}),
         );
     }
-    if project.built_in || project.agent.is_some() {
+    if project.agent.is_some() {
         return Ok(
-            json!({"answer":"This project uses a fixed plan. Start a new project to customize it."}),
+            json!({"answer":"This project is linked to a conversation. Open Instructions to detach it before editing here."}),
         );
     }
     let name = reply
@@ -205,17 +215,28 @@ fn interpret(
     );
     if project.id == crate::mandates::PRIMARY
         && (question != project.question || project.name != name)
+        && json!(settings) != json!(project.settings)
     {
         return Ok(
-            json!({"answer":"Edit the main project’s instructions in Instructions. Its settings are stored separately."}),
+            json!({"answer":"Save the main project’s name and instructions separately from its feeds and schedule. Which would you like to change first?"}),
         );
     }
     let activate = matches!(reply.action, Action::Schedule)
         && !project.enabled
         && project.id != crate::mandates::PRIMARY;
+    let moves = settings.extras.iter().any(|feed| feed == "event-moves");
+    ensure!(
+        !settings.briefing || !(moves || settings.market_insights()),
+        "This monitor has its own report. Choose a research project for a briefing."
+    );
     settings.validate_project(!project.enabled && !activate)?;
+    let answer = if moves && question != project.question {
+        "Review the instructions below. The price and liquidity thresholds will stay the same."
+    } else {
+        &reply.answer
+    };
     Ok(
-        json!({"answer":reply.answer,"name":name,"question":question,"settings":settings,
+        json!({"answer":answer,"name":name,"question":question,"settings":settings,
         "existing":project.view(),"activate":activate}),
     )
 }
@@ -263,9 +284,29 @@ pub(super) fn run(
     .unwrap_or_default();
     let card = saved_finding(&root, input, managed);
     let mut info = context(input, project, &run, &card);
-    info["fixed"] = json!(project.built_in || project.agent.is_some());
+    let moves = project
+        .settings
+        .extras
+        .iter()
+        .any(|feed| feed == "event-moves");
+    if project.agent.is_some() {
+        info["workflow"] =
+            json!("Conversation watch. Pause or resume only until detached in Instructions.");
+    } else if moves {
+        info["workflow"] = json!(
+            "Polymarket and Kalshi monitor. Edit name, instructions, schedule or related headlines (news). Instructions are notes. Alert logic stays fixed: relative YES move over 15%, both prices 10¢ to under 90¢ and at least $100 at each fresh best ask. Explain this if asked to change thresholds."
+        );
+    } else if project.settings.market_insights() {
+        info["workflow"] = json!(
+            "Market Insights. Edit name, instructions, schedule, stocks or commodities. No other feeds or briefing mode."
+        );
+    }
     info["briefing"] = json!(project.settings.briefing);
-    info["news"] = json!(project.settings.rss.iter().any(|s| s == "markets"));
+    info["news"] = json!(if moves {
+        project.settings.extras.iter().any(|s| s == "event-news")
+    } else {
+        project.settings.rss.iter().any(|s| s == "markets")
+    });
     let reading = capture.as_ref().ok().and_then(Option::as_ref);
     let packet = json!({"project":info,"history":input.history,"unsaved_draft":input.draft,
         "working_hours":crate::control::status()?["hours"]["window"],
@@ -318,6 +359,7 @@ mod tests {
             question: "Flag a gap of 2 percentage points.".into(),
             agent: None,
             built_in: false,
+            starter: None,
             enabled: false,
             settings,
         })
@@ -455,7 +497,66 @@ mod tests {
     }
 
     #[test]
-    fn rejects_out_of_scope_tools_invalid_timing_and_fixed_project_edits() -> Result<()> {
+    fn edits_starter_monitors_without_changing_how_they_run() -> Result<()> {
+        let mut p = project()?;
+        p.settings = crate::starter::settings(14);
+        p.built_in = true;
+        let edit = json!({"action":"schedule","answer":"Scheduled","patch":{
+            "calendar":{"days":[1,2,3,4,5],"times":["08:00"]},
+            "name":"Weekend news","news":false,"instructions":"Show price changes"
+        }});
+        let draft = interpret(&edit.to_string(), &p, None, None)?;
+        assert_eq!(draft["existing"], p.view());
+        assert_eq!(draft["name"], "Weekend news");
+        assert_eq!(draft["question"], "Show price changes");
+        assert!(draft["answer"].as_str().unwrap().contains("thresholds"));
+        assert_eq!(draft["settings"]["extras"], json!(["event-moves"]));
+        assert_eq!(draft["settings"]["calendar"], edit["patch"]["calendar"]);
+        assert_eq!(draft["activate"], true);
+        let add_news = json!({"action":"edit","answer":"Review","patch":{"news":true}});
+        let prior = serde_json::from_value(edit["patch"].clone())?;
+        let revised = interpret(&add_news.to_string(), &p, Some(&prior), None)?;
+        assert_eq!(revised["settings"]["extras"], json!(p.settings.extras));
+        assert_eq!(revised["settings"]["rss"], json!([]));
+
+        let invalid = json!({"action":"edit","answer":"Review","patch":{"briefing":true}});
+        assert!(interpret(&invalid.to_string(), &p, None, None).is_err());
+        let insights = crate::templates::market_starter(14)?;
+        assert!(interpret(&invalid.to_string(), &insights, None, None).is_err());
+        let adjust =
+            json!({"action":"edit","answer":"Review","patch":{"minutes":20,"stocks":["NVDA"]}});
+        assert!(interpret(&adjust.to_string(), &p, None, None).is_err());
+        let draft = interpret(&adjust.to_string(), &insights, None, None)?;
+        assert_eq!(draft["existing"], insights.view());
+        assert_eq!(draft["settings"]["extras"], json!(["market-insights"]));
+        assert_eq!(draft["settings"]["interval"], 1200);
+        assert_eq!(draft["settings"]["stocks"], json!(["NVDA"]));
+        assert_eq!(
+            draft["settings"]["commodities"],
+            json!(insights.settings.commodities)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn primary_text_only_proposals_keep_inactive_feeds_unchanged() -> Result<()> {
+        let mut p = project()?;
+        p.id = crate::mandates::PRIMARY.into();
+        p.settings.commodities = vec!["GC=F".into()];
+        let prior = serde_json::from_value(json!({"commodities":[],"name":"Updated"}))?;
+        let edit =
+            json!({"action":"edit","answer":"Review","patch":{"instructions":"Review weekly"}});
+        let draft = interpret(&edit.to_string(), &p, Some(&prior), None)?;
+        assert_eq!(draft["settings"], json!(p.settings));
+        assert_eq!(draft["name"], "Updated");
+        let timing = json!({"action":"edit","answer":"Review","patch":{"minutes":9}});
+        let split = interpret(&timing.to_string(), &p, Some(&prior), None)?;
+        assert!(split.get("existing").is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_out_of_scope_tools_invalid_timing_and_bound_project_edits() -> Result<()> {
         let mut p = project()?;
         for patch in [
             json!({"id":"other"}),
@@ -470,7 +571,10 @@ mod tests {
             let raw = json!({"action":"edit","answer":"Change","patch":patch});
             assert!(interpret(&raw.to_string(), &p, None, None).is_err());
         }
-        p.built_in = true;
+        p.agent = Some(crate::templates::agent::Binding {
+            scope: "chat".into(),
+            trails_bps: None,
+        });
         let raw = json!({"action":"edit","answer":"Change","patch":{"minutes":5}});
         assert!(
             interpret(&raw.to_string(), &p, None, None)?

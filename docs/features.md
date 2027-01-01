@@ -20,6 +20,12 @@ Choose a project under **My projects** in the sidebar. Click the EdgeForager log
 
 [Mobile view](screenshots/project-mobile.png) · [Schedule settings](screenshots/project-schedule.png)
 
+Use **Delete project** to remove any project, including Main research. Confirming removes its schedule and uploads. Saved reports remain. You can create a project even when the list is empty.
+
+Open **Profile settings → Default projects** to reset Polymarket & Kalshi and Market Insights. Reset replaces their names, instructions, feeds and schedules. Existing projects keep their enabled or paused state. Missing defaults return paused. Your custom projects, uploads and reports stay intact.
+
+Editing a project linked to an external conversation asks you to confirm that it will pause and disconnect. This removes any linked comparison rule. You can still pause or resume it without disconnecting.
+
 ### See how a project runs
 
 Open **Workflow** from the project or from an active chat. **Plan** shows the saved instructions, public data feeds and any private files available to scheduled research. A research project passes your instructions to the researcher and to an independent planner. The planner sets review questions before the researcher starts and keeps them separate from the research task. If a model has saved instructions for writing alerts, you can inspect them here too.
@@ -38,7 +44,7 @@ Choose **Latest run** to see the recorded questions, answer, rule checks, each r
 - **Schedule it.** Choose **Schedule this** after an answer or ask “Give me a market briefing every weekday at 8 am.” Mo shows what will change in this project. Use **Edit proposal** to adjust the draft. After you approve it, check the next run and expected output. Interval times are estimates and a busy worker can start later. The clock follows the research machine. The shared working window applies.
 - **Read a briefing.** With **Write a market briefing** selected, OpenClaw summarizes public readings in **Findings**. This mode skips independent review, private files and alerts.
 - **Review the impact.** Scheduling keeps the same project and its attachments. If the shared service needs to start, the card lists the other enabled projects affected. **Cancel** discards the proposal.
-- **Change a schedule.** Open the project and ask “Move the morning briefing to 9 am.” Check the revised card and save. Editing a paused project leaves it paused. To customize a fixed built-in plan, use **Make a copy**.
+- **Change a schedule.** Open the project and ask “Move the morning briefing to 9 am.” Check the revised card and save. Editing a paused project leaves it paused. You can edit Polymarket & Kalshi and Market Insights directly.
 - **Return to a conversation.** Use **Project overview** for a fresh question or choose a thread under **Project chats**. Threads stay in this tab’s memory. Reloading clears them.
 
 ![Editable project schedule with weekdays selected](screenshots/chat-schedule.png)

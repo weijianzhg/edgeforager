@@ -701,6 +701,7 @@ mod tests {
             .map(|i| Mandate {
                 agent: None,
                 built_in: false,
+                starter: None,
                 id: i.to_string(),
                 name: format!("Study {i}"),
                 question: format!("Private question {i}"),
@@ -742,6 +743,7 @@ mod tests {
         let m = Mandate {
             agent: None,
             built_in: false,
+            starter: None,
             id: "a".into(),
             name: "Private title".into(),
             enabled: true,
@@ -889,6 +891,7 @@ mod tests {
         let dex = Mandate {
             agent: None,
             built_in: false,
+            starter: None,
             id: "dex".into(),
             name: "Base DEX".into(),
             enabled: true,
@@ -1037,6 +1040,7 @@ mod tests {
         let comm = Mandate {
             agent: None,
             built_in: false,
+            starter: None,
             id: "comm".into(),
             name: "Commodities".into(),
             enabled: true,
@@ -1046,6 +1050,7 @@ mod tests {
         let dex = Mandate {
             agent: None,
             built_in: false,
+            starter: None,
             id: "dex".into(),
             name: "Base DEX".into(),
             enabled: true,

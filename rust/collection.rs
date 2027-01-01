@@ -1127,6 +1127,7 @@ fn only_selected_spot_symbols_at_midpoint() -> Result<()> {
     let mut roster = [crate::mandates::Mandate {
         agent: None,
         built_in: false,
+        starter: None,
         id: "m".into(),
         name: "".into(),
         question: "".into(),

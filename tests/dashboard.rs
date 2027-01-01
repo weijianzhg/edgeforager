@@ -27,6 +27,14 @@ fn setup_custom_profile(home: &Path) -> Result<()> {
     Ok(())
 }
 
+fn setup_starter_profile(home: &Path) -> Result<()> {
+    let out = cli_command(home)
+        .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
+        .output()?;
+    assert!(out.status.success(), "{out:?}");
+    Ok(())
+}
+
 fn roster(dash: &DashboardHarness) -> Result<Value> {
     // Compare saved project settings. The live scheduler projection changes
     // independently of edits and is covered by tests/next_run.rs.
@@ -37,16 +45,33 @@ fn roster(dash: &DashboardHarness) -> Result<Value> {
     Ok(projects)
 }
 
+fn save_project(dash: &DashboardHarness, data: Value) -> Result<Value> {
+    let response = dash.post_json("/api/mandates", &data)?;
+    let status = response.status();
+    let result: Value = response.json()?;
+    assert!(status.is_success(), "{status}: {result}");
+    Ok(result)
+}
+
+fn delete_project(project: &Value) -> Value {
+    json!({"action":"delete","id":project["id"],"revision":project["revision"]})
+}
+
+fn reset_defaults(projects: &Value) -> Value {
+    let revisions: Vec<_> = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| &m["revision"])
+        .collect();
+    json!({"action":"reset_defaults","revisions":revisions})
+}
+
 #[test]
 fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let home = dir.path();
-    let run_setup = || {
-        cli_command(home)
-            .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
-            .output()
-    };
-    assert!(run_setup()?.status.success());
+    setup_starter_profile(home)?;
 
     fs::create_dir_all(home.join("sources"))?;
     fs::write(
@@ -95,6 +120,19 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     assert!(!dash.html.contains(r#"data-view="validation""#));
     assert!(dash.html.contains(r#"<dialog id="validation""#));
     assert!(dash.html.contains("Include related news"));
+    let overview = dash
+        .html
+        .split_once(r#"id="workspace-bar""#)
+        .unwrap()
+        .1
+        .split_once(r#"id="project-overview""#)
+        .unwrap()
+        .0;
+    assert_eq!(overview.matches(r##"href="#/schedule""##).count(), 1);
+    assert_eq!(overview.matches(r#"id="workflow-preview""#).count(), 1);
+    assert!(!overview.contains(r#"id="workflow-open""#));
+    assert!(dash.html.contains(r#"id="project-delete""#));
+    assert!(dash.html.contains(r#"id="reset-defaults""#));
     let picker = dash.html.find(r#"id="mandate-list""#).unwrap();
     let tabs = dash.html.find(r#"aria-label="Project settings""#).unwrap();
     assert!(picker < tabs);
@@ -203,19 +241,9 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     assert_eq!(started["watching"], true);
     assert_eq!(stopped["mode"], "stopped");
 
-    // The server, as well as the editor, protects both starter definitions.
+    // Toggling and copying starters preserve the original settings.
     for built in [starter, insights] {
         assert_eq!(built["built_in"], true);
-        for action in ["edit", "feeds", "delete"] {
-            let mut settings = built["settings"].clone();
-            settings["interval"] = json!(3600);
-            let denied = dash.post_json("/api/mandates", &json!({
-                "id":built["id"], "revision":built["revision"], "action":action,
-                "built_in":false, "name":"My watch", "question":"New question", "settings":settings
-            }))?;
-            assert!(!denied.status().is_success());
-            assert!(denied.text()?.contains("Built-in"));
-        }
         let toggle = |watch: &Value, enabled: bool| -> Result<Value> {
             Ok(dash
                 .post_json(
@@ -228,7 +256,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         };
         let paused = toggle(built, false)?;
         assert_eq!(paused["enabled"], false);
-        assert!(run_setup()?.status.success());
+        setup_starter_profile(home)?;
         assert!(roster(&dash)?.as_array().unwrap().contains(&paused));
         assert_eq!(toggle(&paused, true)?, *built);
         let copy: Value = dash
@@ -261,6 +289,228 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         .error_for_status()?;
         assert_eq!(roster(&dash)?, list);
     }
+    Ok(())
+}
+
+#[test]
+fn starter_edits_survive_reload_and_reset_only_restores_the_two_defaults() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let home = dir.path();
+    setup_starter_profile(home)?;
+    let dash = DashboardHarness::spawn(home, Path::new(""))?;
+    let original = roster(&dash)?;
+    let mut edited = original.clone();
+    let stale_reset = reset_defaults(&original);
+    for i in [1, 2] {
+        let project = &original[i];
+        let renamed = save_project(
+            &dash,
+            json!({
+                "action":"edit", "id":project["id"], "revision":project["revision"],
+                "name":format!("Watch {i}"), "question":format!("Custom instructions {i}")
+            }),
+        )?;
+        assert_eq!(renamed["id"], project["id"]);
+        assert_eq!(renamed["question"], format!("Custom instructions {i}"));
+        assert_eq!(
+            dash.post_json("/api/mandates", &delete_project(project))?
+                .status(),
+            400
+        );
+        let mut settings = project["settings"].clone();
+        settings["interval"] = json!(900);
+        if i == 1 {
+            settings["extras"] = json!(["event-moves"]);
+        } else {
+            settings["stocks"] = json!(["AMD"]);
+            settings["calendar"] = json!({"days":[1,2,3,4,5],"times":["09:00"]});
+        }
+        edited[i] = save_project(
+            &dash,
+            json!({
+                "action":"feeds", "id":project["id"], "revision":renamed["revision"], "settings":settings
+            }),
+        )?;
+        assert_eq!(edited[i]["settings"], settings);
+        assert_eq!(edited[i]["name"], renamed["name"]);
+        assert_eq!(edited[i]["question"], renamed["question"]);
+        assert_eq!(edited[i]["enabled"], project["enabled"]);
+    }
+    setup_starter_profile(home)?;
+    assert_eq!(roster(&dash)?, edited);
+    assert_eq!(dash.post_json("/api/mandates", &stale_reset)?.status(), 400);
+    assert_eq!(roster(&dash)?, edited);
+    save_project(&dash, reset_defaults(&edited))?;
+    assert_eq!(roster(&dash)?, original);
+
+    // A user copy can have the same name and feeds as a deleted starter.
+    // Reset must recognize the default by identity, never adopt the copy.
+    for i in [1, 2] {
+        save_project(&dash, delete_project(&original[i]))?;
+    }
+    setup_starter_profile(home)?;
+    assert_eq!(roster(&dash)?, json!([original[0]]));
+    let copy = save_project(
+        &dash,
+        json!({
+            "action":"create", "from":original[0]["id"], "revision":original[0]["revision"],
+            "name":original[1]["name"], "question":"My own watch"
+        }),
+    )?;
+    let copy = save_project(
+        &dash,
+        json!({
+            "action":"feeds", "id":copy["id"], "revision":copy["revision"], "settings":original[1]["settings"]
+        }),
+    )?;
+    save_project(&dash, reset_defaults(&roster(&dash)?))?;
+    let restored = roster(&dash)?;
+    let all = restored.as_array().unwrap();
+    assert_eq!(all.len(), 4);
+    assert!(all.contains(&original[0]) && all.contains(&copy));
+    for i in [1, 2] {
+        let project = all
+            .iter()
+            .find(|m| m["built_in"] == true && m["settings"] == original[i]["settings"])
+            .unwrap();
+        assert_ne!(project["id"], original[i]["id"]);
+        assert_ne!(project["name"], copy["name"]);
+        assert_eq!(project["question"], original[i]["question"]);
+        assert_eq!(project["enabled"], false);
+    }
+    save_project(&dash, reset_defaults(&restored))?;
+    assert_eq!(roster(&dash)?, restored);
+    Ok(())
+}
+
+#[test]
+fn legacy_defaults_remain_resettable_after_changing_their_workflows() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    setup_starter_profile(dir.path())?;
+    // Older profiles stored just the built_in flag. Once the feeds change,
+    // neither the monitor type nor the name can identify the original project.
+    let path = dir.path().join("mandates.json");
+    let mut legacy: Vec<Value> = serde_json::from_slice(&fs::read(&path)?)?;
+    for project in &mut legacy {
+        project.as_object_mut().unwrap().remove("starter");
+        project["enabled"] = json!(false);
+    }
+    fs::write(path, serde_json::to_vec(&legacy)?)?;
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    let original = roster(&dash)?;
+    for i in [1, 2] {
+        let project = &original[i];
+        save_project(
+            &dash,
+            json!({
+                "action":"feeds", "id":project["id"], "revision":project["revision"],
+                "settings":original[0]["settings"]
+            }),
+        )?;
+    }
+    let edited = roster(&dash)?;
+    assert_eq!(edited[1]["settings"], edited[2]["settings"]);
+    save_project(&dash, reset_defaults(&edited))?;
+    let restored = roster(&dash)?;
+    assert_eq!(restored.as_array().unwrap().len(), 3);
+    for i in [1, 2] {
+        assert_eq!(restored[i]["id"], original[i]["id"]);
+        assert_eq!(restored[i]["settings"], original[i]["settings"]);
+        assert_eq!(restored[i]["enabled"], false);
+    }
+    Ok(())
+}
+
+#[test]
+fn deleting_main_and_last_project_allows_blank_creation_or_reset() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    setup_custom_profile(dir.path())?;
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    let main = &roster(&dash)?[0];
+    let attachment = json!({"action":"add","name":"account.txt","content":"QQ==",
+        "mandate_id":main["id"],"revision":main["revision"]});
+    dash.post_json("/api/files", &attachment)?
+        .error_for_status()?;
+    let extra = save_project(
+        &dash,
+        json!({
+            "action":"create", "from":main["id"], "revision":main["revision"],
+            "name":"Second", "question":"A separate project"
+        }),
+    )?;
+    save_project(&dash, delete_project(main))?;
+    assert_eq!(roster(&dash)?, json!([extra]));
+    assert_eq!(dash.post_json("/api/files", &attachment)?.status(), 400);
+    let summary = dash.get_json("/api/summary")?;
+    assert!(summary["settings"].is_null() && summary["mandate"].is_null());
+    assert!(!summary.to_string().contains("PRIVATE TEST"));
+    let legacy_text = json!({"previous":"", "mandate":"Do not revive a deleted project"});
+    let legacy_feeds = json!({"previous":main["settings"], "settings":main["settings"]});
+    assert_eq!(dash.post_json("/api/mandate", &legacy_text)?.status(), 400);
+    assert_eq!(
+        dash.post_json("/api/collection", &legacy_feeds)?.status(),
+        400
+    );
+    assert_eq!(save_project(&dash, delete_project(&extra))?, json!({}));
+    assert_eq!(roster(&dash)?, json!([]));
+    assert_eq!(
+        dash.post_json("/api/mandates", &delete_project(main))?
+            .status(),
+        400
+    );
+
+    let blank = save_project(
+        &dash,
+        json!({
+            "action":"create", "blank":true, "name":"Fresh start", "question":""
+        }),
+    )?;
+    assert_ne!(blank["id"], main["id"]);
+    assert_eq!(blank["enabled"], false);
+    assert_eq!(blank["settings"]["markets"], json!([]));
+    assert_eq!(roster(&dash)?, json!([blank]));
+    save_project(&dash, delete_project(&blank))?;
+    save_project(&dash, reset_defaults(&json!([])))?;
+    let restored = roster(&dash)?;
+    assert_eq!(restored.as_array().unwrap().len(), 2);
+    assert!(
+        restored
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["built_in"] == true && m["enabled"] == false)
+    );
+    Ok(())
+}
+
+#[test]
+fn editing_an_agent_project_requires_explicit_detachment_and_pauses_delivery() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    setup_custom_profile(dir.path())?;
+    let settings: Value = serde_json::from_slice(&fs::read(dir.path().join("collection.json"))?)?;
+    fs::write(
+        dir.path().join("mandates.json"),
+        json!([{
+            "id":"bound", "name":"Original", "question":"Watch AMD", "enabled":true,
+            "agent":{"scope":"a".repeat(64)}, "settings":settings
+        }])
+        .to_string(),
+    )?;
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    let original = roster(&dash)?;
+    let mut edit = json!({
+        "action":"edit", "id":"bound", "revision":original[1]["revision"],
+        "name":"Mine", "question":"Track daily changes"
+    });
+    assert_eq!(dash.post_json("/api/mandates", &edit)?.status(), 400);
+    assert_eq!(roster(&dash)?, original);
+    edit["detach_agent"] = json!(true);
+    let project = save_project(&dash, edit)?;
+    assert_eq!(project["id"], "bound");
+    assert!(project["agent"].is_null());
+    assert_eq!(project["enabled"], false);
+    assert_eq!(project["name"], "Mine");
+    assert_eq!(roster(&dash)?, json!([original[0], project]));
     Ok(())
 }
 
@@ -445,16 +695,6 @@ fn mandates_support_crud_optimistic_locking_and_feed_suggestions() -> Result<()>
     assert_eq!(active["settings"], metals);
     assert_eq!(roster(&dash)?, json!([initial[0], active]));
 
-    // Default mandate cannot be deleted; secondary mandate can.
-    assert!(
-        !dash
-            .post_json(
-                "/api/mandates",
-                &json!({"action": "delete", "id": "default", "revision": initial[0]["revision"]}),
-            )?
-            .status()
-            .is_success()
-    );
     dash.post_json(
         "/api/mandates",
         &json!({"action": "delete", "id": id, "revision": active["revision"]}),

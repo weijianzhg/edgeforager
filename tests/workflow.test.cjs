@@ -73,7 +73,7 @@ function drawer() {
   });
   const ui = scope.projectWorkflow();
   ui.refresh(project);
-  $("workflow-open").onclick();
+  $("workflow-preview").onclick();
   $("workflow-run").onclick();
   return { $, ui, reads, contents: () => JSON.stringify($("workflow-body")) };
 }

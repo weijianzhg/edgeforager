@@ -293,10 +293,6 @@ impl Template {
     }
 }
 
-pub(crate) fn market_instructions() -> Result<String> {
-    Ok(read_template("market-insights")?.instructions())
-}
-
 pub(crate) fn market_starter(retention_days: u64) -> Result<mandates::Mandate> {
     let entry = read_template("market-insights")?;
     let mut settings = entry.settings()?;
@@ -304,6 +300,7 @@ pub(crate) fn market_starter(retention_days: u64) -> Result<mandates::Mandate> {
     Ok(mandates::Mandate {
         agent: None,
         built_in: true,
+        starter: Some(mandates::Starter::MarketInsights),
         id: uuid::Uuid::new_v4().simple().to_string(),
         enabled: true,
         question: entry.instructions(),

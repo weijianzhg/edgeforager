@@ -128,12 +128,3 @@
   .mandate-controls { margin: 12px 0 0 auto; }
   .mandate-controls button { font-size: 12px; padding: 5px 8px; }
 }
-
-/* Keep public requests and schedule previews readable for built-ins. */
-[data-built-in] :is(#private-form button, #private > fieldset, #catalog, #chosen-feeds,
-  #public-form footer, #schedule-form footer, #schedule-form .layout > fieldset,
-  #public-form .preview small, #public-form .preview code, #collection > p, #schedule > p) {
-  display: none;
-}
-[data-built-in] :is(#public-form, #schedule-form) .layout { grid-template-columns: 1fr; }
-[data-built-in] #feed-sidebar .selection { display: none; }

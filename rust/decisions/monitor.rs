@@ -521,6 +521,7 @@ mod tests {
         Mandate {
             agent: None,
             built_in: false,
+            starter: None,
             id: "a".into(),
             name: "secret mandate".into(),
             question: "private".into(),

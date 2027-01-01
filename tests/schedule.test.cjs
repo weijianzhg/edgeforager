@@ -73,6 +73,19 @@ test("approval compares all agent-editable settings using active feeds and trimm
   ]);
 });
 
+test("price monitors propose related news separately from the general headlines feed", () => {
+  const plan = editFixture();
+  for (const project of [plan,plan.existing]) {
+    project.built_in = true;
+    Object.assign(project.settings, {markets:["prediction-markets"], rss:[], extras:["event-moves","event-news"]});
+  }
+  assert.equal(scope.pendingChanges(plan).news, true);
+  assert.deepEqual(changes(plan), []);
+  plan.settings.extras.pop();
+  assert.equal(scope.pendingChanges(plan).news, false);
+  assert.deepEqual(changes(plan), [["Related news","On","Off"]]);
+});
+
 test("paused text edits omit inherited intervals, and timing edits use the proposed interval", () => {
   scope.duration = seconds => seconds / 60 + " minutes";
   const plan = editFixture();

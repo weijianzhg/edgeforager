@@ -41,7 +41,7 @@ Live scans use OpenShell. Polymarket and Kalshi price alerts run without a model
 
 ## Mandate-guided Market Insights review
 
-Write what warrants an interruption, what to keep watching and what would make the finding routine. Choose the feeds and scan interval as usual. For example, “Tell me when activity in bank shares stands out against the same time on prior days, with consistent moves across related shares. Keep isolated volume spikes on watch.” Make a copy to change a built-in mandate. Built-in Market Insights instructions follow the installed version.
+Write what warrants an interruption, what to keep watching and what would make the finding routine. Choose the feeds and scan interval as usual. For example, “Tell me when activity in bank shares stands out against the same time on prior days, with consistent moves across related shares. Keep isolated volume spikes on watch.” Edit Market Insights directly in **Instructions**. Your edits survive updates. **Profile settings → Default projects** restores the bundled versions of both defaults.
 
 Market Insights uses your profile's configured chat model (`active_chat_model`) through the same local or hosted model workflow as other research mandates. No separate model environment variable is needed for `edgeforager watch`. For managed local models, each review requests a direct JSON answer and uses the model’s configured output limit (2,048 tokens for the bundled local presets). Other research tasks keep their usual reasoning settings. An incomplete response never triggers an alert.
 

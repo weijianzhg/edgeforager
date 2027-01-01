@@ -264,6 +264,7 @@ fn sanitize(name: &str, v: &mut V) -> Result<()> {
                         | "research_mandate"
                         | "mandate_name"
                         | "mandate_enabled"
+                        | "mandate_deleted"
                         | "portfolio"
                 )
             });

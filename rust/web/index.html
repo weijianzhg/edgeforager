@@ -73,8 +73,10 @@
         <button id="menu-open" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
         <a id="all-projects" href="#/projects" hidden>Projects</a>
         <span id="page-title"></span>
-        <button id="workflow-open" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>Workflow</button>
-        <a id="project-schedule" href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule</a>
+        <button id="project-delete" aria-label="Delete project" title="Delete project" hidden>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+          <span>Delete project</span>
+        </button>
       </div>
     <div class="intro">
       <div class="sky" aria-hidden="true">{{SKY}}</div>
@@ -104,6 +106,7 @@
             <button id="library-new" class="primary" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New project</button>
           </div>
           <div id="project-list"></div>
+          <p id="no-projects" hidden>Create a project above or <a href="#/defaults">restore the default projects</a>.</p>
         </section>
         <section id="project" aria-label="Project workspace" hidden>
           <div id="chat-intro">
@@ -114,7 +117,7 @@
             <a id="project-instructions" href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg><span id="project-question"></span></a>
             <button id="workflow-preview" aria-haspopup="dialog">
               <svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>
-              <span><strong id="workflow-path"></strong><small id="workflow-status"></small></span>
+              <span><strong>Workflow</strong><small id="workflow-status"></small><small id="workflow-path"></small></span>
               <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
             </button>
             <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
@@ -126,7 +129,7 @@
           <div id="conversation" role="log" aria-label="Messages"></div>
           <label for="question" id="chat-heading">Ask in this project</label>
           <form id="composer">
-            <textarea id="question" rows="1" maxlength="4096" required aria-label="Ask a question" placeholder="Ask a question or describe a recurring check…" disabled></textarea>
+            <textarea id="question" rows="3" maxlength="4096" required aria-label="Ask a question" placeholder="Ask a question or describe a recurring check…" disabled></textarea>
             <div class="compose-actions">
               <a id="chat-model" href="#/team" title="View team models">Checking model…</a>
               <button type="button" id="schedule-question" hidden><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule this</button>
@@ -167,7 +170,7 @@
                   <summary><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg><span class="plan-feeds"></span> · Edit feeds</summary>
                   <label class="plan-field">Stocks and ETFs<input name="symbols" placeholder="SPY, QQQ"></label>
                   <label class="plan-field">Futures<input name="futures" placeholder="GC=F, CL=F"></label>
-                  <label><input name="news" type="checkbox"> Include market headlines</label>
+                  <label><input name="news" type="checkbox"> <span>Include market headlines</span></label>
                   <label><input name="crypto" type="checkbox"> Base WETH/USDC</label>
                   <label><input name="events" type="checkbox"> Polymarket</label>
                 </details>
@@ -182,7 +185,7 @@
         <div id="mandate-panel" hidden>
           <a href="#/project" class="report-link">← Back to project</a>
           <h2 id="mandate-target"></h2>
-          <p id="built-in-note" hidden>Built-in projects have fixed settings. Make a copy to customize them.</p>
+          <p id="built-in-note" hidden>Saving changes pauses this watch and disconnects it from its original conversation.</p>
         </div>
         <div class="subnav" role="navigation" aria-label="Project settings" data-parent="private" hidden>
           <div role="group" aria-label="Selected project">
@@ -204,6 +207,7 @@
         <div class="subnav" role="navigation" aria-label="Profile settings" data-parent="hours" hidden>
           <a href="#/hours">Working hours</a>
           <a href="#/alerts">Alerts</a>
+          <a href="#/defaults">Default projects</a>
           <a href="/providers" target="_blank" rel="noopener" title="Opens in a new tab">Provider access ↗</a>
         </div>
         <dialog id="workflow" aria-labelledby="workflow-title">
@@ -299,6 +303,13 @@
           </form>
           <p id="team-status" role="status"></p>
           <button id="team-retry" hidden>Reload team</button>
+        </section>
+        <section id="defaults" hidden>
+          <h2>Default projects</h2>
+          <p>Restore the original names, instructions, data feeds and schedules for Polymarket &amp; Kalshi and Market Insights.</p>
+          <ul id="starter-list"></ul>
+          <p>Existing projects keep their enabled or paused status. Deleted defaults return paused. Your other projects, private files and saved findings stay unchanged.</p>
+          <button type="button" id="reset-defaults" disabled>Reset default projects</button>
         </section>
         <section id="hours" hidden>
           <h2>Working hours</h2>

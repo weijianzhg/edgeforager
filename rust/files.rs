@@ -644,6 +644,7 @@ mod tests {
         let root = root.path();
         let a = crate::mandates::Mandate {
             built_in: false,
+            starter: None,
             agent: None,
             id: "default".into(),
             name: "One".into(),
