@@ -39,11 +39,15 @@ fn saved_finding(root: &std::path::Path, input: &Question, managed: bool) -> V {
 }
 
 fn context(input: &Question, project: &crate::mandates::Mandate, run: &V, card: &V) -> V {
+    // Settings retain tickers and supplemental feeds for disabled markets.
+    // Use the collector's selection for chat and briefings, with no feeds
+    // for a new project or one whose plan cannot be built.
+    let plan = project.settings.plan("", true).unwrap_or_default();
     let mut context = json!({
         "project": project.name, "instructions": project.question,
         "schedule_enabled": project.enabled, "interval_seconds": project.settings.interval,
-        "markets": project.settings.markets, "stocks": project.settings.stocks,
-        "commodities": project.settings.commodities, "feeds": project.settings.extras,
+        "markets": project.settings.markets, "stocks": plan.stocks,
+        "commodities": plan.commodities, "feeds": plan.extras,
     });
     if let Some(c) = &project.settings.calendar {
         context["calendar_host_time"] = json!(c);
@@ -302,6 +306,43 @@ pub(super) fn answer(data: &V, events: Events) -> Result<V> {
         });
     }
     response
+}
+
+#[test]
+fn project_context_excludes_disabled_tickers_and_supplemental_feeds() -> Result<()> {
+    let mut project = crate::mandates::Mandate {
+        id: "one".into(),
+        name: "Watch".into(),
+        built_in: false,
+        starter: None,
+        agent: None,
+        enabled: false,
+        settings: Settings::defaults()?,
+        question: "Check the markets.".into(),
+    };
+    project.settings.stocks = vec!["NVDA".into()];
+    project.settings.commodities = vec!["GC=F".into()];
+    project.settings.extras = vec!["reference".into(), "books".into(), "macro".into()];
+    for (market, stocks, commodities, feeds) in [
+        ("stocks", json!(["NVDA"]), json!([]), json!(["macro"])),
+        (
+            "commodities",
+            json!([]),
+            json!(["GC=F"]),
+            json!(["reference", "macro"]),
+        ),
+    ] {
+        project.settings.markets = vec![market.into()];
+        let input: Question = serde_json::from_value(json!({
+            "id":project.id, "revision":project.revision(), "model":"test",
+            "question":"What feeds are active?", "history":[]
+        }))?;
+        let info = context(&input, &project, &V::Null, &V::Null);
+        assert_eq!(info["stocks"], stocks);
+        assert_eq!(info["commodities"], commodities);
+        assert_eq!(info["feeds"], feeds);
+    }
+    Ok(())
 }
 
 #[test]

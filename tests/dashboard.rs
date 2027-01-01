@@ -1450,6 +1450,37 @@ fn chat_does_not_substitute_old_data_if_the_snapshot_refresh_fails() -> Result<(
 }
 
 #[test]
+fn a_paused_project_can_save_a_schedule_before_choosing_feeds() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    setup_starter_profile(dir.path())?;
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    let first = &roster(&dash)?[0];
+    let project = save_project(
+        &dash,
+        json!({
+            "action":"create", "from":first["id"], "revision":first["revision"],
+            "blank":true, "name":"Morning update", "question":"Check markets"
+        }),
+    )?;
+    let mut settings = project["settings"].clone();
+    settings["calendar"] = json!({"days":[1,2,3,4,5],"times":["08:00"]});
+    let saved = save_project(
+        &dash,
+        json!({
+            "action":"feeds", "id":project["id"], "revision":project["revision"], "settings":settings
+        }),
+    )?;
+    assert_eq!(saved["settings"], settings);
+    assert_eq!(saved["enabled"], false);
+    assert_eq!(saved["settings"]["markets"], json!([]));
+    assert!(roster(&dash)?.as_array().unwrap().contains(&saved));
+    let enable =
+        json!({"action":"enable", "id":saved["id"], "revision":saved["revision"], "enabled":true});
+    assert_eq!(dash.post_json("/api/mandates", &enable)?.status(), 400);
+    Ok(())
+}
+
+#[test]
 fn chat_schedule_is_a_private_draft_until_approved() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let home = dir.path();

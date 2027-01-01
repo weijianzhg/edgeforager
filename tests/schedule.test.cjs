@@ -6,11 +6,24 @@ const scope = {};
 const file = require.resolve("../rust/web/schedule.js");
 vm.runInNewContext(fs.readFileSync(file, "utf8"), scope, {filename:file});
 
+test("loading a saved calendar leaves no unsaved interval changes", () => {
+  const calendar = {days:[1,3,5], times:["09:00"]};
+  const saved = {interval:900, news_interval:3600, retention_days:7, calendar};
+  const fields = {interval:{valueAsNumber:900}, news_interval:{valueAsNumber:3600}, retention_days:{valueAsNumber:7}};
+  const draft = (settings, clock) => JSON.parse(JSON.stringify(scope.scheduleValues(settings, fields, clock)));
+  assert.deepEqual(draft(saved, calendar), saved);
+  const moved = {...calendar, times:["10:00"]};
+  fields.interval.valueAsNumber = 600;
+  assert.deepEqual(draft(saved, moved), {...saved, calendar:moved});
+  assert.deepEqual(draft(saved, undefined), {interval:600, news_interval:3600, retention_days:7});
+  assert.deepEqual(draft({}, calendar), {...saved, interval:86400, news_interval:86400});
+});
+
 test("project overview shows one short schedule without losing editor detail", () => {
   const label = scope.projectScheduleLabel;
   const settings = {markets:["stocks"], interval:300};
   scope.duration = seconds => seconds / 60 + " minutes";
-  assert.equal(label({enabled:false, settings:{markets:[]}}), "Not set");
+  assert.equal(label({enabled:false, settings:{markets:[], interval:900}}), "Paused");
   assert.equal(label({enabled:false, settings}), "Paused");
   assert.equal(label({enabled:true, settings}), "Every 5 minutes");
   settings.calendar = {days:[1,2,3,4,5], times:["08:00"]};

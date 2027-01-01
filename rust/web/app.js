@@ -449,7 +449,14 @@ function showTab(name) {
     $("review-tab").href = findingsPath(id);
     loadFindings(previousPage === "reports" ? findingPage : 1);
   } else ++findingRequest;
-  reports.show(name === "reports", reportId);
+  const fromActivity = name === "reports" && previousPage === "system";
+  if (fromActivity) {
+    // A prior project's Findings filter must not follow an unrelated run.
+    findingProject = "";
+    $("review-tab").href = findingsPath();
+    $("review-count").textContent = $("count").textContent;
+  }
+  reports.show(name === "reports", reportId, fromActivity);
   window.scrollTo(0, 0);
   for (const s of sections) s.hidden = s.id !== name;
   // Preserve direct links to reports, notifications and private settings.
@@ -467,6 +474,8 @@ function showTab(name) {
     b.classList.toggle("on", b.dataset.view === parent);
     b.setAttribute("aria-pressed", String(b.dataset.view === parent));
   }
+  if (name === "system" && previousPage === "reports")
+    $("activity-runs").scrollIntoView({block:"start"});
   message("");
 }
 document.querySelectorAll("#sidebar nav button").forEach(
@@ -1101,10 +1110,7 @@ function duration(seconds) {
 }
 let scheduleEditor, scheduleHoursState;
 function scheduleDraft() {
-  const settings = Object.fromEntries(scheduleKeys.map(k => [k, scheduleForm.elements[k].valueAsNumber]));
-  settings.calendar = scheduleEditor?.value();
-  if (settings.calendar) settings.interval = settings.news_interval = 86400;
-  return settings;
+  return scheduleValues(original, scheduleForm.elements, scheduleEditor?.value());
 }
 function previewSchedule() {
   const draft = scheduleDraft(), out = $("schedule-preview");
@@ -1119,6 +1125,8 @@ function previewSchedule() {
   if (selected?.settings.briefing) row(out, "Briefing", "Findings keeps the latest summary. No alerts are sent.", "div");
   if (selected?.settings.extras.includes("event-moves"))
     row(out, "Price alerts", "This feed uses fixed price and liquidity rules. Change feeds for model-based research.", "div");
+  else if (selected && !selected.settings.markets.length && !selected.settings.plugins?.length)
+    row(out, "Paused", "You can save a schedule now. Add instructions and data feeds before enabling it.", "div");
   else if (selected && !selected.settings.markets.length)
     row(out, "Readings only", "Add a market for model-based research.", "div");
   else if (selected && !selected.enabled)
@@ -1169,7 +1177,7 @@ privateForm.onsubmit = async (e) => {
   try {
     await changeMandate("edit", {name: titleField.value, question: privateForm.elements.mandate.value});
     message(selected.settings.extras.includes("event-moves") ?
-      "Instructions saved. Alerts still use the price and liquidity rules shown in Workflow." :
+      "Instructions saved. Alerts still use the price and liquidity rules shown in Activity → Project plans." :
       "Instructions saved. Enabled projects use them on the next scan.");
   } catch (err) {
     message(err.message, true);

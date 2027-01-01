@@ -17,7 +17,8 @@ const reports = (() => {
   const title = (r) =>
     r.title || (r.decision ? "Decision report" : r.automatic ? "WETH/USDC price gaps" : "Manual research");
   const path = (id) => "#/reports/" + id;
-  let archive = [],
+  let fromActivity = false,
+    archive = [],
     selected,
     previous,
     version = 0,
@@ -421,7 +422,8 @@ const reports = (() => {
       rt = c.runtime;
     detail.replaceChildren();
     const meta = add(detail, "div", null, "line");
-    add(meta, "a", "← Findings", "report-link").href = get("review-tab").href;
+    if (fromActivity) add(meta, "a", "← Workflow run log", "report-link").href = "#/system";
+    else add(meta, "a", "← Findings", "report-link").href = get("review-tab").href;
     if (!data.brief) add(meta, "span", date(data.completed));
     const valid = c.verdict === "REVIEW" && c.rejected_by_validator === false && c.sandbox_checks_matched !== false;
     add(meta, "span", data.brief?.verdict || c.verdict || "Unknown", valid ? "tag good" : "tag neutral");
@@ -967,7 +969,8 @@ const reports = (() => {
       selected = null;
     }
   }
-  function show(active, id) {
+  function show(active, id, activity = false) {
+    fromActivity = activity;
     clearInterval(timer);
     const seq = ++version;
     if (!active) return;

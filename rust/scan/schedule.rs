@@ -487,13 +487,6 @@ pub(super) fn produce(
                 next_roster_poll = start + Duration::from_secs(1);
                 let roster = mandates::load()?;
                 let enabled_groups = groups(roster.clone())?;
-                if enabled_groups.is_empty() {
-                    if cycles != 0 || timer_mode {
-                        break;
-                    }
-                    next_roster_poll = start + Duration::from_secs(2);
-                    continue;
-                }
                 let active_ids: std::collections::HashSet<String> = roster
                     .iter()
                     .filter(|m| m.enabled)
@@ -501,6 +494,8 @@ pub(super) fn produce(
                     .collect();
                 let active_keys: std::collections::HashSet<String> =
                     enabled_groups.into_iter().map(|g| g.key).collect();
+                // Poll an empty roster too. Clear inactive deadlines and polling
+                // gaps so resuming cannot backfill a slot missed while paused.
                 let due = cadence.due(
                     roster,
                     start,
@@ -512,6 +507,13 @@ pub(super) fn produce(
                 if !timer_mode && cycles == 0 && cadence.slots != published {
                     forecast::publish(&cadence.slots, start, wall);
                     published.clone_from(&cadence.slots);
+                }
+                if active_ids.is_empty() {
+                    if cycles != 0 || timer_mode {
+                        break;
+                    }
+                    next_roster_poll = start + Duration::from_secs(2);
+                    continue;
                 }
                 if due.is_empty() {
                     if (timer_mode || cycles != 0)
@@ -842,6 +844,32 @@ mod tests {
         assert_eq!(due(&mut restarted, 7, 8, 0, 0), 0);
         assert_eq!(due(&mut restarted, 8, 8, 0, 5), 1);
         assert_eq!(due(&mut Cadence::default(), 8, 8, 1, 0), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn resuming_after_all_projects_pause_skips_calendar_slots_during_the_pause() -> Result<()> {
+        use chrono::TimeZone;
+        let mut task = crate::templates::market_starter(0)?;
+        task.settings.calendar = Some(crate::calendar::Calendar {
+            days: vec![5],
+            times: vec!["08:00".into(), "08:03".into()],
+        });
+        let mut cadence = Cadence::default();
+        let mut poll = |enabled, h, m| {
+            task.enabled = enabled;
+            let wall = chrono::Local
+                .with_ymd_and_hms(2026, 6, 5, h, m, 0)
+                .unwrap()
+                .timestamp();
+            cadence
+                .due(vec![task.clone()], Instant::now(), wall, None, None, true)
+                .len()
+        };
+        assert_eq!(poll(true, 7, 59), 0);
+        assert_eq!(poll(false, 8, 0), 0);
+        assert_eq!(poll(true, 8, 2), 0);
+        assert_eq!(poll(true, 8, 3), 1);
         Ok(())
     }
 

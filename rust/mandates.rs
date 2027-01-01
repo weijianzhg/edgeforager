@@ -557,7 +557,17 @@ fn save_with_template(
         }
         "feeds" => {
             let s: Settings = serde_json::from_value(data["settings"].clone())?;
-            s.plan("", true)?;
+            // The manual schedule editor saves through this route too. Keep
+            // title-only projects editable without weakening execution checks.
+            if !primary
+                && !list[index].enabled
+                && list[index].settings.unconfigured()
+                && s.unconfigured()
+            {
+                s.validate_project(true)?;
+            } else {
+                s.plan("", true)?;
+            }
             if s.calendar != list[index].settings.calendar
                 && let Some(c) = &s.calendar
             {

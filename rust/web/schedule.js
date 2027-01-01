@@ -32,8 +32,19 @@ function scheduleLabel(s) {
   return s.calendar ? dayLabel(s.calendar.days) + " at " + s.calendar.times.join(", ") :
     "Every " + duration(s.interval);
 }
+
+function scheduleValues(saved, fields, calendar) {
+  // Clock schedules hide the interval fields. Keep their saved values on
+  // load, reset and time edits, even for calendars created outside this form.
+  const retention_days = fields.retention_days.valueAsNumber;
+  if (calendar) {
+    const {interval, news_interval} = saved.calendar ? saved : {interval:86400, news_interval:86400};
+    return {interval, news_interval, retention_days, calendar};
+  }
+  return {interval:fields.interval.valueAsNumber, news_interval:fields.news_interval.valueAsNumber, retention_days, calendar};
+}
+
 function projectScheduleLabel({enabled, settings}) {
-  if (!settings.markets.length && !settings.plugins?.length) return "Not set";
   if (!enabled) return "Paused";
   if (!settings.calendar) return scheduleLabel(settings);
   const {days, times} = settings.calendar;
