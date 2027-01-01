@@ -72,3 +72,31 @@ test("events in the same second stay outside a later overlap", () => {
   assert.equal(rows[1].start, 1050);
   assert.equal(rows[1].lanes.get("A").events[0].at, 2000);
 });
+
+test("an event with no matching session splits an overlap without adding a lane", () => {
+  const events = [
+    { lane: "A", at: 2800 },
+    { lane: "C", at: 3000 },
+    { lane: "B", at: 3400 },
+  ];
+  const rows = timelineGroups(events, sessions);
+  assert.equal(rows.length, 3);
+  const [before, standalone, after] = rows;
+  assert.equal(standalone.event, events[1]);
+  assert.equal(standalone.lanes, undefined);
+  for (const group of [before, after]) {
+    assert.equal(group.event, undefined);
+    assert.equal(group.start, 2500);
+    assert.equal(group.end, 5000);
+    assert.equal(group.lanes.size, 2);
+    assert(group.lanes.has("A"));
+    assert(group.lanes.has("B"));
+    assert(!group.lanes.has("C"));
+  }
+  assert.equal(before.lanes.get("A").events.length, 1);
+  assert.equal(before.lanes.get("A").events[0], events[0]);
+  assert.equal(before.lanes.get("B").events.length, 0);
+  assert.equal(after.lanes.get("A").events.length, 0);
+  assert.equal(after.lanes.get("B").events.length, 1);
+  assert.equal(after.lanes.get("B").events[0], events[2]);
+});
