@@ -507,7 +507,7 @@ pub fn summary() -> Result<Value> {
         &profile()?["notifications"],
     )?))
 }
-fn preferences_lock() -> Result<fs::File> {
+pub(crate) fn preferences_lock() -> Result<fs::File> {
     let lock = fs::File::options()
         .create(true)
         .append(true)

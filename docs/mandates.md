@@ -31,17 +31,17 @@ edgeforager mandates install inflation-surprises
 edgeforager dashboard
 ```
 
-**Installation creates a paused copy.** In **Mandates**, select **Inflation surprises and bond prices**. Review **Instructions**, **Data feeds** and **Scan schedule**. Check **Profile settings → Alerts** for the destination of any future notifications. Select **Enable mandate** only when ready. A running watcher can start checking it on its next cycle. Otherwise choose **Start research** under **Findings**. Use `edgeforager watch --dry-run` to inspect all enabled public plans without contacting providers.
+**Installation creates a paused copy.** In **Projects**, select **Inflation surprises and bond prices**. Review **Instructions**, **Data feeds** and **Scan schedule**. Check **Profile settings → Alerts** for the destination of any future notifications. Select **Enable schedule** only when ready. A running watcher can start checking it on its next cycle. Otherwise choose **Start research** under **Activity**. Use `edgeforager watch --dry-run` to inspect all enabled public plans without contacting providers.
 
 The question, method and invalidation text become private instructions. Author, licence and example output stay in the template. The example output never goes to the analyst. Your existing model, history retention, working hours and notification settings still apply. Installing a duplicate name fails without replacing the existing research. Edit, pause or remove a copy in the dashboard. Changing its source file has no effect on an installed copy.
 
-Fresh setup offers Polymarket and Kalshi (model-free) alongside Market Insights (which uses your configured chat model; if you skip model selection during setup, Market Insights is installed paused until you add a model). To add Market Insights to an older profile, run `edgeforager mandates install market-insights`, enable the copy, then choose **Start research** under **Findings**. Open **Market Insights** and select **Live**.
+Fresh setup offers Polymarket and Kalshi (model-free) alongside Market Insights (which uses your configured chat model; if you skip model selection during setup, Market Insights is installed paused until you add a model). To add Market Insights to an older profile, run `edgeforager mandates install market-insights`, enable the copy, then choose **Start research** under **Activity**. Open **Market Insights** and select **Live**.
 
 Live scans use OpenShell. Polymarket and Kalshi price alerts run without a model. Market Insights, quote and Base research use your configured [model](private-model.md). A hosted model can receive your private instructions and evidence and incur charges. Providers can see public inputs, your IP address and request timing. If FRED is disabled, installation of the inflation example stops. Provider access governs connector actions such as FRED. The built-in Yahoo quote feed operates separately and stays available if you disable the Yahoo connector. Review [provider access](sources.md#choose-data-providers) or select another template.
 
 ## Mandate-guided Market Insights review
 
-Write what warrants an interruption, what to keep watching and what would make the finding routine. Choose the feeds and scan interval as usual. For example, “Tell me when activity in bank shares stands out against the same time on prior days, with consistent moves across related shares. Keep isolated volume spikes on watch.” Make a copy to change a built-in mandate. Built-in Market Insights instructions follow the installed version.
+Write what warrants an interruption, what to keep watching and what would make the finding routine. Choose the feeds and scan interval as usual. For example, “Tell me when activity in bank shares stands out against the same time on prior days, with consistent moves across related shares. Keep isolated volume spikes on watch.” Edit Market Insights directly in **Instructions**. Your edits survive updates. **Profile settings → Default projects** restores the bundled versions of both defaults.
 
 Market Insights uses your profile's configured chat model (`active_chat_model`) through the same local or hosted model workflow as other research mandates. No separate model environment variable is needed for `edgeforager watch`. For managed local models, each review requests a direct JSON answer and uses the model’s configured output limit (2,048 tokens for the bundled local presets). Other research tasks keep their usual reasoning settings. An incomplete response never triggers an alert.
 
@@ -50,7 +50,7 @@ Market Insights uses your profile's configured chat model (`active_chat_model`) 
 
 The model ranks findings by citing fields from the scan. Code checks references and supplies the values. This is a judgment call and the reviewer can be wrong. Watch items stay quiet. Invalid citations are discarded. If no model is configured or the model is unavailable, notifications are withheld and a status is surfaced in the run history.
 
-**Findings → For review** shows the last 24 hours of Polymarket and Kalshi price movements and Market Insights AI alerts alongside saved research reviews. Each price move has its own entry, even when Telegram groups several in one message. The mandate filter applies to all three. **Ranked findings** scores research decisions only.
+**Findings** shows the last 24 hours of Polymarket and Kalshi price movements and Market Insights AI alerts alongside saved research reviews. Each price move has its own entry, even when Telegram groups several in one message. The mandate filter applies to all three. **Ranked findings** scores research decisions only.
 
 ### Compare a frozen day with the rules
 

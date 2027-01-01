@@ -7,11 +7,23 @@ use serde_json::{Value as V, json};
 use std::fs::File;
 
 pub const PRIMARY: &str = "default";
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Starter {
+    PriceMonitor,
+    MarketInsights,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mandate {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub built_in: bool,
+    // Older profiles only had built_in. Record the original template before
+    // the first edit so a rename or a change of feeds never changes its identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) starter: Option<Starter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::templates::agent::Binding>,
     pub id: String,
@@ -21,15 +33,33 @@ pub struct Mandate {
     pub settings: Settings,
 }
 impl Mandate {
+    fn origin(&self) -> Option<Starter> {
+        if !self.built_in {
+            return None;
+        }
+        self.starter.or_else(|| {
+            if self.settings.market_insights() {
+                Some(Starter::MarketInsights)
+            } else if self.settings.extras.iter().any(|x| x == "event-moves") {
+                Some(Starter::PriceMonitor)
+            } else {
+                None
+            }
+        })
+    }
+
     pub(crate) fn relative_rule(&self) -> Option<i64> {
         self.agent.as_ref()?.trails_bps
     }
     fn model_free(&self) -> bool {
         self.relative_rule().is_some() || self.settings.model_free()
     }
-    pub(crate) fn accepts_files(&self) -> bool {
-        !self.built_in
+    // Every project can store attachments. Only a local research scan can
+    // receive a snapshot of them, never a public or conversation-bound job.
+    pub(crate) fn uses_private_files(&self) -> bool {
+        (!self.built_in || self.starter.is_some())
             && self.agent.is_none()
+            && !self.settings.briefing
             && !self.model_free()
             && !self.settings.market_insights()
     }
@@ -39,9 +69,9 @@ impl Mandate {
     // A private question or name is never an outbound message title. The
     // fallback stays stable across edits, pauses, reordering and restarts.
     pub(crate) fn alert_label(&self) -> String {
-        if self.built_in && self.settings.market_insights() {
+        if self.origin() == Some(Starter::MarketInsights) {
             "Market Insights".into()
-        } else if self.built_in && self.settings.extras.iter().any(|x| x == "event-moves") {
+        } else if self.origin() == Some(Starter::PriceMonitor) {
             "Polymarket & Kalshi".into()
         } else if self.id == PRIMARY {
             "Main research".into()
@@ -53,6 +83,8 @@ impl Mandate {
         let mut v = json!(self);
         v["revision"] = json!(self.revision());
         v["alert_label"] = json!(self.alert_label());
+        v["accepts_files"] = json!(true);
+        v["uses_private_files"] = json!(self.uses_private_files());
         v
     }
     pub fn for_analysis(&self, base: &V) -> V {
@@ -68,12 +100,13 @@ impl Mandate {
         self.settings.retention_days = main.retention_days;
     }
     fn inherit_schedule(&mut self, main: &Settings) {
+        self.settings.calendar = main.calendar.clone();
         self.settings.interval = main.interval;
         self.settings.news_interval = main.news_interval;
         self.settings.retention_days = main.retention_days;
     }
 }
-fn lock() -> Result<File> {
+pub(crate) fn lock() -> Result<File> {
     let file = File::options()
         .create(true)
         .append(true)
@@ -81,22 +114,28 @@ fn lock() -> Result<File> {
     file.lock()?;
     Ok(file)
 }
-/// Setup owns the two built-ins. User-created copies have independent settings.
-pub fn initialize_starter(mut profile: V, main: &Settings) -> Result<()> {
-    use crate::starter;
-    let _guard = lock()?;
-    ensure!(starter::fresh(&home())?, "Setup changed. Run setup again.");
+fn starters(retention_days: u64) -> Result<[Mandate; 2]> {
     let example = Mandate {
         agent: None,
         built_in: true,
+        starter: Some(Starter::PriceMonitor),
         id: uuid::Uuid::new_v4().simple().to_string(),
-        name: starter::NAME.into(),
+        name: crate::starter::NAME.into(),
         enabled: true,
         question: "Watch open politics, elections, geopolitics, AI and economic contracts on Polymarket and Kalshi. Flag a relative rise or fall over 15% between successive YES prices for the same contract on the same venue. Both prices must be at least 10¢ and below 90¢. Require at least $100 at each fresh best ask (YES and NO) before fees. Show prices, UTC times, liquidity and the market link. Include a relevant headline from the past 24 hours or venue background when available. Do not infer a cause or recommend a trade.".into(),
-        settings: starter::settings(main.retention_days),
+        settings: crate::starter::settings(retention_days),
     };
     example.settings.plan("", true)?;
-    let mut insights = crate::templates::market_starter(main.retention_days)?;
+    Ok([example, crate::templates::market_starter(retention_days)?])
+}
+
+pub fn initialize_starter(mut profile: V, main: &Settings) -> Result<()> {
+    let _guard = lock()?;
+    ensure!(
+        crate::starter::fresh(&home())?,
+        "Setup changed. Run setup again."
+    );
+    let [example, mut insights] = starters(main.retention_days)?;
     insights.enabled = profile["active_chat_model"].is_string();
     profile["mandate_enabled"] = json!(false);
     main.save()?;
@@ -112,18 +151,20 @@ pub(crate) fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
         vec![]
     };
     for m in &mut extra {
-        // Bundled mandates follow the installed version. Leave user copies alone.
-        if m.built_in && m.settings.market_insights() {
-            m.question = crate::templates::market_instructions()?;
-        }
         m.shared_retention(&main);
-        m.settings.validate()?;
+        m.settings.validate_project(!m.enabled)?;
+    }
+    // The CLI keeps its collection and profile settings even when its
+    // legacy project was deleted. Never promote an unrelated project.
+    if p["mandate_deleted"] == true {
+        return Ok(extra);
     }
     extra.insert(
         0,
         Mandate {
             agent: None,
             built_in: false,
+            starter: None,
             id: PRIMARY.into(),
             name: p["mandate_name"].as_str().unwrap_or("Main research").into(),
             enabled: p["mandate_enabled"].as_bool().unwrap_or(true),
@@ -195,44 +236,179 @@ pub(crate) fn install_bound(
         home().join("profile.json").is_file(),
         "Run edgeforager setup before installing a mandate."
     );
-    let revision = load()?[0].revision();
+    let roster = load()?;
+    let source = roster.first();
     save_with_template(
         &json!({
-            "action": "create", "from": PRIMARY, "revision": revision,
+            "action": "create", "from": source.map(|m| &m.id), "revision": source.map(Mandate::revision),
             "name": name, "question": question
         }),
         Some((settings, binding)),
+        false,
     )
 }
 
 pub fn save(data: &V) -> Result<V> {
-    save_with_template(data, None)
+    if data["action"] == "configure" {
+        let settings: Settings = serde_json::from_value(data["settings"].clone())?;
+        ensure!(!settings.unconfigured(), "Choose project feeds first.");
+        crate::sources::scheduled::check_access(&settings.plugins)?;
+        return save_with_template(data, Some((settings, None)), false);
+    }
+    save_with_template(data, None, false)
+}
+
+/// Approve a schedule on an existing, paused project in one roster write.
+/// Never create a second project from a chat turn.
+pub(crate) fn schedule(data: &V) -> Result<V> {
+    ensure!(
+        data["action"] == "activate",
+        "Choose a project before scheduling."
+    );
+    let settings: Settings = serde_json::from_value(data["settings"].clone())?;
+    ensure!(
+        (60..=86400).contains(&settings.interval),
+        "Choose an interval of one minute to 24 hours."
+    );
+    if let Some(c) = &settings.calendar {
+        c.check_hours()?;
+    }
+    crate::sources::scheduled::check_access(&settings.plugins)?;
+    let mut edit = data.clone();
+    edit["action"] = json!("edit");
+    save_with_template(&edit, Some((settings, None)), true)
+}
+
+/// Keep identity, enabled state and attachments. The revision and write
+/// share the same roster lock as the manual project editor.
+pub(crate) fn update_schedule(data: &V) -> Result<V> {
+    let settings: Settings = serde_json::from_value(data["settings"].clone())?;
+    if let Some(c) = &settings.calendar {
+        c.check_hours()?;
+    }
+    crate::sources::scheduled::check_access(&settings.plugins)?;
+    let mut edit = data.clone();
+    edit["action"] = json!("edit");
+    save_with_template(&edit, Some((settings, None)), false)
+}
+
+// The CLI primary is stored in profile.json and collection.json. All
+// other projects are replaced together in one atomic write.
+fn save_projects(list: &[Mandate]) -> Result<()> {
+    let projects = list.iter().filter(|m| m.id != PRIMARY).collect::<Vec<_>>();
+    save_json(home().join("mandates.json"), &json!(projects))
+}
+
+fn reset_defaults(data: &V, mut list: Vec<Mandate>, retention_days: u64) -> Result<V> {
+    ensure!(
+        data["revisions"] == json!(list.iter().map(Mandate::revision).collect::<Vec<_>>()),
+        "Projects changed. Review the defaults again."
+    );
+    let mut names = list
+        .iter()
+        .filter(|m| m.origin().is_none())
+        .map(|m| m.name.to_lowercase())
+        .collect::<std::collections::HashSet<_>>();
+    for mut fresh in starters(retention_days)? {
+        let base = fresh.name.clone();
+        let mut n = 1;
+        while !names.insert(fresh.name.to_lowercase()) {
+            n += 1;
+            fresh.name = format!("{base} ({n})");
+        }
+        if let Some(existing) = list.iter_mut().find(|m| m.origin() == fresh.starter) {
+            // Retain attachments, reports and the user's pause choice.
+            fresh.id.clone_from(&existing.id);
+            fresh.enabled = existing.enabled;
+            *existing = fresh;
+        } else {
+            // Restoring a deleted project never starts new public collection.
+            fresh.enabled = false;
+            list.push(fresh);
+        }
+    }
+    save_projects(&list)?;
+    Ok(list
+        .iter()
+        .find(|m| m.origin() == Some(Starter::PriceMonitor))
+        .context("Missing restored price monitor")?
+        .view())
 }
 
 fn save_with_template(
     data: &V,
     template: Option<(Settings, Option<crate::templates::agent::Binding>)>,
+    approved_schedule: bool,
 ) -> Result<V> {
     let _guard = lock()?;
     let mut p = profile()?;
-    let mut list = entries(&p, Settings::load()?)?;
-    let action = data["action"].as_str().context("Choose an action")?;
-    let index = if action == "create" {
-        // New work starts paused, even when it copies an active feed list.
-        let source = list
-            .iter()
-            .find(|m| m.id == data["from"])
-            .context("Select a source mandate")?;
+    let main = Settings::load()?;
+    let mut list = entries(&p, main.clone())?;
+    if data["action"] == "reset_defaults" {
+        return reset_defaults(data, list, main.retention_days);
+    }
+    if approved_schedule {
         ensure!(
-            source.revision() == data["revision"],
-            "The source changed. Reload and try again."
+            data["model"] == crate::team::chat(&p)?,
+            "Model changed. Review the schedule again."
         );
-        let mut m = source.clone();
-        m.built_in = false;
-        m.agent = None;
-        m.id = uuid::Uuid::new_v4().simple().to_string();
-        m.enabled = false;
-        list.push(m);
+        let active: Vec<_> = list
+            .iter()
+            .filter(|m| m.enabled)
+            .map(|m| m.revision())
+            .collect();
+        ensure!(
+            json!(active) == data["active"],
+            "Enabled projects changed. Review the schedule again."
+        );
+    }
+    let action = data["action"].as_str().context("Choose an action")?;
+    let updating_schedule = action == "edit" && template.is_some();
+    let index = if action == "create" {
+        let copied = if list.is_empty() {
+            ensure!(
+                data["from"].is_null()
+                    && data["revision"].is_null()
+                    && (data["blank"] == true || template.is_some()),
+                "The source changed. Reload and try again."
+            );
+            None
+        } else {
+            let source = list
+                .iter()
+                .find(|m| m.id == data["from"])
+                .context("Select a source project")?;
+            ensure!(
+                source.revision() == data["revision"],
+                "The source changed. Reload and try again."
+            );
+            (data["blank"] != true).then(|| source.settings.clone())
+        };
+        let settings = if let Some(s) = copied {
+            s
+        } else {
+            let mut s = Settings::defaults()?;
+            s.markets.clear();
+            s.stocks.clear();
+            s.commodities.clear();
+            s.base_status = false;
+            s.hacker_news = false;
+            s.retention_days = main.retention_days;
+            s.validate_project(true)?;
+            s
+        };
+        // Copies inherit only the requested settings, never the source's
+        // template identity, external conversation or enabled state.
+        list.push(Mandate {
+            id: uuid::Uuid::new_v4().simple().to_string(),
+            name: String::new(),
+            question: String::new(),
+            built_in: false,
+            starter: None,
+            agent: None,
+            enabled: false,
+            settings,
+        });
         list.len() - 1
     } else {
         let i = list
@@ -243,20 +419,42 @@ fn save_with_template(
             list[i].revision() == data["revision"],
             "This mandate changed. Reload before editing."
         );
-        ensure!(
-            !list[i].built_in || action == "enable",
-            "Built-in mandates can only be paused or enabled. Make a copy to customize one."
-        );
-        ensure!(
-            list[i].agent.is_none() || matches!(action, "enable" | "delete"),
-            "Agent mandates are bound to an approved plan. Pause this one and create a new plan in the original conversation."
-        );
+        if list[i].agent.is_some() && !matches!(action, "enable" | "delete") {
+            ensure!(
+                data["detach_agent"] == true
+                    && template.is_none()
+                    && matches!(action, "edit" | "feeds"),
+                "Confirm that editing will pause this project and disconnect the original agent conversation."
+            );
+            list[i].agent = None;
+            list[i].enabled = false;
+        }
+        if matches!(action, "edit" | "feeds" | "configure") {
+            list[i].starter = list[i].origin();
+        }
         i
     };
+    let primary = list[index].id == PRIMARY;
+    if approved_schedule {
+        ensure!(
+            !primary && !list[index].enabled,
+            "Select a paused project to enable."
+        );
+        list[index].enabled = true;
+    }
     match action {
-        "create" | "edit" => {
+        "create" | "edit" | "configure" => {
+            if action == "configure" {
+                ensure!(
+                    !primary && !list[index].enabled && list[index].settings.unconfigured(),
+                    "This project already has feeds. Review changes in Data feeds."
+                );
+            }
             let name = data["name"].as_str().unwrap_or("").trim();
-            let q = data["question"].as_str().unwrap_or("").trim();
+            let q = data["question"]
+                .as_str()
+                .context("Expected project instructions")?
+                .trim();
             ensure!(
                 !name.is_empty()
                     && name.chars().count() <= 80
@@ -268,16 +466,33 @@ fn save_with_template(
                     .iter()
                     .enumerate()
                     .any(|(i, m)| i != index && m.name.to_lowercase() == name.to_lowercase()),
-                "Choose a unique mandate name."
+                "A project already has this name. Choose a different name."
             );
             ensure!(
-                !q.is_empty() && q.len() <= 4096,
-                "Write between 1 and 4096 bytes of instructions."
+                (!list[index].enabled || !q.is_empty()) && q.len() <= 4096,
+                "Scheduled projects need 1 to 4096 bytes of instructions."
             );
             if let Some((mut settings, binding)) = template {
                 list[index].agent = binding;
-                settings.retention_days = list[0].settings.retention_days;
-                settings.plan("", true)?;
+                if action == "configure" {
+                    settings.interval = list[index].settings.interval;
+                    settings.news_interval = list[index].settings.news_interval;
+                    settings.calendar.clone_from(&list[index].settings.calendar);
+                    settings.briefing = list[index].settings.briefing;
+                }
+                settings.retention_days = main.retention_days;
+                if settings.unconfigured() && !list[index].enabled && updating_schedule {
+                    settings.validate_project(true)?;
+                } else {
+                    settings.plan("", true)?;
+                }
+                if primary && (list[index].name != name || list[index].question != q) {
+                    // A combined change would need two independent file writes.
+                    ensure!(
+                        json!(settings) == json!(main),
+                        "Save the main project's text and schedule separately."
+                    );
+                }
                 list[index].settings = settings;
             } else if action == "create"
                 && data.get("plugins").is_some()
@@ -290,7 +505,7 @@ fn save_with_template(
                 settings.plugins = serde_json::from_value(data["plugins"].clone())?;
                 settings.interval = list[index].settings.interval;
                 settings.news_interval = list[index].settings.news_interval;
-                settings.retention_days = list[0].settings.retention_days;
+                settings.retention_days = main.retention_days;
                 settings.plan("", true)?;
                 list[index].settings = settings;
             } else if action == "create" && data["suggest_feeds"] == true {
@@ -309,8 +524,7 @@ fn save_with_template(
                 if identified {
                     let mut plan = crate::evidence::suggest(q, &empty, &V::Null)?;
                     list[index].settings = serde_json::from_value(plan["settings"].take())?;
-                    let shared = list[0].settings.clone();
-                    list[index].inherit_schedule(&shared);
+                    list[index].inherit_schedule(&main);
                 }
             }
             if action == "create" {
@@ -330,6 +544,11 @@ fn save_with_template(
                         "Pause the existing conversation watch first."
                     );
                 }
+                ensure!(
+                    !list[index].question.trim().is_empty(),
+                    "Add instructions before enabling this schedule."
+                );
+                list[index].settings.plan("", true)?;
                 crate::sources::scheduled::check_access(&list[index].settings.plugins)?;
             }
             list[index].enabled = data["enabled"]
@@ -338,26 +557,45 @@ fn save_with_template(
         }
         "feeds" => {
             let s: Settings = serde_json::from_value(data["settings"].clone())?;
-            s.plan("", true)?;
-            crate::sources::scheduled::check_access(&s.plugins)?;
-            if index > 0 {
-                let root = &list[0].settings;
-                ensure!(
-                    s.retention_days == root.retention_days,
-                    "Change public history retention on the default mandate."
-                );
+            // The manual schedule editor saves through this route too. Keep
+            // title-only projects editable without weakening execution checks.
+            if !primary
+                && !list[index].enabled
+                && list[index].settings.unconfigured()
+                && s.unconfigured()
+            {
+                s.validate_project(true)?;
+            } else {
+                s.plan("", true)?;
             }
+            if s.calendar != list[index].settings.calendar
+                && let Some(c) = &s.calendar
+            {
+                c.check_hours()?;
+            }
+            crate::sources::scheduled::check_access(&s.plugins)?;
+            ensure!(
+                primary || s.retention_days == main.retention_days,
+                "Public history retention is shared across projects."
+            );
             list[index].settings = s;
         }
         "delete" => {
-            ensure!(index != 0, "The default mandate can be paused or renamed.");
             list.remove(index);
         }
         _ => anyhow::bail!("Unknown mandate operation"),
     }
-    if index == 0 {
-        let m = &list[0];
-        if action == "feeds" {
+    if !primary {
+        save_projects(&list)?;
+    } else if action == "delete" {
+        p["mandate_deleted"] = json!(true);
+        p["mandate_enabled"] = json!(false);
+        p["research_mandate"] = json!("");
+        p.as_object_mut().unwrap().remove("mandate_name");
+        save_json(home().join("profile.json"), &p)?;
+    } else {
+        let m = &list[index];
+        if action == "feeds" || (updating_schedule && json!(m.settings) != json!(main)) {
             m.settings.save()?
         } else {
             p["research_mandate"] = json!(m.question);
@@ -365,14 +603,17 @@ fn save_with_template(
             p["mandate_enabled"] = json!(m.enabled);
             save_json(home().join("profile.json"), &p)?;
         }
-    } else {
-        save_json(home().join("mandates.json"), &json!(&list[1..]))?;
     }
     if action == "delete" {
         crate::files::delete_mandate(data["id"].as_str().context("Missing mandate ID")?)?;
     }
-    let selected = if action == "delete" { 0 } else { index };
-    Ok(list[selected].view())
+    // After removing a project, its successor occupies the same slot.
+    // At the end of the list, select the preceding project if one remains.
+    let selected = index.min(list.len().saturating_sub(1));
+    Ok(list
+        .get(selected)
+        .map(Mandate::view)
+        .unwrap_or_else(|| json!({})))
 }
 
 #[cfg(test)]
@@ -385,6 +626,7 @@ mod tests {
         Mandate {
             agent: None,
             built_in: false,
+            starter: None,
             id: id.into(),
             name: format!("Mandate {id}"),
             enabled,

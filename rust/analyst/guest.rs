@@ -176,10 +176,13 @@ fn run() -> Result<()> {
     let timeout = job["timeout"].as_u64().context("Missing timeout")?;
     let role = job["role"].as_str().context("Unknown agent role")?;
     ensure!(
-        matches!(role, "analyst" | "research" | "documents" | "validator"),
+        matches!(
+            role,
+            "analyst" | "research" | "documents" | "validator" | "project"
+        ),
         "Unexpected role"
     );
-    if local && role != "validator" {
+    if local && !matches!(role, "validator" | "project") {
         fs::write(
             HELPER_FILE,
             serde_json::to_vec(&json!({"config":cfg,"deadline":crate::now()+timeout as i64}))?,
@@ -368,6 +371,11 @@ pub(crate) fn overview_instruments(snap: &V) -> V {
     rows
 }
 
+/// The same read-only evidence projection backs scheduled and interactive answers.
+pub(crate) fn market_overview(snap: &V) -> V {
+    json!({"snapshot_id":snap["snapshot_id"],"asset_class":snap["asset_class"],"block_or_ts":snap["block"],"observed_utc":snap["observed_utc"],"instruments":overview_instruments(snap),"feed_errors":snap["feed_errors"],"coverage":crate::evidence::summary(snap),"untrusted_headlines":crate::evidence::headlines(snap),"basis_checks":snap["reference_comparisons"],"first_seen_utc":snap["first_seen_utc"],"dex_calc":snap["deterministic_calc"]})
+}
+
 fn overview_score(mut a: V) -> V {
     if let Some(rows) = a["ranked_universe"].as_array_mut() {
         for r in rows {
@@ -413,9 +421,7 @@ fn tools(args: &[String]) -> Result<()> {
             "read_oms" => staged("private_oms")?,
             "recall_lessons" => staged("lessons")?,
             "read_supplement" => compact_supplement(&snap["supplement"]),
-            "market_overview" => {
-                json!({"snapshot_id":snap["snapshot_id"],"asset_class":snap["asset_class"],"block_or_ts":snap["block"],"observed_utc":snap["observed_utc"],"instruments":overview_instruments(&snap),"feed_errors":snap["feed_errors"],"coverage":crate::evidence::summary(&snap),"untrusted_headlines":crate::evidence::headlines(&snap),"basis_checks":snap["reference_comparisons"],"first_seen_utc":snap["first_seen_utc"],"dex_calc":snap["deterministic_calc"]})
-            }
+            "market_overview" => market_overview(&snap),
             "compare_sizes" => {
                 json!({"snapshot_id":snap["snapshot_id"],"block":snap["block"],"observed_utc":snap["observed_utc"],"route":snap["deterministic_calc"]["route"],"sizes":snap["deterministic_calc"]["sizes"]})
             }

@@ -14,6 +14,8 @@ pub enum ScanPhase {
     Reviewing { agent: usize, agents: usize },
     Finishing,
     Prices,
+    Insights,
+    Briefing,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -239,8 +241,10 @@ mod tests {
         assert_eq!((active.collectors, active.scans), (2, 2));
         assert_eq!(active.jobs.len(), 3);
         assert!(!json!(active.jobs).to_string().contains("private"));
-        drop(extra);
-        drop(old);
+        // Parallel tests can briefly inherit these file descriptions at fork.
+        // Release the test locks explicitly before checking inactive markers.
+        extra.unlock()?;
+        old.unlock()?;
         let active = snapshot(path)?;
         assert_eq!((active.collectors, active.scans), (1, 1));
         Ok(())

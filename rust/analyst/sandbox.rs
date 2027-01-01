@@ -185,13 +185,52 @@ fn openclaw_release_matches_vm_wsl_and_ec2() {
     assert!(ec2.contains(r#"-g "openclaw@$openclaw_version""#));
 }
 
-pub(super) struct Sandbox {
+// A prepared turn has a new, disposable workspace and only the static role
+// instructions. Until the host binds a request it has no project or model data.
+struct Started {
+    session: String,
+    proc: Turn,
+    start: Instant,
+    job: V,
+}
+
+impl Started {
+    fn expired(&mut self, ttl: Duration) -> bool {
+        self.start.elapsed() >= ttl || !matches!(self.proc.0.try_wait(), Ok(None))
+    }
+}
+
+#[test]
+fn prepared_turn_must_still_be_running_and_fresh_after_collection() -> Result<()> {
+    let mut turn = Started {
+        session: String::new(),
+        proc: Turn(Command::new("sleep").arg("60").spawn()?),
+        start: Instant::now(),
+        job: V::Null,
+    };
+    let ttl = Duration::from_secs(45);
+    assert!(!turn.expired(ttl));
+    assert!(turn.expired(Duration::ZERO));
+    turn.proc.0.kill()?;
+    turn.proc.0.wait()?;
+    assert!(turn.expired(ttl));
+    Ok(())
+}
+
+pub(crate) struct Sandbox {
+    prepared: std::sync::Mutex<Option<Started>>,
+    pub(super) progress: Option<ProjectProgress>,
+    pub(super) project_schema: Option<V>,
     pub name: String,
     pub(super) has_files: bool,
     pub(super) review: Option<review::Review>,
 }
 impl Drop for Sandbox {
     fn drop(&mut self) {
+        self.prepared
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
         if !self.name.is_empty() && shell(&["sandbox", "delete", &self.name]).is_err() {
             eprintln!("Check cleanup of OpenShell sandbox {}", self.name);
         }
@@ -247,6 +286,9 @@ impl Sandbox {
             bail!("OpenShell creation rejected ({})", out.status);
         }
         let sb = Sandbox {
+            prepared: Default::default(),
+            progress: None,
+            project_schema: None,
             name,
             review: None,
             has_files: false,
@@ -372,36 +414,44 @@ impl Sandbox {
         );
         Ok(data)
     }
-    pub fn turn(
-        &self,
-        model: &Model,
-        prompt: &str,
-        role: &str,
-        timeout: u64,
-        verify: bool,
-        mut active: Option<&mut Marker>,
-    ) -> Result<V> {
-        model.check()?;
-        ensure!(
-            (1..=MAX_TURN_SECONDS).contains(&timeout),
-            "Invalid agent timeout"
-        );
-        let session = Uuid::new_v4().to_string();
-        let mut cfg = config(&model.spec, model.provider());
+    pub(crate) fn prepare_project(spec: &V, prompt: &str) -> Result<Self> {
+        let mut sb = Self::create()?;
+        if spec["backend"] == "llama-server" {
+            let turn = sb.start(Self::job(spec, "edgeforager-local", prompt, "project", 180))?;
+            *sb.prepared.get_mut().unwrap() = Some(turn);
+        }
+        Ok(sb)
+    }
+
+    pub(crate) fn preparation_expired(&self, ttl: Duration) -> bool {
+        self.prepared
+            .lock()
+            .unwrap()
+            .as_mut()
+            .is_some_and(|turn| turn.expired(ttl))
+    }
+
+    fn job(spec: &V, provider: &str, prompt: &str, role: &str, timeout: u64) -> V {
+        let mut cfg = config(spec, provider);
         // Only a private document study may opt a trusted loopback model into
         // inline images. The independent reviewer and normal scans stay text-only.
-        let vision = role == "documents"
-            && model.spec["backend"] == "external-openai"
-            && model.spec["vision"] == true;
+        let vision =
+            role == "documents" && spec["backend"] == "external-openai" && spec["vision"] == true;
         if vision {
-            cfg["models"]["providers"][model.provider()]["models"][0]["input"] =
-                json!(["text", "image"]);
+            cfg["models"]["providers"][provider]["models"][0]["input"] = json!(["text", "image"]);
+        }
+        if role == "project" {
+            cfg["tools"]["allow"] = json!(["read", "exec"]);
         }
         if role == "validator" {
             cfg["tools"]["allow"] = json!(["read"]);
         }
-        let job =
-            json!({"config":cfg,"session":session,"timeout":timeout,"role":role,"prompt":prompt});
+        json!({"config":cfg,"timeout":timeout,"role":role,"prompt":prompt})
+    }
+
+    fn start(&self, job: V) -> Result<Started> {
+        let session = Uuid::new_v4().to_string();
+        let timeout = job["timeout"].as_u64().context("Missing timeout")?;
         let limit = timeout + 45;
         let start = Instant::now();
         let mut proc = Turn(
@@ -422,9 +472,53 @@ impl Sandbox {
                 .stdout(Stdio::piped())
                 .spawn()?,
         );
+        let mut request = job.clone();
+        request["session"] = json!(session);
+        writeln!(proc.0.stdin.as_mut().unwrap(), "{request}")?;
+        Ok(Started {
+            session,
+            proc,
+            start,
+            job,
+        })
+    }
+
+    pub(super) fn turn(
+        &self,
+        model: &Model,
+        prompt: &str,
+        role: &str,
+        timeout: u64,
+        verify: bool,
+        mut active: Option<&mut Marker>,
+    ) -> Result<V> {
+        model.check()?;
+        ensure!(
+            (1..=MAX_TURN_SECONDS).contains(&timeout),
+            "Invalid agent timeout"
+        );
+        let job = Self::job(&model.spec, model.provider(), prompt, role, timeout);
+        let vision = role == "documents"
+            && model.spec["backend"] == "external-openai"
+            && model.spec["vision"] == true;
+        let ready = self.prepared.lock().unwrap().take();
+        let Started {
+            session,
+            mut proc,
+            start,
+            ..
+        } = match ready {
+            Some(mut turn) => {
+                ensure!(
+                    turn.job == job && role == "project" && turn.proc.0.try_wait()?.is_none(),
+                    "Prepared session expired. Send your question again."
+                );
+                turn
+            }
+            None => self.start(job)?,
+        };
         let mut pipe = proc.0.stdin.take().unwrap();
         let mut reader = BufReader::new(proc.0.stdout.take().unwrap());
-        writeln!(pipe, "{job}")?;
         let mut trace = trace::Trace::default();
         let mut helpers = std::collections::HashMap::new();
         let mut completed = 0;
@@ -456,11 +550,39 @@ impl Sandbox {
                         check_chat(&chat)?
                     };
                     // Use greedy decoding for structured verification on managed local models.
-                    if role == "validator" && model.spec["backend"] == "llama-server" {
+                    if matches!(role, "validator" | "project")
+                        && model.spec["backend"] == "llama-server"
+                    {
                         chat["temperature"] = json!(0);
+                        if role == "project" {
+                            direct_answer(&mut chat);
+                            // Project questions have the full input up front. Keep
+                            // room for templates that require a reasoning block.
+                            if let Some(schema) = &self.project_schema {
+                                let fields =
+                                    chat.as_object_mut().context("Invalid project input")?;
+                                fields.remove("tools");
+                                fields.remove("tool_choice");
+                                chat["response_format"] =
+                                    json!({"type":"json_object","schema":schema});
+                            } else {
+                                chat["reasoning_budget_tokens"] = json!(48);
+                            }
+                        }
                     }
-                    if let Some(review) = &self.review {
-                        review_input = Some(review.bind(&mut chat));
+                    if role == "project" {
+                        ensure!(actor == session, "Unexpected project session");
+                        let review = self.review.as_ref().context("Missing project input")?;
+                        review.attach(&mut chat, prompt)?;
+                        review_input = Some("complete");
+                        if let Some(report) = &self.progress {
+                            report("inference", "");
+                        }
+                    } else if let Some(review) = &self.review {
+                        review_input = Some(review.prepare(
+                            &mut chat,
+                            role == "validator" && model.spec["backend"] == "llama-server",
+                        )?);
                     }
                     trace.observe(&chat, actor, role == "research");
                     if verify && completed == 0 {
@@ -473,7 +595,11 @@ impl Sandbox {
                     let requested = Instant::now();
                     // Helper IDs are scoped to the current turn. A repeated
                     // request from the same session keeps the same ordinal.
-                    let request = || turn.request(chat, time, |data, left| model.chat(data, left));
+                    let request = || {
+                        turn.request(chat, time, |data, left| {
+                            model.chat_with_progress(data, left, self.progress.as_ref())
+                        })
+                    };
                     let response = match active.as_deref_mut() {
                         Some(marker) if actor != session => {
                             let next = helpers.len() + 1;
@@ -488,6 +614,9 @@ impl Sandbox {
                         }
                         result => result?,
                     };
+                    if let Some(report) = &self.progress {
+                        report("generated", "");
+                    }
                     trace.complete(requested.elapsed());
                     send_frame(&mut pipe, if stream { "stream" } else { "json" }, &reply)?;
                     completed += 1;
@@ -498,9 +627,10 @@ impl Sandbox {
         let returned = chrono::Utc::now();
         model.check()?;
         check_identity(&raw, &session, model.provider(), &model.spec["alias"])?;
-        let tools = raw["meta"]["toolSummary"]["tools"]
-            .as_array()
-            .context("Missing OpenClaw tool report")?;
+        let tools = reported_tools(
+            &raw["meta"],
+            role == "project" && completed == 1 && review_input == Some("complete"),
+        )?;
         ensure!(
             tools
                 .iter()
@@ -508,9 +638,16 @@ impl Sandbox {
             "OpenClaw reported an unexpected tool in the {role} session"
         );
         ensure!(
-            tools.iter().any(|v| v == "read" || v == "exec"),
+            (role == "project" && review_input == Some("complete"))
+                || tools.iter().any(|v| v == "read" || v == "exec"),
             "OpenClaw recorded no evidence tool in the {role} session"
         );
+        if role == "project" {
+            ensure!(
+                tools.iter().all(|t| t == "read" || t == "exec"),
+                "Unexpected project tool"
+            );
+        }
         if role == "validator" {
             ensure!(
                 tools.iter().all(|t| t == "read"),
@@ -544,6 +681,28 @@ impl Sandbox {
         Ok(result)
     }
 }
+// OpenClaw omits the summary on a direct reply. Only a single request with
+// host-bound project input can finish without a tool receipt.
+fn reported_tools(meta: &V, direct_project: bool) -> Result<&[V]> {
+    if direct_project && meta.get("toolSummary").is_none_or(V::is_null) {
+        return Ok(&[]);
+    }
+    Ok(meta["toolSummary"]["tools"]
+        .as_array()
+        .context("Missing OpenClaw tool report")?)
+}
+
+#[test]
+fn only_direct_project_replies_allow_an_absent_summary() {
+    assert!(reported_tools(&json!({}), true).unwrap().is_empty());
+    assert!(reported_tools(&json!({}), false).is_err());
+    assert!(reported_tools(&json!({"toolSummary":{"tools":"exec"}}), true).is_err());
+    assert_eq!(
+        reported_tools(&json!({"toolSummary":{"tools":["exec"]}}), false).unwrap(),
+        &[json!("exec")]
+    );
+}
+
 // Kill a stalled exec on errors and cancellation before disposing the sandbox.
 struct Turn(Child);
 impl Drop for Turn {

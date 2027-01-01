@@ -10,7 +10,7 @@ let original,
   lead,
   previewVersion = 0;
 let previewTimer, celebration;
-async function request(path, payload) {
+async function request(path, payload, timeout = 10000, progress) {
   const options = payload
     ? {
         method: "POST",
@@ -21,9 +21,25 @@ async function request(path, payload) {
         body: JSON.stringify(payload),
       }
     : {};
-  const response = await fetch(path, { ...options, signal: AbortSignal.timeout(10000) });
-  const data = await response.json();
-  if (!response.ok) throw Error(data.error || "Request failed");
+  if (progress) options.headers.Accept = "application/x-ndjson";
+  options.signal = AbortSignal.timeout(timeout);
+  const response = await fetch(path, options);
+  if (progress && response.ok && response.headers.get("content-type")?.startsWith("application/x-ndjson"))
+    return readChatStream(response.body, progress);
+  let data = await response.json();
+  if (response.ok) return data;
+  // A local restart rotates the session. Retry files once, only on an
+  // explicit pre-dispatch rejection. Keep the original project and revision.
+  if (path !== "/api/files" || response.status !== 400 || !data.expired_session)
+    throw Error(data.error || "Request failed");
+  const page = await fetch("/", {mode:"same-origin", redirect:"error", cache:"no-store", signal:options.signal});
+  const fresh = page.ok && new DOMParser().parseFromString(await page.text(), "text/html")
+    .querySelector("meta[name=session]")?.content;
+  if (!fresh || fresh === options.headers["X-EdgeForager"]) throw Error(data.error);
+  document.querySelector("meta[name=session]").content = options.headers["X-EdgeForager"] = fresh;
+  const retry = await fetch(path, options);
+  data = await retry.json();
+  if (!retry.ok) throw Error(data.error || "Request failed");
   return data;
 }
 function message(text, error = false, savedEditor = "") {
@@ -109,7 +125,7 @@ function alertPanel() {
     $("a-disclosure").textContent = quiet ? "You can still send a manual test." :
       daily ? "One combined daily digest. Market Insights is available in Immediate mode." :
       insights && !market.checked ? "Preview only. Enable Market Insights alerts to receive these messages." :
-      !m?.enabled ? "Preview only. This mandate is paused." :
+      !m?.enabled ? "Preview only. This project is paused." :
       privateOnly ? "Telegram sees the title and timing. Details and counts stay local." :
       "Example only. Telegram receives the title, public market facts and the time.";
   }
@@ -201,7 +217,7 @@ function alertPanel() {
     }
   };
 }
-let runHealth = {}, roster = [], lastChecks = {}, selected, currentModel, hasProfile, needsModel, telegramState, savingMandate = false;
+let runHealth = {}, roster = [], lastChecks = {}, selected, currentModel, researchModel, hasProfile, needsModel, telegramState, savingMandate = false;
 const showAlerts = alertPanel();
 document.addEventListener("click", async (event) => {
   const copy = event.target.closest(".copy-command");
@@ -229,14 +245,14 @@ function hostedCommands() {
   const out = $("aws-commands");
   out.replaceChildren();
   const region = $("aws-region").value.trim();
-  if (!hosted || !/^[a-z0-9-]+$/.test(currentModel)) return;
+  if (!hosted || !/^[a-z0-9-]+$/.test(researchModel)) return;
   if (!/^(?!cn-)[a-z]{2}-[a-z]+-[1-9][0-9]?$/.test(region)) {
     out.textContent = "Enter your AWS region to see the probe and scan commands.";
     return;
   }
   const scan = roster.some(m => m.enabled && m.settings.extras.includes("market-insights"))
-    ? "watch --cycles 1" : "run --live --model " + currentModel;
-  out.append(commandButton("Test model", "models probe " + currentModel + " --bedrock-region " + region),
+    ? "watch --cycles 1" : "run --live --model " + researchModel;
+  out.append(commandButton("Test model", "models probe " + researchModel + " --bedrock-region " + region),
     commandButton("Run one scan", scan + " --bedrock-region " + region));
 }
 $("aws-region").oninput = hostedCommands;
@@ -291,7 +307,7 @@ function firstRun(data) {
     $("welcome-note").textContent = "Watching " + names.join(", ") +
       (data.mandates.some(m => m.enabled && m.settings.plugins?.length)
         ? " when research is running. Provider readings appear here after each scan."
-        : " when research is running. The first scan records prices. Open Profile settings → Alerts for qualifying moves or Mandates to manage your watches.");
+        : " when research is running. The first scan records prices. Open Profile settings → Alerts for qualifying moves or Projects to manage your watches.");
     for (const id of ["quote-tools", "profile-options", "command-note", "aws-guide"]) $(id).hidden = true;
     $("welcome-phone").hidden = !hasProfile;
     $("first-commands").replaceChildren(commandButton("Check once", "watch --cycles 1"));
@@ -316,136 +332,137 @@ function firstRun(data) {
   cmds.replaceChildren();
   if (!preview) cmds.append(commandButton(quotes.length ? "Refresh quotes" : "Get quotes", "collect"));
   if (needsModel) cmds.append(commandButton("Choose model", "setup"));
-  if (currentModel && !hosted) cmds.append(commandButton("Run one scan", "run --live"));
-  $("command-note").hidden = Boolean(preview && !currentModel);
+  if (researchModel && !hosted) cmds.append(commandButton("Run one scan", "run --live"));
+  $("command-note").hidden = Boolean(preview && !researchModel);
   $("aws-guide").hidden = !hosted;
-  $("aws-model").textContent = data.models.find(m => m.id === currentModel)?.name || "";
-  $("global-warning").hidden = currentModel !== "bedrock-ergo";
+  $("aws-model").textContent = data.models.find(m => m.id === researchModel)?.name || "";
+  $("global-warning").hidden = researchModel !== "bedrock-ergo";
   hostedCommands();
 }
-function renderCards(cards, html) {
-  // Only the Rust renderer supplies HTML. It escapes every variable.
-  const expanded = new Map();
-  for (const card of cards.querySelectorAll(".finding")) {
-    if (card.querySelector(".evidence").open)
-      expanded.set(card.dataset.key, card.querySelector(".raw").open);
-  }
-  const readings = new Set([...cards.querySelectorAll(".provider-results details[open]")].map(el => el.dataset.key));
-  cards.innerHTML = html;
-  for (const el of cards.querySelectorAll(".provider-results details")) el.open = readings.has(el.dataset.key);
-  for (const card of cards.querySelectorAll(".finding")) {
-    if (!expanded.has(card.dataset.key)) continue;
-    card.querySelector(".evidence").open = true;
-    card.querySelector(".raw").open = expanded.get(card.dataset.key);
-  }
+// Only Rust supplies the markup. Preserve an open alert or reading across
+// background refreshes, and leave focus alone when nothing has changed.
+function updateList(container, html) {
+  if (container.rendered === html) return;
+  const open = new Set([...container.querySelectorAll("details[open]")].map(el => el.dataset.key));
+  container.innerHTML = html;
+  container.rendered = html;
+  for (const el of container.querySelectorAll("details[data-key]")) el.open = open.has(el.dataset.key);
 }
-$("cards").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-test-spec]");
-  if (button) validation.open(JSON.parse(button.dataset.testSpec));
-});
-const findingMandate = $("finding-mandate");
-let findingPage = 1, findingRequest = 0, ranked, reviewCounts;
-function findingOptions(data) {
-  const readings = data.readings || {};
-  const hasResults = data.html || data.saved_review || Object.keys(readings).length;
-  ranked = {
-    html: data.html, count: data.count, preview: data.activity.preview, readings,
-    savedReview: data.saved_review,
-    badge: !data.count && data.filters.reviews ? data.filters.reviews + " for review" : data.count,
-    welcome: data.activity.preview || (!data.count && (!hasResults || !hasProfile || needsModel || hosted)),
-  };
-  const selectedId = findingMandate.value;
-  const options = new Map(data.mandates.map(m => [m.id, m.name + (m.enabled ? "" : " (paused)")]));
-  reviewCounts = new Map([["", data.filters.reviews]]);
-  for (const m of data.filters.mandates) {
-    reviewCounts.set(m.id, m.reviews);
-    if (!options.has(m.id)) options.set(m.id, m.id === "unassigned" ? "No recorded mandate" : m.name + " (archived)");
-  }
-  findingMandate.replaceChildren(new Option("All mandates", ""),
-    ...Array.from(options, ([id, label]) => new Option(label, id)));
-  if (options.has(selectedId)) findingMandate.value = selectedId;
+// The URL owns the scope so a refresh or a missing project never widens a review.
+let findingProject = "";
+const findingCounts = new Map();
+let findingPage = 1, findingRequest = 0, readingsByProject, hasCurrentFindings;
+function updateFindingSummary(data) {
+  readingsByProject = data.readings || {};
+  hasCurrentFindings = data.count && !data.activity.preview;
+  $("count").textContent = data.filters.reviews;
+  $("review-count").textContent = findingProject ? findingCounts.get(findingProject) ?? 0 : data.filters.reviews;
+  const hasResults = data.html || data.saved_review || Object.keys(readingsByProject).length;
+  const welcome = data.activity.preview || (!data.count && (!hasResults || !hasProfile || needsModel || hosted));
+  $("welcome").hidden = !welcome;
+  if (welcome) firstRun(data);
 }
 async function loadFindings(page = 1) {
-  if (!ranked) return;
+  if (!readingsByProject) return;
   const version = ++findingRequest;
-  const reviews = document.body.dataset.page === "reviews";
-  const mandate = findingMandate.value;
+  const mandate = findingProject;
+  const project = roster.find(m => m.id === mandate);
+  $("page-title").textContent = mandate ? "Findings / " + (project?.name || "Archived project") : "Findings";
   const status = $("finding-status"), cards = $("cards");
-  $("review-count").textContent = reviewCounts.get(mandate) || 0;
+  const readings = $("project-readings");
+  const saved = mandate && Object.hasOwn(readingsByProject, mandate) ? readingsByProject[mandate] : "";
+  $("reading-panel").hidden = !saved;
+  $("reading-title").textContent = project?.settings.briefing ?
+    "Latest briefing" : "Latest readings";
+  updateList(readings, saved);
   findingPage = page;
-  const filtered = reviews || Boolean(mandate);
-  $("welcome").hidden = filtered || !ranked.welcome;
-  $("saved-review").hidden = filtered || !ranked.savedReview;
-  const query = new URLSearchParams({ reviews, mandate, page }).toString();
-  if (filtered && cards.dataset.query !== query) {
+  const query = new URLSearchParams({reviews:true, mandate, page}).toString();
+  if (cards.dataset.query !== query) {
     cards.hidden = true;
     $("finding-pages").hidden = true;
+    $("review-count").textContent = "";
     status.textContent = "Loading findings…";
   }
   try {
-    const data = filtered ? await request("/api/findings?" + query) : ranked;
+    const data = await request("/api/findings?" + query);
     if (version !== findingRequest) return;
     cards.dataset.query = query;
     cards.hidden = false;
-    $("count").textContent = data.badge ?? data.count;
-    findingPage = data.page || 1;
+    findingPage = data.page;
     $("finding-pages").hidden = !(data.pages > 1);
     $("finding-prev").disabled = findingPage === 1;
     $("finding-next").disabled = findingPage === data.pages;
-    if (reviews) $("review-count").textContent = data.count;
-    const readings = reviews ? "" : mandate ? ranked.readings[mandate] || "" : Object.values(ranked.readings).join("");
-    if (!filtered) {
-      status.textContent = !data.count ? "No current ranked findings" :
-        roster.length > 1 ? "Latest decision per active mandate · Choose a mandate for history" : "";
-    } else if (!data.count) {
-      status.textContent = reviews ? "No alerts in the last 24 hours or saved findings to review." :
-        readings ? "Latest readings" : "No findings for this mandate.";
-    } else {
-      status.textContent = (reviews ? "Newest first · Alerts from the last 24 hours and saved reviews" : "Complete evidence first, then highest score") +
-        (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
+    $("review-count").textContent = data.count;
+    if (!mandate) $("count").textContent = data.count;
+    else {
+      findingCounts.set(mandate, data.count);
+      if (selected?.id === mandate) $("project-result").textContent = data.count;
     }
-    renderCards(cards, (data.savedReview || "") + readings + data.html);
+    status.textContent = !data.count ? (mandate ? "No findings for this project." : "No items for review.") :
+      data.pages > 1 ? "Page " + findingPage + " of " + data.pages : "";
+    updateList(cards, data.html);
   } catch (error) {
     if (version !== findingRequest) return;
     status.textContent = "Couldn’t load findings. " + error.message;
-    cards.replaceChildren();
+    updateList(cards, "");
     revision = undefined;
   }
 }
-findingMandate.onchange = () => loadFindings();
 $("finding-prev").onclick = () => loadFindings(findingPage - 1);
 $("finding-next").onclick = () => loadFindings(findingPage + 1);
+$("run-prev").onclick = () => loadWorkflowRuns(runPage - 1, true);
+$("run-next").onclick = () => loadWorkflowRuns(runPage + 1, true);
+const projects = projectWorkspace();
+const team = teamPanel();
+const projectPages = ["project", "private", "collection", "schedule", "files"];
 function showTab(name) {
+  if (!name) name = hasProfile === false ? "system" : "projects";
   const [page, reportId] = name.split("/");
-  name = page;
+  name = page === "reviews" ? "findings" : page;
   const sections = [...document.querySelectorAll("main section")];
-  if (name !== "reviews" && !sections.some((s) => s.id === name)) name = "findings";
+  if (!sections.some((s) => s.id === name)) name = "findings";
+  if (hasProfile && !roster.length && projectPages.includes(name)) {
+    history.replaceState(null, "", "#/projects");
+    name = "projects";
+  }
   const previousPage = document.body.dataset.page;
   document.body.dataset.page = name;
   $("mandate-panel").hidden = !["private", "collection", "schedule", "files"].includes(name);
-  if (!$("mandate-panel").hidden && $("mandate-list").scrollWidth > $("mandate-list").clientWidth) {
-    $("mandate-list").scrollLeft = $("mandate-list").querySelector('[aria-pressed="true"]')?.offsetLeft || 0;
-  }
-  $("profile-heading").hidden = !["hours", "alerts"].includes(name);
+  projects.page(name);
+  if (name === "system" && hasProfile !== undefined)
+    loadWorkflowRuns(previousPage === "reports" ? runPage : 1);
+  $("profile-heading").hidden = !["hours", "alerts", "defaults"].includes(name);
   // Preserve old validation bookmarks.
   if (page === "validation") {
     history.replaceState(null, "", "#/findings");
     validation.open();
   } else if ($("validation").open) $("validation").close();
+  if (name === "team") team.load();
   showAlerts(name === "alerts");
   if (name === "files" || previousPage === "files") {
     showPrivateFiles(name === "files" && hasProfile ? selected : null);
   }
-  if (name === "reviews" || name === "findings") {
+  if (name === "findings") {
+    let id = page === "findings" ? reportId || "" : "";
+    try { id = decodeURIComponent(id); } catch { /* Keep malformed links scoped. */ }
+    findingProject = id;
+    $("review-tab").href = findingsPath(id);
     loadFindings(previousPage === "reports" ? findingPage : 1);
+  } else ++findingRequest;
+  const fromActivity = name === "reports" && previousPage === "system";
+  if (fromActivity) {
+    // A prior project's Findings filter must not follow an unrelated run.
+    findingProject = "";
+    $("review-tab").href = findingsPath();
+    $("review-count").textContent = $("count").textContent;
   }
-  reports.show(name === "reports", reportId);
+  reports.show(name === "reports", reportId, fromActivity);
   window.scrollTo(0, 0);
-  for (const s of sections) s.hidden = s.id !== (name === "reviews" ? "findings" : name);
+  for (const s of sections) s.hidden = s.id !== name;
   // Preserve direct links to reports, notifications and private settings.
   let parent = name;
   for (const group of document.querySelectorAll(".subnav")) {
-    const current = group.querySelector('a[href="#/' + name + '"]');
+    const current = group.querySelector(name === "findings" ? "#review-tab" : 'a[href="#/' + name + '"]');
     group.hidden = !current;
     group.querySelector("[aria-current]")?.removeAttribute("aria-current");
     if (current) {
@@ -453,15 +470,18 @@ function showTab(name) {
       parent = group.dataset.parent;
     }
   }
-  for (const b of document.querySelectorAll("nav button")) {
+  for (const b of document.querySelectorAll("#sidebar nav button")) {
     b.classList.toggle("on", b.dataset.view === parent);
     b.setAttribute("aria-pressed", String(b.dataset.view === parent));
   }
+  if (name === "system" && previousPage === "reports")
+    $("activity-runs").scrollIntoView({block:"start"});
   message("");
 }
-document.querySelectorAll("nav button").forEach(
+document.querySelectorAll("#sidebar nav button").forEach(
   (b) =>
     (b.onclick = () => {
+      if (b.dataset.view === "findings" && location.hash === "#/findings") loadFindings();
       location.hash = "/" + b.dataset.view;
     }),
 );
@@ -483,7 +503,7 @@ function draftChanged() {
     privateForm.elements.mandate.value !== selected.question || $("dirty").textContent || $("schedule-dirty").textContent);
 }
 window.addEventListener("beforeunload", e => {
-  if (!draftChanged()) return;
+  if (!draftChanged() && !team.changed()) return;
   e.preventDefault();
   e.returnValue = true;
 });
@@ -546,7 +566,7 @@ function renderAlertMandates() {
       }
       const note = document.createElement("small");
       const stats = runHealth[m.id]?.market_insights;
-      note.textContent = m.enabled && !currentModel ? "Choose a chat model to review Market Insights." :
+      note.textContent = m.enabled && !researchModel ? "Choose a research model in Team to review Market Insights." :
         runHealth[m.id]?.attention?.unavailable ? "Model review unavailable · new alerts withheld" :
         marketTelegram && stats?.sent != null
         ? stats.received + " markets · " + stats.new + " new alerts · " + stats.sent + " messages sent"
@@ -597,46 +617,55 @@ function drawMandates() {
   const term = search.value.trim().toLowerCase();
   const visible = term ? roster.filter(m =>
     [m.name, marketNames(m), m.question].some(s => s.toLowerCase().includes(term))) : roster;
-  $("mandate-count").textContent = roster.filter(m => m.enabled).length + " of " + roster.length + " enabled";
-  const target = (selected.built_in ? "Built-in · Read only · " : "Editing ") + selected.name +
-    (visible.some(m => m.id === selected.id) ? "" : " · Outside search results");
-  if ($("mandate-target").textContent !== target) $("mandate-target").textContent = target;
-  if (!visible.length) list.textContent = "No matching mandates.";
+  $("library-new").disabled = $("mandate-new").disabled = $("reset-defaults").disabled = !hasProfile;
+  drawDefaults();
+  if (!selected) {
+    projects.refresh();
+    renderAlertMandates();
+    if (projectPages.includes(document.body.dataset.page)) showTab("projects");
+    return;
+  }
+  $("mandate-target").textContent = selected.name;
+  $("built-in-note").hidden = !selected.agent;
+  if (!visible.length) list.textContent = "No matching projects";
   for (const m of visible) {
-    const button = document.createElement("button"), line = document.createElement("span"),
-      name = document.createElement("strong"), status = document.createElement("span"),
-      detail = document.createElement("small");
-    button.type = "button";
+    const button = projects.item("folder", m.name);
+    const badge = document.createElement("small");
+    badge.className = "schedule-badge";
+    const seconds = m.settings.interval;
+    badge.textContent = !m.enabled ? "Paused" : m.settings.calendar ? m.settings.calendar.times[0] + (m.settings.calendar.times.length > 1 ? "+" : "") : seconds === 86400 ? "Daily" :
+      seconds % 3600 === 0 ? seconds/3600 + "h" : seconds % 60 === 0 ? seconds/60 + "m" : seconds + "s";
+    badge.classList.toggle("paused", !m.enabled);
+    button.append(badge);
     button.dataset.id = m.id;
-    button.setAttribute("aria-pressed", String(selected?.id === m.id));
-    line.className = "mandate-info";
-    name.textContent = m.name;
-    status.className = "tag " + (m.enabled ? "good" : "neutral");
-    status.textContent = m.enabled ? "Enabled" : "Paused";
-    detail.textContent = (m.built_in ? "Built-in · " : "") + "Every " + duration(m.settings.interval) + " · " + marketNames(m);
-    button.title = m.name + " · " + detail.textContent;
-    line.append(name, detail);
-    button.append(line, status);
-    button.onclick = () => {
-      if (savingMandate) return;
-      if (m.id === selected?.id) return;
-      if (draftChanged() && !confirm("Discard unsaved changes and switch mandates?")) return;
-      chooseMandate(m);
-
-    };
+    button.setAttribute("aria-pressed", String(selected.id === m.id));
+    button.title = m.name + " · " + (m.enabled ? scheduleLabel(m.settings) : "Paused") + " · " + marketNames(m);
+    button.onclick = () => projects.open(m);
     list.append(button);
     if (focusId === m.id) button.focus({preventScroll:true});
   }
-  $("mandate-new").disabled = !hasProfile;
+  projects.refresh();
   $("mandate-toggle").disabled = !hasProfile;
-  $("mandate-toggle").textContent = selected?.enabled ? "Pause mandate" : "Enable mandate";
-  $("mandate-delete").hidden = selected?.id === "default" || !!selected?.built_in;
+  $("mandate-toggle").textContent = selected.enabled ? "Pause schedule" : !selected.question.trim() ? "Add instructions" :
+    !selected.settings.markets.length && !selected.settings.plugins?.length ? "Add data feeds" : "Enable schedule";
+  $("mandate-delete").hidden = !hasProfile;
   $("mandate-copy").hidden = !selected?.built_in;
   renderAlertMandates();
 }
 function chooseMandate(m) {
-  if (selected?.id !== m.id && $("message").dataset.savedEditor) message("");
+  if (selected?.id !== m?.id && $("message").dataset.savedEditor) message("");
   selected = m;
+  if (!m) {
+    try { sessionStorage.removeItem(selectionKey); } catch { /* Storage is optional. */ }
+    clearTimeout(previewTimer);
+    clearTimeout(evidenceTimer);
+    ++previewVersion;
+    ++evidenceVersion;
+    original = undefined;
+    titleField.value = privateForm.elements.mandate.value = "";
+    drawMandates();
+    return;
+  }
   if (document.body.dataset.page === "files") showPrivateFiles(hasProfile ? m : null);
   try { sessionStorage.setItem(selectionKey, m.id); } catch { /* Storage is optional. */ }
   $("mandate-search").value = "";
@@ -645,39 +674,44 @@ function chooseMandate(m) {
   lastDraft = null;
   privateForm.elements.mandate.value = m.question;
   titleField.value = m.name;
-  const locked = !!m.built_in;
-  titleField.readOnly = privateForm.elements.mandate.readOnly = locked;
-  privateForm.querySelector("button").disabled = locked || !hasProfile;
-  document.body.toggleAttribute("data-built-in", locked);
+  privateForm.elements.mandate.required = m.enabled;
+  privateForm.querySelector("button").disabled = !hasProfile;
   const shared = m.id !== "default";
   scheduleForm.elements.retention_days.readOnly = shared;
-  $("schedule-note").textContent = shared ?
-    "Shared across mandates. Edit this in " + roster[0].name + "." :
-    "Shared across all mandates.";
+  const main = roster.find(item => item.id === "default");
+  $("schedule-note").textContent = shared && main ?
+    "Shared across projects. Edit this in " + main.name + "." : "Shared across all projects.";
   fillSchedule(m.settings);
   fill(m.settings);
   drawMandates();
-  const active = $("mandate-list").querySelector('[aria-pressed="true"]');
-  if (active) {
-    const list = $("mandate-list");
-    list.scrollLeft = active.offsetLeft;
-    list.scrollTop = active.offsetTop;
-  }
   planEvidence();
 }
+let rosterVersion = 0;
 async function changeMandate(action, fields = {}, scheduleOnly = false) {
   if (savingMandate) throw new Error("A save is already in progress.");
+  const detach = selected?.agent && ["edit", "feeds"].includes(action);
+  if (detach && !confirm("Save changes to “" + selected.name + "”? This pauses its schedule, disconnects the original conversation and removes any linked comparison rule.")) {
+    throw Error("Changes were not saved.");
+  }
   savingMandate = true;
   try {
     const result = await request("/api/mandates", {
-      id: selected.id, revision: selected.revision, action, ...fields
+      id: selected?.id, revision: selected?.revision, action, ...fields, ...(detach && {detach_agent:true})
     });
-    const oldId = selected.id;
-    if (action !== "create" && result.revision !== selected.revision) delete lastChecks[oldId];
-    if (action === "delete") roster = roster.filter((m) => m.id !== oldId);
+    const oldId = selected?.id;
+    if (action !== "create" && result.revision !== selected.revision) {
+      delete lastChecks[oldId];
+      delete runHealth[oldId];
+    }
+    if (action === "delete") {
+      projects.forget(oldId);
+      roster = roster.filter((m) => m.id !== oldId);
+    }
     if (action === "create") roster.push(result);
     roster = roster.map((m) => m.id === result.id ? result : m);
-    if (action === "feeds") {
+    if (detach) {
+      chooseMandate(result);
+    } else if (action === "feeds") {
       selected = result;
       savedPublic(result.settings, scheduleOnly);
       drawMandates();
@@ -692,53 +726,112 @@ async function changeMandate(action, fields = {}, scheduleOnly = false) {
       drawMandates();
       planEvidence();
     } else {
-      chooseMandate(result);
+      chooseMandate(result.id ? result : null);
     }
     return result;
-  } finally { savingMandate = false; }
+  } finally { rosterVersion++; savingMandate = false; }
 }
-$("mandate-new").onclick = () => {
-  if (draftChanged()) return message("Save or reset your changes before creating a mandate.", true);
-  $("mandate-create").reset();
-  $("copy-source").textContent = "Starts paused. If no market is identified or suggestions are off, the draft copies feeds from " + selected.name + ". Review before enabling.";
-  feeds.resetNew();
+function newProject(template) {
+  if (draftChanged()) return message("Save or reset your changes before creating a project.", true);
+  const form = $("mandate-create"), source = template || roster[0];
+  form.reset();
+  form.elements.namedItem("title").value = template ? (template.name.slice(0,75) + " copy") : "";
+  $("copy-source").textContent = template ?
+    "Start paused with the instructions and feeds from " + template.name + "." :
+    "You can add instructions and data feeds inside the project. Nothing runs until you enable a schedule.";
   $("create-error").textContent = "";
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const title = form.elements.namedItem("title").value.trim();
+    if (!title) { $("create-error").textContent = "Enter a project title."; return; }
+    const submit = form.querySelector(".primary");
+    submit.disabled = true;
+    try {
+      const project = await changeMandate("create", {from:source?.id, revision:source?.revision,
+        name:title, question:template?.question || "", blank:!template});
+      $("new-mandate").close();
+      projects.open(project);
+      await update();
+    } catch (err) {
+      if ($("new-mandate").open) $("create-error").textContent = err.message;
+      else message(err.message, true);
+    } finally { submit.disabled = false; }
+  };
   $("new-mandate").showModal();
-};
-$("mandate-copy").onclick = () => {
-  if (!selected.built_in) return;
-  $("mandate-new").click();
-  const fields = $("mandate-create").elements;
-  fields.namedItem("title").value = selected.name + " copy";
-  fields.question.value = selected.question;
-  fields.suggest.checked = false;
-  $("copy-source").textContent = "This copy starts paused with the same feeds and schedule. You can edit it independently.";
-};
+}
+$("library-new").onclick = $("mandate-new").onclick = () => newProject();
+$("mandate-copy").onclick = () => { if (selected.built_in) newProject(selected); };
 $("create-cancel").onclick = () => $("new-mandate").close();
-$("mandate-create").onsubmit = async (e) => {
-  e.preventDefault();
-  const data = new FormData(e.currentTarget);
-  try {
-    await changeMandate("create", {from: selected.id, name: data.get("title"), question: data.get("question"), suggest_feeds: data.has("suggest"), plugins: feeds.newActions()});
-    $("new-mandate").close();
-    location.hash = "/collection";
-    savedQuestion = selected.question;
-    lastDraft = null;
-    planEvidence();
-  } catch (err) { $("create-error").textContent = err.message; }
-};
 $("mandate-toggle").onclick = async () => {
-  if (draftChanged()) return message("Save or reset your changes before changing the mandate status.", true);
+  if (draftChanged()) return message("Save or reset your changes before changing the schedule status.", true);
+  if (!selected.enabled && !selected.question.trim()) {
+    location.hash = "/private";
+    requestAnimationFrame(() => privateForm.elements.mandate.focus());
+    return;
+  }
+  if (!selected.enabled && !selected.settings.markets.length && !selected.settings.plugins?.length) {
+    location.hash = "/collection";
+    return;
+  }
   if (!selected.enabled && !confirm("Enable " + selected.name + " with these public feeds?\n" + marketNames(selected) + "\nReview Data feeds first if you need to change the requests.")) return;
   try {
-    await changeMandate("enable", {enabled: !selected.enabled});
-    message(selected.enabled ? "Enabled for the next scan." : "Paused. Any current scan may finish.");
+    const saved = await changeMandate("enable", {enabled: !selected.enabled});
+    showActivity(await update());
+    if (selected.id === saved.id) message(saved.enabled ?
+      "Schedule enabled. " + savedScheduleSummary(roster.find(m => m.id === saved.id) || saved) :
+      "Paused. Any current scan may finish.");
   } catch (err) { message(err.message, true); }
 };
-$("mandate-delete").onclick = async () => {
-  if (!confirm("Delete " + selected.name + " and its feed settings and private uploads? Saved findings will remain.")) return;
-  try { await changeMandate("delete"); message("Mandate deleted."); }
+$("project-delete").onclick = $("mandate-delete").onclick = async () => {
+  if (!selected || savingMandate) return;
+  const name = selected.name;
+  if (!confirm("Delete “" + name + "”? This removes the project, its schedule and its private uploads. Saved findings remain. This can’t be undone.")) return;
+  try {
+    const next = await changeMandate("delete");
+    const page = next.id ? "project" : "projects";
+    history.replaceState(null, "", "#/" + page);
+    showTab(page);
+    message("Deleted “" + name + "”.");
+    showActivity(await update());
+  }
   catch (err) { message(err.message, true); }
+};
+
+function drawDefaults() {
+  const list = $("starter-list");
+  list.replaceChildren();
+  for (const [title, type] of [["Polymarket & Kalshi", "price_monitor"], ["Market Insights", "market_insights"]]) {
+    const project = roster.find(m => m.built_in && (m.starter === type || (!m.starter && m.alert_label === title)));
+    const row = document.createElement("li"), status = document.createElement("small");
+    row.textContent = title;
+    status.textContent = project ? project.name + " · " + (project.enabled ? "Enabled" : "Paused") :
+      "Missing · Will be restored paused";
+    row.append(status);
+    list.append(row);
+  }
+}
+$("reset-defaults").onclick = async () => {
+  if (savingMandate || !hasProfile) return;
+  if (selected?.built_in && draftChanged()) return message("Save or discard your project edits first.", true);
+  if (!confirm("Reset Polymarket & Kalshi and Market Insights? This replaces edits to both defaults. Enabled schedules will use the original settings on the next run. Deleted defaults will return paused.")) return;
+  savingMandate = true;
+  $("reset-defaults").disabled = true;
+  try {
+    await request("/api/mandates", {action:"reset_defaults", revisions:roster.map(m => m.revision)});
+    for (const m of roster) if (m.built_in) projects.forget(m.id);
+  } catch (error) {
+    return message(error.message, true);
+  } finally {
+    rosterVersion++;
+    savingMandate = false;
+    $("reset-defaults").disabled = false;
+  }
+  try {
+    showActivity(await update());
+    message("Default projects restored.");
+  } catch {
+    message("Defaults restored. Refresh to see the updated projects.");
+  }
 };
 
 const catalog = $("catalog");
@@ -771,7 +864,7 @@ function current() {
     result = {};
   for (const [key, before] of Object.entries(original)) {
     if (key === "benchmark" || key === "plugins") continue;
-    if (scheduleKeys.includes(key)) { result[key] = before; continue; }
+    if (scheduleKeys.includes(key) || key === "calendar" || key === "briefing") { result[key] = before; continue; }
     const raw = data.get(key);
     if (["markets", "rss", "extras"].includes(key)) {
       const selected = data.getAll(key);
@@ -816,24 +909,28 @@ function current() {
 function preview() {
   if (!original) return;
   syncFeedControls();
-  $("schedule-link").textContent = "Every " + duration(original.interval) + (selected?.built_in ? " · View schedule →" : " · Edit schedule →");
+  $("schedule-link").textContent = scheduleLabel(original) + " · Edit schedule →";
   const settings = current(),
     version = ++previewVersion;
   feeds.render();
   const readingsOnly = settings.plugins?.length && !settings.markets.length;
-  $("instruction-mode").textContent = readingsOnly ? "Readings only" : preset.checked ? "Price alerts" : "OpenShell B";
+  $("instruction-mode").textContent = readingsOnly ? "Readings only" : preset.checked ? "Price alerts" : settings.briefing ? "Briefing" : "OpenShell B";
   $("instruction-note").textContent = readingsOnly
-    ? "This mandate saves provider readings in Findings. Add a market in Data feeds for analyst review of your instructions."
+    ? "This project saves provider readings in Findings. Add a market in Data feeds for analyst review of your instructions."
     : preset.checked ? "Price alerts use fixed rules. Editing the instructions leaves the alert conditions unchanged."
     : "Your research question guides the analyst. The public collector never receives it. If you opt into Bedrock, private prompts and tool results go to AWS.";
-  if (selected?.built_in) {
-    $("instruction-mode").textContent = "Built-in";
-    $("instruction-note").textContent = "Make a copy to customize this watch’s instructions, feeds or schedule.";
+  if (settings.extras.includes("market-insights")) {
+    $("instruction-mode").textContent = "Market Insights";
+    $("instruction-note").textContent = "Your instructions guide which market signals the team reviews and which ones deserve an alert.";
   }
   showDirty("dirty", Object.keys({...original, ...settings}).some(k =>
     JSON.stringify(original[k]) !== JSON.stringify(settings[k])));
   const out = $("preview");
   clearTimeout(previewTimer);
+  if (!settings.markets.length && !settings.plugins?.length) {
+    out.textContent = "Choose a market or a data provider for this project.";
+    return;
+  }
   previewTimer = setTimeout(async () => {
     try {
       const { plan: p } = await request("/api/preview", { settings });
@@ -884,6 +981,9 @@ function fill(s) {
   original = s;
   previewSchedule();
   fillFeeds(s);
+  // Capture the catalog's count on load/save only. Draft edits and feed
+  // suggestions can change the picker without changing the saved project.
+  $("project-feeds").textContent = $("selected-count").textContent;
 }
 function fillFeeds(s) {
   form.elements.benchmark.value = s.benchmark || "QQQ";
@@ -922,11 +1022,12 @@ function planEvidence(retry = false) {
     draft = JSON.stringify([selected?.id, question, settings]);
   if (draft === lastDraft && retry !== true) return;
   lastDraft = draft;
+  $("first-feeds").hidden = true;
   const version = ++evidenceVersion, out = $("evidence-plan"), apply = $("apply-evidence");
   apply.disabled = true;
   clearTimeout(evidenceTimer);
   out.replaceChildren();
-  if (!question || selected?.built_in) return;
+  if (!question || preset.checked || settings.extras.includes("market-insights") || selected?.agent) return;
   evidenceTimer = setTimeout(async () => {
     try {
       const result = await request("/api/evidence", {question, settings, id: selected?.id, saved: savedQuestion === question, retry: retry === true});
@@ -953,6 +1054,25 @@ function planEvidence(retry = false) {
         out.append(again);
       }
       else if (result.semantic) row(out, "Local model", "Check suggested symbols and missing sources before use.", "div");
+      if (selected && !selected.enabled && !selected.settings.markets.length &&
+          !selected.settings.plugins?.length && result.changed && result.settings.markets.length &&
+          !result.pending && !result.settings.plugins?.length && !result.settings.topics.length) {
+        const proposed = result.settings;
+        const sources = [marketNames({settings:proposed}), ...proposed.rss.map(id => feedName(id) || id),
+          ...proposed.extras.filter(id => id !== "tech-index").map(id => feedName(id) || id),
+          proposed.hacker_news ? "Hacker News" : ""].filter(Boolean);
+        $("first-sources").textContent = sources.join(" · ");
+        $("first-feeds").hidden = false;
+        $("save-first-feeds").onclick = async () => {
+          if (!privateForm.reportValidity() || version !== evidenceVersion || savingMandate) return;
+          if (draft !== JSON.stringify([selected?.id, privateForm.elements.mandate.value.trim(), current()])) return planEvidence();
+          try {
+            const saved = await changeMandate("configure", {name:titleField.value, question, settings:proposed});
+            projects.open(saved);
+            await update();
+          } catch (err) { message(err.message, true); }
+        };
+      }
       apply.disabled = !result.changed;
       apply.onclick = () => {
         if (draft !== JSON.stringify([selected?.id, privateForm.elements.mandate.value.trim(), current()])) return planEvidence();
@@ -988,21 +1108,33 @@ function duration(seconds) {
   }
   return "—";
 }
+let scheduleEditor, scheduleHoursState;
 function scheduleDraft() {
-  return Object.fromEntries(scheduleKeys.map(k => [k, scheduleForm.elements[k].valueAsNumber]));
+  return scheduleValues(original, scheduleForm.elements, scheduleEditor?.value());
 }
 function previewSchedule() {
   const draft = scheduleDraft(), out = $("schedule-preview");
   for (const b of $("scan-presets").children) b.setAttribute("aria-pressed", String(Number(b.value) === draft.interval));
-  showDirty("schedule-dirty", scheduleKeys.some(k => draft[k] !== original[k]));
+  showDirty("schedule-dirty", scheduleKeys.some(k => draft[k] !== original[k]) || JSON.stringify(draft.calendar) !== JSON.stringify(original.calendar));
   out.replaceChildren();
+  if (draft.calendar && !scheduleEditor.validate()) { out.textContent = "Check your chosen days and times."; return; }
   if (!scheduleForm.matches(":valid")) { out.textContent = "Check the interval and history limits."; return; }
-  row(out, "Scan every " + duration(draft.interval), selected?.settings.extras?.includes("market-insights") ? "Market Insights uses five-minute bars from the last 24 hours." : "News and status at most once every " +
+  if (draft.calendar) row(out, scheduleLabel(draft), "Research host time. Each run includes news and status feeds.", "div");
+  else row(out, "Scan every " + duration(draft.interval), selected?.settings.extras?.includes("market-insights") ? "Market Insights uses five-minute bars from the last 24 hours." : "News and status at most once every " +
     duration(Math.ceil(draft.news_interval / draft.interval) * draft.interval) + ".", "div");
-  if (selected && !selected.enabled) row(out, "Paused", "Enable this mandate to run it on schedule.", "div");
+  if (selected?.settings.briefing) row(out, "Briefing", "Findings keeps the latest summary. No alerts are sent.", "div");
+  if (selected?.settings.extras.includes("event-moves"))
+    row(out, "Price alerts", "This feed uses fixed price and liquidity rules. Change feeds for model-based research.", "div");
+  else if (selected && !selected.settings.markets.length && !selected.settings.plugins?.length)
+    row(out, "Paused", "You can save a schedule now. Add instructions and data feeds before enabling it.", "div");
+  else if (selected && !selected.settings.markets.length)
+    row(out, "Readings only", "Add a market for model-based research.", "div");
+  else if (selected && !selected.enabled)
+    row(out, "Paused", "Enable this project to run it on schedule.", "div");
 }
 function fillSchedule(s) {
   for (const k of scheduleKeys) scheduleForm.elements[k].value = s[k];
+  scheduleEditor = repeatEditor(scheduleForm, s.calendar, () => scheduleHoursState, previewSchedule);
 }
 for (const b of $("scan-presets").children) b.onclick = () => {
   scheduleForm.elements.interval.value = b.value;
@@ -1027,9 +1159,16 @@ async function savePublic(e) {
   try {
     if (hasProfile) await changeMandate("feeds", {settings}, scheduleOnly);
     else savedPublic((await request("/api/collection", {settings, previous: original})).settings, scheduleOnly);
-    message((scheduleOnly ? "Schedule" : "Feeds") + " saved for " + selected.name +
-      ". Changes apply on the next scan unless the command overrides them.", false, scheduleOnly ? "schedule-dirty" : "dirty");
-    await update();
+    const saved = selected;
+    const title = (scheduleOnly ? "Schedule" : "Feeds") + " saved for " + saved.name + ". ";
+    try {
+      showActivity(await update());
+    } catch {
+      return message(title + "Refresh to see the next run.");
+    }
+    if (selected.id === saved.id) message(title + (scheduleOnly ?
+      savedScheduleSummary(roster.find(m => m.id === saved.id) || saved) :
+      "Changes apply on the next scan unless the command overrides them."), false, scheduleOnly ? "schedule-dirty" : "dirty");
   } catch (err) { message(err.message, true); }
 }
 form.onsubmit = scheduleForm.onsubmit = savePublic;
@@ -1037,7 +1176,9 @@ privateForm.onsubmit = async (e) => {
   e.preventDefault();
   try {
     await changeMandate("edit", {name: titleField.value, question: privateForm.elements.mandate.value});
-    message("Private instructions saved. Enabled mandates use them on the next scan.");
+    message(selected.settings.extras.includes("event-moves") ?
+      "Instructions saved. Alerts still use the price and liquidity rules shown in Activity → Project plans." :
+      "Instructions saved. Enabled projects use them on the next scan.");
   } catch (err) {
     message(err.message, true);
   }
@@ -1048,29 +1189,36 @@ function motion(state) {
   animate(state);
 }
 async function update() {
+  const version = rosterVersion;
   const data = await request("/api/summary");
   currentModel = data.model;
+  researchModel = data.research_model;
   hasProfile = data.activity.research.configured;
+  if (!location.hash && (!hasProfile || data.activity.preview) && document.body.dataset.page !== "system") showTab("system");
+  projects.model(data.models.find(m => m.id === currentModel), data.alerts);
   document.body.dataset.configured = String(hasProfile);
   // A missing Insights model must not block independent price checks.
   const independent = data.mandates.filter(m => !m.settings.extras.includes("market-insights"));
-  needsModel = hasProfile && !currentModel && !movesOnly({ ...data, mandates: independent });
-  if (!savingMandate) {
+  needsModel = hasProfile && !researchModel && !movesOnly({ ...data, mandates: independent });
+  findingCounts.clear();
+  for (const m of data.filters.mandates) findingCounts.set(m.id, m.reviews);
+  if (!savingMandate && version === rosterVersion) {
     marketTelegram = !!data.market_telegram;
     roster = data.mandates;
     lastChecks = data.mandate_checks || {};
     runHealth = data.mandate_runs || {};
     const target = selected?.id ?? initialMandateId();
     const match = roster.find((m) => m.id === target) || roster.find((m) => m.enabled) || roster[0];
-    if (!selected || (!draftChanged() && selected.revision !== match.revision)) chooseMandate(match);
+    if (!selected || !roster.some(m => m.id === selected.id) ||
+        (!draftChanged() && selected.revision !== match.revision)) chooseMandate(match);
     else drawMandates();
     const setup = document.body.dataset.cli + " setup";
-    $("private-hint").textContent = currentModel ? "Model · " + currentModel :
+    $("private-hint").textContent = researchModel ? "Research model · " + researchModel :
       hasProfile ? "Polymarket and Kalshi price alerts run without a model. Market Insights needs a model. Use " + setup + " to add one." :
       "Create a profile with " + setup + " first.";
   }
   revision = data.activity.revision;
-  hosted = !movesOnly(data) && data.models.some((m) => m.id === data.model && m.backend === "bedrock");
+  hosted = !movesOnly(data) && data.models.some((m) => m.id === researchModel && m.backend === "bedrock");
   if (lead !== undefined && data.lead && data.lead !== lead) {
     motion("found");
     clearTimeout(celebration);
@@ -1083,13 +1231,8 @@ async function update() {
   $("markets").textContent = [...new Set(data.mandates.filter((m) => m.enabled).flatMap((m) => m.settings.markets))]
     .map((m) => (m === "prediction-markets" ? "prediction markets" : m))
     .join(" · ");
-  findingOptions(data);
-  if (ranked.welcome) firstRun(data);
-  if ($("findings").hidden) {
-    $("count").textContent = ranked.badge;
-  } else {
-    loadFindings(findingPage);
-  }
+  updateFindingSummary(data);
+  if (!$("findings").hidden) loadFindings(findingPage);
   renderActivity(data);
   return data.activity;
 }
@@ -1122,6 +1265,9 @@ hoursForm.oninput = () => {
   hoursInputs();
 };
 function showHours({ hours, mode, scheduled, watching }) {
+  scheduleHoursState = hours;
+  $("schedule-zone").textContent = "Working hours · " + scheduleHours(hours);
+  scheduleEditor?.validate();
   const w = hours.window;
   $("hours-clock").textContent = "Research host time · " + hours.host_time;
   $("hours-current").textContent = w ? w.start + " – " + w.end + " daily" : "No daily limit";
@@ -1205,12 +1351,12 @@ function showActivity(a) {
   } else if (a.collecting) {
     status = "Mo is collecting public market data…";
   } else if (!configured) {
-    if (a.preview === "failed") activitySummary = "Collection failed. Retry from Findings or check your data feeds.";
+    if (a.preview === "failed") activitySummary = "Collection failed. Retry from Activity or check your data feeds.";
     status = a.preview ? "Explore public quotes without AWS or a model." : "Create a profile to start research.";
   } else if (needsModel && !active) {
     status = "Choose a model with " + document.body.dataset.cli + " setup before starting research.";
   } else if (hosted && !watching) {
-    status = ranked?.count && !ranked?.preview ? "Start Bedrock research in a terminal with --bedrock-region." : "Choose a region in Findings to test your model.";
+    status = hasCurrentFindings ? "Start Bedrock research in a terminal with --bedrock-region." : "Choose a region in Activity to test your model.";
   } else if (watching || scheduled) {
     const failed = roster.filter(m => m.enabled && runHealth[m.id] && !["Completed", "Waiting for market"].includes(runHealth[m.id].status));
     if (failed.length) activitySummary = "Research on · Some checks need attention.";
@@ -1226,6 +1372,7 @@ function showActivity(a) {
   const live = (a.research.validating ? "Running a historical test. " : "") + (activitySummary || status);
   if ($("system-status").textContent !== live) $("system-status").textContent = live;
   if ($("activity").textContent !== status) $("activity").textContent = status;
+  projects.status(a.research, a.jobs || []);
   if (!celebration) motion(a.study || a.scans > 1 ? "team" : busy ? "searching" : "idle");
 }
 async function changeResearch(action) {
@@ -1274,6 +1421,7 @@ async function poll() {
     if (version === controlVersion) {
       renderSwarm(null);
       displayRunStatus(researchStatus(null));
+      projects.status(null, []);
       $("system-status").textContent = $("activity").textContent = "Cannot reach the dashboard. Retrying…";
       toggle.disabled = stopResearch.disabled = true;
       if (!celebration) motion("idle");

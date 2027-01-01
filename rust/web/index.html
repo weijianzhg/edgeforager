@@ -18,51 +18,73 @@
     <script defer src="/activity.js"></script>
     <script defer src="/swarm.js"></script>
     <script defer src="/feed-catalog.js"></script>
+    <script defer src="/schedule.js"></script>
+    <script defer src="/workflow.js"></script>
+    <script defer src="/projects.js"></script>
+    <script defer src="/team.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body data-cli="{{CLI}}">
+    <svg hidden aria-hidden="true">
+      <symbol id="i-compose" viewBox="0 0 24 24"><path d="M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M17 4l3 3M10 11l8-8a2.12 2.12 0 0 1 3 3l-8 8-4 1z"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-findings" viewBox="0 0 24 24"><path d="M4 20V4m0 16h16M8 15v-3m5 3V6m5 9V9"/></symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10zM13 3v7h7M8 13h8M8 17h5"/></symbol>
+      <symbol id="i-data" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 1 16 0 8 3 0 1 1-16 0M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M15 5a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"/></symbol>
+    </svg>
+    <button id="menu-shade" hidden aria-label="Close navigation"></button>
+    <aside id="sidebar" aria-label="Workspace">
+      <a class="brand" href="#/projects"><img src="/logo.svg" alt="EdgeForager" width="168" /></a>
+      <nav aria-label="Main">
+        <button data-view="findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="count"></span></button>
+        <button data-view="system"><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>Activity</button>
+        <button data-view="team"><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg>Team</button>
+      </nav>
+      <div id="sidebar-scroll">
+        <div class="side-heading">My projects <button id="mandate-new" disabled aria-label="New project"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New project</button></div>
+        <input type="search" id="mandate-search" hidden aria-label="Find a project" placeholder="Find a project" />
+        <div id="mandate-list" role="group" aria-label="Select a project"></div>
+        <div id="recents" hidden>
+          <div class="side-heading">Project chats <small>This tab</small></div>
+          <div id="chat-list"></div>
+        </div>
+      </div>
+      <div id="sidebar-bottom">
+        <div id="run-status" data-state="checking" role="status" aria-atomic="true">
+          <span class="run-dot" aria-hidden="true"></span>
+          <span><strong id="run-label">Checking…</strong>
+            <span id="run-detail">Local dashboard</span></span>
+        </div>
+        <a href="#/hours"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Profile settings</a>
+      </div>
+    </aside>
+    <div id="workspace">
+      <div id="workspace-bar">
+        <button id="menu-open" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+        <a id="all-projects" href="#/projects" hidden>Projects</a>
+        <span id="page-title"></span>
+        <button id="project-delete" aria-label="Delete project" title="Delete project" hidden>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+          <span>Delete project</span>
+        </button>
+      </div>
     <div class="intro">
       <div class="sky" aria-hidden="true">{{SKY}}</div>
-      <header class="wrap line">
-        <a class="brand" href="#/findings"
-          ><img src="/logo.svg" alt="EdgeForager" width="188" height="41"
-        /></a>
-        <nav aria-label="Main">
-          <button data-view="findings" class="on">Findings <span id="count"></span></button>
-          <button data-view="private">Mandates</button>
-          <button data-view="system">Activity</button>
-          <button data-view="hours">Profile<span> settings</span></button>
-        </nav>
-        <a class="local" id="run-status" href="#/system" data-state="checking" title="View activity">
-          <span class="run-dot" aria-hidden="true"></span>
-          <span role="status" aria-atomic="true"><strong id="run-label">Checking…</strong>
-            <span id="run-detail">Local dashboard</span></span>
-        </a>
-      </header>
       <div class="wrap banner">
         <div class="pitch">
           <div class="eyebrow">Research desk</div>
           <h1>Market <em>research.</em></h1>
           <p id="activity" role="status">Checking the latest activity…</p>
-          <div class="research-actions" role="group" aria-label="Research controls">
-            <button class="primary" id="research-toggle" hidden></button>
-            <button id="research-stop" aria-label="Stop research" hidden>Stop</button>
-            <a href="#/collection"
-              >Edit data feeds
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 12h16m-7-7 7 7-7 7" /></svg
-            ></a>
-          </div>
         </div>
         <div class="stage">
           <div class="halo"></div>
@@ -75,25 +97,93 @@
       <div id="message" role="alert" hidden></div>
       <main>
         <div class="subnav" role="navigation" aria-label="Findings" data-parent="findings" hidden>
-          <a href="#/findings">Ranked findings</a>
-          <a href="#/reviews">For review <span id="review-count"></span></a>
+          <a id="review-tab" href="#/findings">For review <span id="review-count"></span></a>
           <a href="#/reports">Saved reports</a>
-          <span id="markets"></span>
         </div>
+        <section id="projects" aria-label="Projects" hidden>
+          <div class="library-heading">
+            <div><h1>Projects</h1><p>Start with a title. Add instructions, files and a schedule when you’re ready.</p></div>
+            <button id="library-new" class="primary" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New project</button>
+          </div>
+          <div id="project-list"></div>
+          <p id="no-projects" hidden>Create a project above or <a href="#/defaults">restore the default projects</a>.</p>
+        </section>
+        <section id="project" aria-label="Project workspace" hidden>
+          <div id="chat-intro">
+            <img src="/mo-solo.png" alt="" width="64" height="64" />
+            <div><div id="project-type"></div><h1 id="project-name"></h1></div>
+          </div>
+          <div id="project-info">
+            <a id="project-instructions" href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-frequency"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span id="project-file-count"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/findings" id="project-findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="project-result"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+          </div>
+          <button id="project-overview" hidden>← Project overview</button>
+          <div id="conversation" role="log" aria-label="Messages"></div>
+          <label for="question" id="chat-heading">Ask in this project</label>
+          <form id="composer">
+            <textarea id="question" rows="3" maxlength="4096" required aria-label="Ask a question" placeholder="Ask a question or describe a recurring check…" disabled></textarea>
+            <div class="compose-actions">
+              <a id="chat-model" href="#/team" title="View team models">Checking model…</a>
+              <button type="button" id="schedule-question" hidden><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule this</button>
+              <button id="send" aria-label="Send message" title="Send (Enter)" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
+            </div>
+            <label id="chat-aws" hidden>AWS region<input id="chat-region" placeholder="e.g. us-east-1" autocomplete="off" /></label>
+            <p id="chat-hint" hidden></p>
+            <p id="chat-error" role="alert" hidden></p>
+          </form>
+          <template id="repeat-picker">
+            <div class="repeat-picker">
+              <div class="repeat-row">
+                <select aria-label="Repeat" name="repeat">
+                  <option value="interval">Fixed interval</option>
+                  <option value="clock">At specific times</option>
+                </select>
+                <span class="repeat-summary"></span>
+              </div>
+              <div class="clock-options" hidden>
+                <div class="week" role="group" aria-label="Run on"></div>
+                <div class="times"></div>
+                <small class="clock-error" role="alert"></small>
+              </div>
+            </div>
+          </template>
+          <template id="schedule-card">
+            <form class="schedule-card">
+              <header><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><strong>Project schedule</strong></header>
+              <dl class="plan-changes"></dl>
+              <small class="plan-hours"></small>
+              <details class="plan-editor">
+                <summary>Edit proposal</summary>
+                <label class="plan-field">Name<input name="title" aria-label="Project name" required maxlength="80"></label>
+                <label class="plan-field">Instructions<textarea class="plan-task" name="task" rows="2" required maxlength="4096"></textarea></label>
+                <div class="repeat-editor"></div>
+                <div class="plan-time"><label>Every <input type="number" name="minutes" min="1" max="1440" required> minutes</label></div>
+                <details class="plan-inputs">
+                  <summary><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg><span class="plan-feeds"></span> · Edit feeds</summary>
+                  <label class="plan-field">Stocks and ETFs<input name="symbols" placeholder="SPY, QQQ"></label>
+                  <label class="plan-field">Futures<input name="futures" placeholder="GC=F, CL=F"></label>
+                  <label><input name="news" type="checkbox"> <span>Include market headlines</span></label>
+                  <label><input name="crypto" type="checkbox"> Base WETH/USDC</label>
+                  <label><input name="events" type="checkbox"> Polymarket</label>
+                </details>
+                <label class="plan-briefing"><input type="checkbox" name="briefing"> Write a market briefing</label>
+              </details>
+              <div class="plan-impact"></div>
+              <div class="plan-error" role="alert"></div>
+              <footer><button type="button">Cancel</button><button class="primary">Schedule</button></footer>
+            </form>
+          </template>
+        </section>
         <div id="mandate-panel" hidden>
-          <div class="line">
-            <h2>Research mandates <small id="mandate-count"></small></h2>
-            <button type="button" id="mandate-new">+ New mandate</button>
-          </div>
-          <p>Built-in mandates have fixed settings. Pause them or make a copy to customize.</p>
-          <div id="mandate-options">
-            <input type="search" id="mandate-search" hidden aria-label="Find a mandate" placeholder="Search by name, symbol or question" />
-            <div id="mandate-list" role="group" aria-label="Select a research mandate"></div>
-            <p id="mandate-target" aria-live="polite"></p>
-          </div>
+          <a href="#/project" class="report-link">← Back to project</a>
+          <h2 id="mandate-target"></h2>
+          <p id="built-in-note" hidden>Saving changes pauses this watch and disconnects it from its original conversation.</p>
         </div>
-        <div class="subnav" role="navigation" aria-label="Mandate settings" data-parent="private" hidden>
-          <div role="group" aria-label="Selected mandate">
+        <div class="subnav" role="navigation" aria-label="Project settings" data-parent="private" hidden>
+          <div role="group" aria-label="Selected project">
             <a href="#/private">Instructions</a>
             <a href="#/collection">Data feeds</a>
             <a href="#/schedule">Scan schedule</a>
@@ -107,74 +197,47 @@
         </div>
         <div id="profile-heading" hidden>
           <h2>Profile settings</h2>
-          <p>Working hours, alerts and provider access apply to all research mandates.</p>
+          <p>Working hours, alerts and provider access apply to all projects.</p>
         </div>
         <div class="subnav" role="navigation" aria-label="Profile settings" data-parent="hours" hidden>
           <a href="#/hours">Working hours</a>
           <a href="#/alerts">Alerts</a>
+          <a href="#/defaults">Default projects</a>
           <a href="/providers" target="_blank" rel="noopener" title="Opens in a new tab">Provider access ↗</a>
         </div>
+        <dialog id="workflow" aria-labelledby="workflow-title">
+          <header><div><small id="workflow-kind">Workflow run</small><h2 id="workflow-title"></h2></div>
+            <button id="workflow-close" aria-label="Close workflow" autofocus>×</button></header>
+          <select id="workflow-project" aria-label="Project plan" hidden></select>
+          <p id="workflow-live" role="status"></p>
+          <div id="workflow-tabs" role="group" aria-label="Workflow view">
+            <button id="workflow-run">Run details</button><button id="workflow-plan">Current plan</button>
+          </div>
+          <div id="workflow-body"></div>
+        </dialog>
         <dialog id="new-mandate">
           <form id="mandate-create">
-            <h2>New research mandate</h2>
-            <label>Name<input name="title" maxlength="80" required placeholder="e.g. Energy and weather" /></label>
-            <label>Private instructions<textarea name="question" placeholder="What should the analyst look for?" rows="4" maxlength="4096" required></textarea></label>
-            <label class="check"><input type="checkbox" name="suggest" checked />Start with feeds suggested by this question</label>
-            <button type="button" id="choose-providers">+ Choose data providers</button>
-            <div id="new-actions"></div>
+            <h2>New project</h2>
+            <label>Project title<input name="title" maxlength="80" required autofocus placeholder="e.g. NVIDIA vs. the Nasdaq" /></label>
             <p id="copy-source"></p>
             <p role="alert" id="create-error"></p>
             <footer><button type="button" id="create-cancel">Cancel</button>
-            <button class="primary">Create mandate</button></footer>
+            <button class="primary">Create project</button></footer>
           </form>
         </dialog>
         <section id="findings" aria-label="Findings">
           <div class="line finding-tools">
-            <label for="finding-mandate">Research mandate</label>
-            <select id="finding-mandate"><option value="">All mandates</option></select>
             <small id="finding-status" role="status">Loading findings…</small>
             <div id="finding-pages" hidden>
               <button type="button" id="finding-prev">Previous</button>
               <button type="button" id="finding-next">Next</button>
             </div>
           </div>
-          <div class="line" id="saved-review" hidden>
-            <b>Latest saved review</b>
-            <a href="#/reviews">View all for review →</a>
-          </div>
-          <div id="cards"></div>
-          <p><a href="/providers">Data providers →</a></p>
-          {{PUBLIC_SNAPSHOT}}
-          <article id="welcome" hidden>
-            <div class="line">
-              <b id="welcome-title">Your first scan</b>
-              <a id="welcome-phone" href="#/alerts">Connect Telegram →</a>
-            </div>
-            <div id="quote-strip"></div>
-            <p id="welcome-note"></p>
-            <div class="line" id="quote-tools" hidden>
-              <button type="button" class="primary" id="refresh-quotes">Refresh quotes</button>
-              <a href="#/collection">Choose data feeds</a>
-            </div>
-            <details id="profile-options" hidden>
-              <summary>Add research and phone alerts</summary>
-              <p>Optional · Create a paper profile in a second terminal on this host. Select a model below and copy the command. Setup keeps delivery local and makes no model requests.</p>
-              <label>Research model<select id="starter-model"></select></label>
-              <p id="starter-hint"></p>
-              <div id="starter-command"></div>
-            </details>
-            <div id="first-commands"></div>
-            <div id="aws-guide" hidden>
-              <label>Bedrock region<input id="aws-region" type="text" placeholder="e.g. eu-west-1" maxlength="30" autocomplete="off" /></label>
-              <div>
-                <b id="aws-model"></b>
-                <p>Both commands can incur charges. The probe uses synthetic data. A scan sends your private instructions, portfolio and tool results to AWS.</p>
-                <p id="global-warning" hidden>AWS may process Ergo requests worldwide, including outside your selected region.</p>
-              </div>
-            </div>
-            <div id="aws-commands"></div>
-            <small id="command-note">Run commands in a second terminal on the same host, in the same checkout and profile. <a href="#/system">Check activity</a></small>
-          </article>
+          <details id="reading-panel" hidden>
+            <summary id="reading-title">Latest readings</summary>
+            <div id="project-readings"></div>
+          </details>
+          <ul id="cards" aria-label="Items for review"></ul>
         </section>
         <section id="files" hidden>
           <div class="line">
@@ -184,17 +247,66 @@
           <input hidden id="file-picker" type="file" multiple accept=".csv,.tsv,.xlsx,.json,.jsonl,.pdf,.txt,.md,.png,.jpg,.jpeg" />
           <p id="file-owner"></p>
           <p id="file-guidance" hidden>
-            Use <a class="report-link" href="#/private">Instructions</a> to tell the agent what to check.
-            Uploading the same name replaces the file. Saved findings may contain private details.
+            Use <a class="report-link" href="#/private">Instructions</a> to tell the analyst what to check.
+            Scans require a managed local model and an offline document image for PDFs and images. Saved findings may contain private details.
           </p>
           <div id="file-list"></div>
           <p id="file-status" role="status"></p>
-          <p id="file-limits" hidden>CSV, TSV, Excel (.xlsx), JSON, JSONL, text, Markdown, PDF, PNG or JPEG · 10 MiB per file · 64 files and 40 MiB per mandate.
-            Scans require a managed local model. PDFs and images also require the offline document image.</p>
+          <p id="file-limits" hidden>CSV, TSV, Excel (.xlsx), JSON, JSONL, text, Markdown, PDF, PNG or JPEG · 10 MiB per file · 64 files and 40 MiB per project.
+            Uploading a file with the same name replaces it.</p>
+        </section>
+        <section id="team" hidden aria-labelledby="team-title">
+          <h1 id="team-title">Your OpenClaw team</h1>
+          <p>Choose one model for all projects. You can give individual roles a different model below.</p>
+          <form id="team-form" autocomplete="off" hidden>
+            <label class="team-default">
+              <span>Team default<small id="team-route"></small></span>
+              <select id="team-default" aria-label="Team default" required></select>
+            </label>
+            <div class="line">
+              <h2>How the team works</h2>
+              <button type="button" id="team-inherit" hidden>Use default for all</button>
+            </div>
+            <label>
+              <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>
+              <span>Project chat<small>Mo helps you test an idea and drafts changes for your approval.</small></span>
+              <select id="team-chat" aria-label="Project chat model"></select>
+            </label>
+            <label>
+              <svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>
+              <span>Planner<small>Turns your instructions into questions for independent review.</small></span>
+              <select id="team-planner" aria-label="Planner model"></select>
+            </label>
+            <label>
+              <svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>
+              <span>Researcher<small>Investigates the evidence and explains what could challenge the conclusion.</small></span>
+              <select id="team-research" aria-label="Research model"></select>
+            </label>
+            <label>
+              <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>
+              <span>Reviewers<small>Check the research against the evidence and flag unsupported claims.</small></span>
+              <select id="team-verifier" aria-label="Reviewer model"></select>
+            </label>
+            <small>Each project’s Workflow shows which roles it uses. Rule-based checks run without a model.</small>
+            <footer>
+              <small id="team-dirty"></small>
+              <button type="button" id="team-discard" hidden>Discard</button>
+              <button id="team-save" class="primary" disabled>Save changes</button>
+            </footer>
+          </form>
+          <p id="team-status" role="status"></p>
+          <button id="team-retry" hidden>Reload team</button>
+        </section>
+        <section id="defaults" hidden>
+          <h2>Default projects</h2>
+          <p>Restore the original names, instructions, data feeds and schedules for Polymarket &amp; Kalshi and Market Insights.</p>
+          <ul id="starter-list"></ul>
+          <p>Existing projects keep their enabled or paused status. Deleted defaults return paused. Your other projects, private files and saved findings stay unchanged.</p>
+          <button type="button" id="reset-defaults" disabled>Reset default projects</button>
         </section>
         <section id="hours" hidden>
           <h2>Working hours</h2>
-          <p>Set one daily schedule for all research mandates in this profile.</p>
+          <p>Set one daily schedule for all projects in this profile.</p>
           <div class="layout">
             <form id="hours-form" autocomplete="off">
               <article>
@@ -213,7 +325,7 @@
               <p id="hours-state"></p>
               <p>At the end time, scans and studies stop at the next safe point. Automatic alerts pause too.</p>
               <p>A running watcher or timer resumes on its next eligible scan. Manual Pause and Stop stay in effect.</p>
-              <a class="report-link" href="#/findings">Research controls →</a>
+              <a class="report-link" href="#/system">Research controls →</a>
             </article>
           </div>
         </section>
@@ -224,8 +336,8 @@
           </div>
           <p id="a-route"></p>
           <article id="mandate-alerts">
-            <b>Telegram by mandate</b>
-            <p>Each immediate message starts with its Telegram title. Telegram never receives your private mandate name or instructions automatically.</p>
+            <b>Telegram by project</b>
+            <p>Each immediate message starts with its Telegram title. Telegram never receives your private project name or instructions automatically.</p>
             <div id="alert-mandate-list"></div>
           </article>
           <div class="layout">
@@ -437,11 +549,6 @@
             <div id="v-result" aria-live="polite"></div>
           </details>
         </dialog>
-        <dialog id="choose-dialog" aria-labelledby="choose-title">
-          <div class="line"><h2 id="choose-title">Data providers</h2><button type="button" id="choose-done">Done</button></div>
-          <p>Choose public data to collect each scan. You can also add market feeds after creating the mandate.</p>
-          <div id="choose-gallery"></div>
-        </dialog>
         <dialog id="feed-dialog" aria-labelledby="feed-title">
           <form id="feed-editor">
             <div class="line"><h2 id="feed-title"></h2><button type="button" aria-label="Close" id="feed-close">×</button></div>
@@ -460,7 +567,7 @@
             <div class="layout">
               <div id="catalog">
                 <div id="preset-notice" hidden>
-                  <span>Price alerts run alone. Switch feeds or create a separate mandate.</span>
+                  <span>Price alerts run alone. Switch feeds or create a separate project.</span>
                   <button type="button" id="leave-preset">Switch feeds</button>
                 </div>
                 <div id="gallery"></div>
@@ -554,7 +661,7 @@
               </div>
               <div id="feed-sidebar">
                 <div class="selection">
-                  <div class="line"><strong>In this mandate</strong><span id="selected-count"></span></div>
+                  <div class="line"><strong>In this project</strong><span id="selected-count"></span></div>
                   <div id="chosen-feeds"></div>
                 </div>
                 <fieldset class="preview">
@@ -573,12 +680,19 @@
         </section>
         <section id="schedule" hidden>
           <h2>Scan schedule</h2>
-          <p>Set how often this mandate collects data while research is running. <a class="report-link" href="#/hours">Working hours</a> apply to all mandates.</p>
+          <p>Choose how often to run the saved instructions and feeds. <a class="report-link" href="#/hours">Working hours</a> apply to all projects.</p>
+          <div id="schedule-state" class="line">
+            <div><strong id="schedule-status"></strong><small id="schedule-next"></small><small id="schedule-help"></small></div>
+            <button id="schedule-start" hidden></button>
+          </div>
           <form id="schedule-form">
             <div class="layout">
               <fieldset>
                 <legend>Scan frequency</legend>
                 <p>Market feeds and provider checks run each scan. Providers can see request timing.</p>
+                <div class="repeat-editor"></div>
+                <small id="schedule-zone"></small>
+                <div id="interval-options">
                 <div class="action-options" id="scan-presets" role="group" aria-label="Scan frequency">
                   <button type="button" value="60">1 min</button>
                   <button type="button" value="300">5 min</button>
@@ -587,21 +701,22 @@
                   <button type="button" value="3600">1 hour</button>
                   <button type="button" value="86400">Daily</button>
                 </div>
+                <details id="custom-frequency"><summary>Custom interval and news refresh</summary>
                 <label>Scan interval in seconds<input type="number" required name="interval" min="1" max="86400" /></label>
                 <label>News and status interval in seconds<input type="number" required name="news_interval" min="1" max="604800" /></label>
-                <small>News and status refresh on the first scan after their interval passes.</small>
+                <small>News and status refresh on the first scan after their interval passes.</small></details>
+                </div>
               </fieldset>
               <div>
                 <fieldset class="preview">
                   <legend>Schedule preview</legend>
                   <div id="schedule-preview" aria-live="polite"></div>
                 </fieldset>
-                <fieldset>
-                  <legend>Public history</legend>
+                <details><summary>Public history</summary>
                   <small id="schedule-note"></small>
                   <label>Days to keep<input name="retention_days" type="number" min="0" max="3650" required /></label>
                   <p>Zero keeps all history. A positive limit deletes older snapshots and eligible news after a successful scan. Cards and lessons stay.</p>
-                </fieldset>
+                </details>
               </div>
             </div>
             <footer><span id="schedule-dirty"></span><button type="reset">Reset</button><button class="primary">Save schedule</button></footer>
@@ -619,7 +734,7 @@
           <form id="private-form">
             <fieldset>
               <legend>Research question</legend>
-              <label>Mandate name<input name="title" maxlength="80" required /></label>
+              <label>Project name<input name="title" maxlength="80" required /></label>
               <label
                 >What should the analyst look for?<textarea
                   name="mandate"
@@ -630,6 +745,10 @@
               </label>
               <div class="line">
                 <small id="private-hint"></small><button class="primary">Save instructions</button>
+              </div>
+              <div id="first-feeds" hidden>
+                <div><b>Suggested public data</b><p id="first-sources"></p></div>
+                <button type="button" class="primary" id="save-first-feeds">Save instructions and feeds</button>
               </div>
             </fieldset>
           </form>
@@ -662,10 +781,9 @@
         <section id="system" hidden>
           <div class="line">
             <h2>Activity</h2>
-            <div class="line activity-links">
-              <a class="report-link" href="#/findings">Research controls</a>
-              <a class="report-link" href="#/hours">Working hours</a>
-              <a class="report-link" href="#/alerts">Alert settings</a>
+            <div class="research-actions" role="group" aria-label="Research controls">
+              <button class="primary" id="research-toggle" hidden></button>
+              <button id="research-stop" aria-label="Stop research" hidden>Stop</button>
             </div>
           </div>
           <div class="activity-overview">
@@ -678,6 +796,37 @@
               <small id="collection-detail"></small>
             </div>
           </div>
+          <span id="markets" hidden></span>
+          <article id="welcome" hidden>
+            <div class="line">
+              <b id="welcome-title">Your first scan</b>
+              <a id="welcome-phone" href="#/alerts">Connect Telegram →</a>
+            </div>
+            <div id="quote-strip"></div>
+            <p id="welcome-note"></p>
+            <div class="line" id="quote-tools" hidden>
+              <button type="button" class="primary" id="refresh-quotes">Refresh quotes</button>
+              <a href="#/collection">Choose data feeds</a>
+            </div>
+            <details id="profile-options" hidden>
+              <summary>Add research and phone alerts</summary>
+              <p>Optional · Create a paper profile in a second terminal on this host. Select a model below and copy the command. Setup keeps delivery local and makes no model requests.</p>
+              <label>Research model<select id="starter-model"></select></label>
+              <p id="starter-hint"></p>
+              <div id="starter-command"></div>
+            </details>
+            <div id="first-commands"></div>
+            <div id="aws-guide" hidden>
+              <label>Bedrock region<input id="aws-region" type="text" placeholder="e.g. eu-west-1" maxlength="30" autocomplete="off" /></label>
+              <div>
+                <b id="aws-model"></b>
+                <p>Both commands can incur charges. The probe uses synthetic data. A scan sends your private instructions, portfolio and tool results to AWS.</p>
+                <p id="global-warning" hidden>AWS may process Ergo requests worldwide, including outside your selected region.</p>
+              </div>
+            </div>
+            <div id="aws-commands"></div>
+            <small id="command-note">Run commands in a second terminal on the same host, in the same checkout and profile.</small>
+          </article>
           <div id="swarm" role="region" aria-labelledby="swarm-heading">
             <div class="line swarm-toolbar">
               <h3 id="swarm-heading">Agent map <span id="swarm-feed" role="status">Connecting</span></h3>
@@ -722,10 +871,18 @@
           </div>
           <p id="activity-errors" role="alert" hidden></p>
           <div class="line">
-            <h3>Latest checks</h3>
-            <small id="activity-count"></small>
+            <h3>Workflow run log</h3>
+            <button id="workflow-plans" type="button" aria-haspopup="dialog" hidden>Project plans</button>
           </div>
-          <div id="activity-checks"></div>
+          <div id="activity-runs"></div>
+          <div id="run-pages" class="line" hidden>
+            <small id="run-page" role="status"></small>
+            <div>
+              <button id="run-prev" type="button">Newer</button>
+              <button id="run-next" type="button">Older</button>
+            </div>
+          </div>
+          {{PUBLIC_SNAPSHOT}}
           <details class="activity-details">
             <summary>Technical details</summary>
             <dl id="metrics"></dl>
@@ -737,6 +894,7 @@
         </section>
       </main>
       <div class="foot">EdgeForager · Research only · No trading or signing</div>
+    </div>
     </div>
   </body>
 </html>

@@ -1,11 +1,19 @@
 # Private research files
 
-## Attach files to a mandate
+## Attach files to a project
 
-Open **Mandates**, select a mandate and choose **Private files → Upload files**. Use **Instructions** to tell the research agent how to use the evidence. For example, ask it to compare a statement with current market prices and flag missing dates. The upload takes effect on the next scheduled analyst scan. Uploading starts no separate job.
+Open any project and choose **Private files → Upload files**. This works for new projects, paused projects and both defaults. Uploading a file doesn’t start a run or change your schedule.
+
+The file panel explains whether the current workflow reads uploads.
+
+- **Scheduled research** can use files on its next scan. Use **Instructions** to tell the analyst what to check. For example, ask it to compare a statement with current prices and flag missing dates.
+- **Stored only** means you can attach, replace and remove files. Price monitors, Market Insights, public briefings, provider-only scans and conversation-bound watches skip them. If you change the project to use scheduled research, its analyst can use the existing files.
+- **Project chat** cannot open uploads. Only managed local chat can use a saved finding summary from the project.
+
+## Storage and analysis
 
 - Each mandate has its own files, even when mandates share public feeds. Renaming or pausing preserves attachments. A copy starts empty. Uploading the same name replaces the previous version for that mandate. Removing a file or deleting a mandate removes its stored uploads. A scan already in progress keeps its frozen inputs. Saved findings can still contain sensitive details.
-- A managed local model and a local OpenShell gateway are required. Text and XLSX use the regular analyst image. For PDFs and images, prepare the document image below. A scan with files stops if it cannot use the required local route. Built-in watches, conversation-bound plans, price alerts, provider-only scans and Market Insights do not accept uploads. Choose an editable mandate with a market feed and a research analyst.
+- Analyzing uploads requires a managed local model and a local OpenShell gateway. Text and XLSX use the regular analyst image. For PDFs and images, prepare the document image below. A scan with files stops if it cannot use the required local route.
 - The analyst receives the files in the same disposable OpenShell B as its mandate and market snapshot. For portfolio verification, a separate offline OpenShell C reads the same frozen workbook. No originals go to public collection, other mandates, automatic studies or terminal studies. File-backed scans use public facts for external alerts and keep analyst prose local. A dashboard reached through a tunnel stores uploads on the machine running EdgeForager.
 - Each file can be up to 10 MiB. Each mandate accepts up to 64 files and 40 MiB total. Uploads do not change the saved portfolio, limits, orders or public data feeds.
 

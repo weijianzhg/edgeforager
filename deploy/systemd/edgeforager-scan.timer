@@ -1,9 +1,8 @@
 [Unit]
-Description=EdgeForager saved public market plan every five minutes
+Description=Check for due EdgeForager projects each minute
 
 [Timer]
-OnStartupSec=30s
-OnUnitActiveSec=5min
+OnCalendar=*-*-* *:*:00
 AccuracySec=5s
 Unit=edgeforager-scan.service
 

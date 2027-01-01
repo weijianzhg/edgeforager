@@ -8,6 +8,12 @@ vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename });
 const result = context.activityResult;
 const check = { id: "card-1", reason: "not-validated", stage: "costs", verdict: "REJECT" };
 
+test("project findings links keep the project ID separate from the global list", () => {
+  assert.equal(context.findingsPath(""), "#/findings");
+  assert.equal(context.findingsPath("default"), "#/findings/default");
+  assert.equal(context.findingsPath("watch/a #1"), "#/findings/watch%2Fa%20%231");
+});
+
 test("describe a rejection only when the alert record matches the decision", () => {
   const run = { status: "Completed", card_id: "card-1", verdict: "REJECT" };
   assert.match(result(run, check).detail, /didn’t cover costs/);
@@ -105,4 +111,32 @@ test("closed instruments are visible alongside the open-market decision", () => 
   const run = { status: "Completed", card_id: "card-1", verdict: "REJECT", closed: ["NVDA", "MSFT"] };
   assert.match(result(run, check).detail, /NVDA, MSFT.*didn’t cover costs/);
   assert.match(result({ ...run, status: "Waiting for market" }).detail, /NVDA, MSFT/);
+});
+
+test("the log retains repeated runs and paused projects and ignores late pages", async () => {
+  const requests = [], elements = {}, opened = [];
+  const element = () => ({
+    children: [], setAttribute() {}, append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = nodes; },
+  });
+  Object.assign(context, {
+    $: id => elements[id] ??= element(),
+    document: { createElement: element },
+    request: path => new Promise(resolve => requests.push({path, resolve})),
+    roster: [{ id: "paused", name: "Earlier project", enabled: false }],
+    projects: { showRun: (run, owner) => opened.push([run.time, owner?.name]) },
+  });
+  const stale = context.loadWorkflowRuns(1);
+  const next = context.loadWorkflowRuns(2);
+  assert.equal(requests[1].path, "/api/workflow-runs?page=2");
+  const runs = ["paused", "old", "paused"].map((mandate_id, i) =>
+    ({ mandate_id, status: "Completed", time: 100 - i }));
+  requests[1].resolve({page:2, pages:2, runs});
+  await next;
+  requests[0].resolve({page:1, pages:2, runs:[]});
+  await stale;
+  assert.equal(elements["run-page"].textContent, "Page 2 of 2");
+  assert.ok(elements["run-next"].disabled);
+  for (const row of elements["activity-runs"].children) row.onclick();
+  assert.deepEqual(opened, [[100, "Earlier project"], [99, undefined], [98, "Earlier project"]]);
 });

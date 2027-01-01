@@ -8,7 +8,7 @@
 
 The installer creates a separate WSL 2 distribution called `EdgeForager` with Ubuntu 24.04, systemd, Docker Engine, OpenShell and an `edgeforager` user. Docker Desktop is unnecessary. The [Docker group grants root-level access](https://docs.docker.com/engine/install/linux-postinstall/) inside Ubuntu. OpenShell runs Docker sandboxes sharing the WSL kernel. They provide a different isolation boundary from the Linux microVMs. Use a trusted single-user PC.
 
-The first profile includes Polymarket and Kalshi price alerts. Market Insights is also installed and stays paused until you choose a chat model in setup and enable it under **Mandates**. The installer does not download weights or pair Telegram. Close the dashboard before running the installer again. It recognizes its own distribution and preserves the existing profile. To inspect it, run `wsl -d EdgeForager -u edgeforager --cd ~` in PowerShell. Data lives under `~/.edgeforager`. Stop the dashboard and save your work before running `wsl --terminate EdgeForager` to stop that distribution.
+The first profile includes Polymarket and Kalshi price alerts. Market Insights is also installed and stays paused until you choose a chat model in setup and enable it under **Projects**. The installer does not download weights or pair Telegram. Close the dashboard before running the installer again. It recognizes its own distribution and preserves the existing profile. To inspect it, run `wsl -d EdgeForager -u edgeforager --cd ~` in PowerShell. Data lives under `~/.edgeforager`. Stop the dashboard and save your work before running `wsl --terminate EdgeForager` to stop that distribution.
 
 ### Requirements and limits
 

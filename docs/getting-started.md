@@ -7,7 +7,7 @@ Start with Market Insights and a Polymarket and Kalshi watch on your own compute
 | Your environment | Where to start | What to look for |
 |---|---|---|
 | Apple silicon with a local OpenShell gateway | [Install the Mac analyst and pair Telegram](macos.md) | A private scan on your Mac |
-| Linux with a connected OpenShell gateway | [Start the Linux analyst](#from-live-quotes-to-a-research-card) | A timestamped quote in **Findings** |
+| Linux with a connected OpenShell gateway | [Start the Linux analyst](#from-live-quotes-to-a-research-card) | A timestamped quote in **Activity** |
 | Linux GPU or DGX Spark | [Check the GPU, model and gateway](linux-gpu.md), then run `./install.sh --gpu` with an installed catalog model | A baseline on **Alerts** after you start research |
 | Existing Ubuntu EC2 instance | [Use the prebuilt package](ec2-developer.md#first-login-on-a-fresh-host) with a connected gateway, or [build from source](#prepare-a-fresh-ubuntu-ec2-instance) | A quote on the [forwarded dashboard](ec2-developer.md#open-the-dashboard) |
 | New Amazon EC2 workspace | [Launch a temporary trial](ec2-launch.md) with your team’s launcher | A private dashboard and a live NVDA quote |
@@ -37,16 +37,16 @@ edgeforager setup
 edgeforager dashboard
 ```
 
-Accept both starter watches, choose a chat model for Market Insights and press Enter to save. Press **s** at model selection to start with Polymarket and Kalshi alone. In [Findings](http://127.0.0.1:18895/), choose **Start research**. Open **Market Insights** and select **Live** for five-minute readings. Look in **Findings → For review** for the last 24 hours of alerts. Polymarket and Kalshi check prices every ten minutes without a model. For an existing profile, see the [manual setup instructions](operations.md#prediction-market-price-alerts).
+Accept both starter watches, choose a chat model for Market Insights and press Enter to save. Press **s** at model selection to start with Polymarket and Kalshi alone. In [Activity](http://127.0.0.1:18895/#/system), choose **Start research**. Open **Market Insights** and select **Live** for five-minute readings. Look in **Findings** for the last 24 hours of alerts. Polymarket and Kalshi check prices every ten minutes without a model. For an existing profile, see the [manual setup instructions](operations.md#prediction-market-price-alerts).
 
 ## From live quotes to a research card
 
-The private analyst needs a [connected OpenShell gateway](#prepare-for-analyst-scans). With the [private analyst](../README.md#install-and-get-started) on your PATH, run `edgeforager dashboard --preview`. Keep the terminal open and visit [Findings](http://127.0.0.1:18895/). The public preview needs no GPU, model or AWS account.
+The private analyst needs a [connected OpenShell gateway](#prepare-for-analyst-scans). With the [private analyst](../README.md#install-and-get-started) on your PATH, run `edgeforager dashboard --preview`. Keep the terminal open and visit [Activity](http://127.0.0.1:18895/#/system). The public preview needs no GPU, model or AWS account.
 
-1. In **Findings**, look for **Latest public snapshot**. The first image download can take a few minutes. Open **Choose data feeds**, pick your markets and review the public request preview. Providers can see symbols, search terms and timing. Click **Save feeds**, return to **Findings** and select **Refresh quotes**.
+1. In **Activity**, look for **Latest public snapshot**. The first image download can take a few minutes. Open **Choose data feeds**, pick your markets and review the public request preview. Providers can see symbols, search terms and timing. Click **Save feeds**, return to **Activity** and select **Refresh quotes**.
 2. For a new profile, expand **Add research and phone alerts**. Choose an [installed local model](linux-gpu.md) or [configure Bedrock access](#amazon-bedrock). Click **Copy · Create profile** and run the command in a second terminal in the same checkout. Keep both terminals on the same host and profile.
-3. In **Mandates → Instructions**, enter a question about your selected markets. Save it and return to **Findings**.
-4. For a local model, copy **Run one scan** and run it in the second terminal. For Bedrock, enter your authorized region and [test model access](#amazon-bedrock) before running the scan. Check **Activity** for progress, then [read the research card](features.md#read-the-evidence) in **Findings**.
+3. In **Projects → Instructions**, enter a question about your selected markets. Save it and return to **Activity**.
+4. For a local model, copy **Run one scan** and run it in the second terminal. For Bedrock, enter your authorized region and [test model access](#amazon-bedrock) before running the scan. Check **Activity** for progress, then [read the research card](features.md#read-the-evidence) in **Findings → Saved reports**.
 
 ## Choose a host
 
@@ -148,7 +148,7 @@ export EDGEFORAGER_HOME="$HOME/.edgeforager-demo"
 ./edgeforager dashboard
 ```
 
-Open [the dashboard](http://127.0.0.1:18895/), then select **Mandates → Data feeds**. Choose markets and instruments, enter any public search terms and review the public request preview before saving. Saving does not contact the feeds. Use **Mandates → Instructions** after profile setup for the analyst’s research question. A provider can observe requested symbols, keywords, IP address and timing.
+Open [the dashboard](http://127.0.0.1:18895/), then select **Projects → Data feeds**. Choose markets and instruments, enter any public search terms and review the public request preview before saving. Saving does not contact the feeds. Use **Projects → Instructions** after profile setup for the analyst’s research question. A provider can observe requested symbols, keywords, IP address and timing.
 
 The CLI edits the same `collection.json` file. Run these commands in a second terminal to save a plan and inspect it locally.
 
@@ -182,7 +182,7 @@ The Base pair, pools and both WETH quote sizes are fixed. Dedicated live `crypto
 
 ### Research controls
 
-Check the status badge at the top right of any tab. **Running** shows the current task, including collection, scan analysis, historical research or an idea test. **Monitoring** means the watcher or schedule is on between scans. **Paused** and **Stopped** describe the research controls. An independent idea test can still run while research is paused. **Status unavailable** means the dashboard could not refresh its status. Click the badge to open **Activity** and check collections and feed errors.
+Check the status badge at the bottom of the sidebar. **Running** shows the current task, including collection, scan analysis, historical research or an idea test. **Monitoring** means the watcher or schedule is on between scans. **Paused** and **Stopped** describe the research controls. An independent idea test can still run while research is paused. **Status unavailable** means the dashboard could not refresh its status. Click the badge to open **Activity** and check collections and feed errors.
 
 
 Open **Findings** on the dashboard for the same data directory as the workers. Pause and stop persist across reloads and dashboard restarts.
@@ -246,7 +246,7 @@ export EDGEFORAGER_HOME="$HOME/.edgeforager-ergo-demo"
 ./install.sh --ergo --preview
 ```
 
-Open [Findings](http://127.0.0.1:18895/). The preview collects the saved public feeds once. A timestamp identifies when each quote was observed. It starts no watcher and sends no prompts. If the port is in use, choose another with `--preview=18918` and forward that port instead. If AWS identity verification fails, the preview remains available. Review the instance role or refresh your named SSO session before attempting inference.
+Open [Activity](http://127.0.0.1:18895/#/system). The preview collects the saved public feeds once. A timestamp identifies when each quote was observed. It starts no watcher and sends no prompts. If the port is in use, choose another with `--preview=18918` and forward that port instead. If AWS identity verification fails, the preview remains available. Review the instance role or refresh your named SSO session before attempting inference.
 
 | CLI choice | Bedrock identifier | Setup |
 |---|---|---|

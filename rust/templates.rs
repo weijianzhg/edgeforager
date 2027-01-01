@@ -155,6 +155,8 @@ impl Template {
             plugins: vec![],
             base_status: false,
             interval: self.interval_seconds,
+            briefing: false,
+            calendar: None,
             news_interval: self.interval_seconds,
             retention_days: 0, // Set from the current profile under the roster lock.
         };
@@ -291,10 +293,6 @@ impl Template {
     }
 }
 
-pub(crate) fn market_instructions() -> Result<String> {
-    Ok(read_template("market-insights")?.instructions())
-}
-
 pub(crate) fn market_starter(retention_days: u64) -> Result<mandates::Mandate> {
     let entry = read_template("market-insights")?;
     let mut settings = entry.settings()?;
@@ -302,6 +300,7 @@ pub(crate) fn market_starter(retention_days: u64) -> Result<mandates::Mandate> {
     Ok(mandates::Mandate {
         agent: None,
         built_in: true,
+        starter: Some(mandates::Starter::MarketInsights),
         id: uuid::Uuid::new_v4().simple().to_string(),
         enabled: true,
         question: entry.instructions(),
@@ -401,7 +400,7 @@ impl Commands {
                 entry.preview(&settings, false)?;
                 mandates::install_template(&entry.name, &entry.instructions(), settings)?;
                 println!(
-                    "\nInstalled paused. Open Mandates → {} in the dashboard to review it.",
+                    "\nInstalled paused. Open Projects → {} in the dashboard to review it.",
                     entry.name
                 );
                 Ok(())

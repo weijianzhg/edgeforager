@@ -56,13 +56,21 @@ fn session(symbol: &str, us_equity: bool, clock: i64) -> Session {
     Session::Closed
 }
 
+pub(crate) fn scheduled_session(symbol: &str, us_equity: bool, clock: i64) -> &'static str {
+    match session(symbol, us_equity, clock) {
+        Session::Closed => "Closed",
+        Session::Open(_) => "Open",
+        Session::Unknown => "Unknown",
+    }
+}
+
 pub(crate) fn gap(p: &Plan, b: &V, clock: i64) -> Option<V> {
     check(p, b, clock).err()
 }
 
 // Exclude a quote only on a known scheduled closure. A missing response,
 // bad price or stale open-market quote still blocks the entire check.
-pub(super) fn check(p: &Plan, b: &V, clock: i64) -> Result<Vec<String>, V> {
+pub(crate) fn check(p: &Plan, b: &V, clock: i64) -> Result<Vec<String>, V> {
     let rows = b["instruments"]
         .as_array()
         .map(Vec::as_slice)

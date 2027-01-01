@@ -24,7 +24,7 @@ edgeforager sources snapshot recession --save
 
 ## Schedule a provider
 
-Open **Mandates → + New mandate → Choose data providers**, or select an existing mandate and open **Data feeds → Data providers**. These cards use the built-in connectors exposed by the Model Context Protocol server. Scheduling does not require an MCP client or a running server.
+Open a project or use **New project** and give it a title. Then open **Data feeds → Data providers**. These cards use the built-in connectors exposed by the Model Context Protocol server. Scheduling does not require an MCP client or a running server.
 
 1. Select a provider, choose an action and enter public parameters. For example, select **FRED → FRED signal** and enter `DGS10` for the series ID. Use **Add another** to request another series or action.
 2. Review the public preview and save the feeds. **Scan schedule** sets the interval. New mandates start paused. Enable the mandate and start research when ready.

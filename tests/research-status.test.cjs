@@ -64,3 +64,17 @@ test("provider-only mandates can run without an analyst", () => {
   data.mandates[0].settings.markets.push("stocks");
   assert.equal(context.movesOnly(data), false);
 });
+
+test("the sidebar has one Activity action and a noninteractive live status", () => {
+  const html = fs.readFileSync(require.resolve("../rust/web/index.html"), "utf8");
+  const sidebar = html.match(/<aside id="sidebar"[^>]*>[\s\S]*?<\/aside>/)[0];
+  assert.doesNotMatch(sidebar, /data-view="projects"/);
+  assert.match(sidebar, /class="brand" href="#\/projects"/);
+  assert.match(sidebar, /My projects/);
+  assert.match(sidebar, /id="mandate-new"/);
+  assert.match(html, /id="all-projects" href="#\/projects"/);
+  assert.equal(sidebar.match(/data-view="system"|href="#\/system"/g).length, 1);
+  const status = sidebar.match(/<div id="run-status"[\s\S]*?<\/div>/)[0];
+  assert.match(status, /role="status"/);
+  assert.doesNotMatch(status, /<button|<a\b|href=|title=|tabindex=|onclick=/);
+});
