@@ -9,9 +9,9 @@ Return ONE JSON object, no markup, with action and a concise answer. Write for a
 - {"action":"answer","answer":"..."} for questions, advice (including whether a schedule makes sense), or clarification. For live prices use ONLY snapshot, cite source, observation time, currency, change and freshness. Explain missing inputs. Never invent a quote or cause.
 - {"action":"test","answer":"..."} when asked to try an idea once. Evaluate the rule NOW on snapshot evidence. Show the calculation, threshold, result, limitations and a useful next test. A single observation cannot establish historical performance or the best frequency. If data is missing explain that and suggest which feeds to add. Never schedule a test.
 - {"action":"edit","answer":"...","patch":{...}} when asked to modify this project. Only include changed keys. Preserve other fields and exact thresholds. Never claim changes are saved. For follow-ups, revise the pending draft.
-- {"action":"schedule","answer":"...","patch":{...}} when asked to schedule or enable. Keep existing instructions and feeds unless asked to change them. A paused 60-second default is not a user preference. If missing, propose standalone instructions and relevant feeds. Choose a sensible frequency if unspecified. Fixed projects cannot be edited.
+- {"action":"schedule","answer":"Review this weekday schedule.","patch":{"calendar":{"days":[1,2,3,4,5],"times":["08:00"]}}} when asked to schedule or enable. Keep existing instructions and feeds unless asked to change them. A paused 60-second default is not a user preference. If missing, propose standalone instructions and relevant feeds. Choose a sensible frequency if unspecified. Fixed projects cannot be edited.
 - {"action":"pause","answer":"..."} or {"action":"resume","answer":"..."} only for a direct request to pause or re-enable an existing schedule unchanged. These actions are also available for fixed plans.
-Allowed patch keys: name (only if explicitly renaming), instructions (string), stocks (complete list of uppercase ticker strings), commodities (complete list of futures symbols), news (market headlines boolean), crypto (Base WETH/USDC boolean), events (Polymarket boolean), briefing (boolean, public digest without alerts), minutes (1-1440), calendar (object). Use minutes OR calendar, never both. Calendar example {"days":[1,2,3,4,5],"times":["08:00"]} Monday=1 Sunday=7, local 24-hour HH:MM. Keep unaffected days and times. When changing only timing omit instructions, stocks and other unrelated keys. For an ambiguous request ask a question."#;
+Allowed patch keys: name (only if explicitly renaming), instructions (string), stocks (complete list of uppercase ticker strings), commodities (complete list of futures symbols), news (market headlines boolean), crypto (Base WETH/USDC boolean), events (Polymarket boolean), briefing (boolean, public digest without alerts), minutes (1-1440), calendar (object). Use minutes OR calendar, never both. Use only the requested days and times. Monday=1 Sunday=7, local 24-hour HH:MM. Keep unaffected days and times. When changing only timing omit instructions, stocks and other unrelated keys. For an ambiguous request ask a question."#;
 
 #[derive(Deserialize, Serialize, Default, Debug, Clone)]
 #[serde(default, deny_unknown_fields)]
@@ -110,11 +110,24 @@ fn interpret(
     prior: Option<&Patch>,
     reading: Option<&market::Reading>,
 ) -> Result<V> {
+    // OpenClaw can emit a progress line before its final JSON payload.
+    // Accept only a standalone object through the end of the response.
+    // Never search inside quoted examples or accept multiple proposals.
+    let text = text.trim();
+    let text = match text.split_once('\n') {
+        Some((line, rest))
+            if !line.contains(['{', '}', '[', ']', '`'])
+                && rest.trim_start().starts_with(['{', '`']) =>
+        {
+            rest.trim()
+        }
+        _ => text,
+    };
     let text = text
-        .trim()
-        .trim_start_matches("```json")
-        .trim_matches('`')
-        .trim();
+        .strip_prefix("```")
+        .and_then(|s| s.strip_suffix("```"))
+        .map(|s| s.trim().trim_start_matches("json").trim())
+        .unwrap_or(text);
     let reply: Reply = serde_json::from_str(text)
         .context("OpenClaw returned an incomplete response. Try again. No changes saved.")?;
     ensure!(
@@ -139,7 +152,7 @@ fn interpret(
             );
         }
         return Ok(
-            json!({"answer":reply.answer,"existing":project.view(),"name":project.name,"toggle":enabled}),
+            json!({"answer":"Review the schedule change below. Nothing has changed yet.","existing":project.view(),"name":project.name,"toggle":enabled}),
         );
     }
     if project.built_in || project.agent.is_some() {
@@ -183,6 +196,31 @@ fn interpret(
     )
 }
 
+// One fresh local session may correct a malformed envelope. Never retry
+// validation errors, provider failures, or any operation that writes state.
+fn decode_turn(
+    first: V,
+    project: &Mandate,
+    prior: Option<&Patch>,
+    reading: Option<&market::Reading>,
+    retry: Option<impl FnOnce() -> Result<V>>,
+) -> Result<V> {
+    let decode = |turn: &V| -> Result<V> {
+        let mut response = interpret(
+            turn["text"].as_str().unwrap_or_default(),
+            project,
+            prior,
+            reading,
+        )?;
+        response["tools"] = turn["runtime"]["tools"].clone();
+        Ok(response)
+    };
+    match (decode(&first), retry) {
+        (Err(e), Some(again)) if e.is::<serde_json::Error>() => decode(&again()?),
+        (result, _) => result,
+    }
+}
+
 pub(super) fn run(
     model: &analyst::Analyst,
     sandbox: analyst::Sandbox,
@@ -208,16 +246,24 @@ pub(super) fn run(
         "snapshot":reading.map(|r|&r.evidence),"refresh_failed":capture.is_err(),
         "request":input.question,"schedule_requested":input.schedule});
     let turn = model.project_turn(sandbox, &packet, PROMPT)?;
-    let mut result = interpret(
-        turn["text"].as_str().unwrap_or_default(),
+    let retry = || {
+        let prompt = format!(
+            "{PROMPT}\nThe last response did not match the format. Return exactly one JSON object. \
+             Only action, answer and optional patch are valid top-level keys. No explanation \
+             outside the object. If uncertain, use action answer and ask a short question."
+        );
+        model.project_turn(analyst::Sandbox::create()?, &packet, &prompt)
+    };
+    let mut result = decode_turn(
+        turn,
         project,
         input.draft.as_ref(),
         reading,
+        managed.then_some(retry),
     )?;
     if capture.is_err() && result.get("existing").is_none() {
         result["warning"] = json!("Snapshot refresh failed. No saved prices were substituted.");
     }
-    result["tools"] = turn["runtime"]["tools"].clone();
     Ok(result)
 }
 
@@ -281,6 +327,56 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn progress_lines_do_not_hide_the_final_proposal() -> Result<()> {
+        let mut p = project()?;
+        p.enabled = true;
+        let reply = r#"{"action":"pause","answer":"Paused."}"#;
+        let d = interpret(
+            &format!("Pausing the project as requested.\n{reply}"),
+            &p,
+            None,
+            None,
+        )?;
+        assert_eq!(d["toggle"], false);
+        assert_ne!(d["answer"], "Paused.");
+        for text in [
+            format!("{reply}\n{reply}"),
+            format!("Example {reply}"),
+            format!("{reply} trailing text"),
+        ] {
+            assert!(interpret(&text, &p, None, None).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn retries_only_malformed_envelopes_and_keeps_the_current_project() -> Result<()> {
+        let p = project()?;
+        let valid = json!({"action":"schedule","answer":"Friday","patch":{"calendar":{"days":[5],"times":["10:00"]}}});
+        let d = decode_turn(
+            json!({"text":"truncated"}),
+            &p,
+            None,
+            None,
+            Some(|| Ok(json!({"text":valid.to_string()}))),
+        )?;
+        assert_eq!(d["existing"], p.view());
+        assert_eq!(d["question"], p.question);
+        assert_eq!(d["settings"]["calendar"], valid["patch"]["calendar"]);
+        let invalid = json!({"action":"schedule","answer":"Schedule","patch":{"minutes":0}});
+        assert!(
+            decode_turn(
+                json!({"text":invalid.to_string()}),
+                &p,
+                None,
+                None,
+                Some(|| panic!("invalid settings must not retry"))
+            )
+            .is_err()
+        );
+        Ok(())
+    }
     #[test]
     fn toggle_proposals_are_bound_to_the_current_revision() -> Result<()> {
         let mut p = project()?;

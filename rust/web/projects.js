@@ -232,12 +232,23 @@ function projectWorkspace() {
     }
     if (thread.pending) {
       row(log, "You", thread.pending, "div");
-      row(log, "Mo", "OpenClaw is checking this project in an isolated workspace…", "div");
+      row(log, "Mo", "OpenClaw is checking this project…", "div");
+      const elapsed = document.createElement("small");
+      elapsed.className = "elapsed";
+      elapsed.setAttribute("aria-hidden", "true");
+      log.lastElementChild.append(elapsed);
+      showElapsed(chat);
     }
     input.value = thread.draft;
     compose();
     if (started && !$("project").hidden) log.lastElementChild.scrollIntoView({block: "nearest"});
     if (!started && !$("project").hidden) window.scrollTo(0, 0);
+  }
+
+  function showElapsed(chat) {
+    if (chat !== thread || !chat.pending) return;
+    const elapsed = log.querySelector(".elapsed");
+    if (elapsed) elapsed.textContent = Math.floor((performance.now() - chat.since)/1000) + "s elapsed";
   }
 
   function recent() {
@@ -297,6 +308,8 @@ function projectWorkspace() {
         payload.region + "? AWS charges may apply. Cross-region models can process data in other regions.")) return;
     }
     chat.pending = question;
+    chat.since = performance.now();
+    const timer = setInterval(() => showElapsed(chat), 1000);
     chat.error = "";
     if (!keepDraft) chat.draft = "";
     if (threads.includes(chat)) threads.splice(threads.indexOf(chat), 1);
@@ -317,6 +330,7 @@ function projectWorkspace() {
       chat.error = err.message;
       if (!keepDraft && !chat.draft) chat.draft = question;
     } finally {
+      clearInterval(timer);
       chat.pending = "";
       if (chat === thread) render();
       recent();
