@@ -197,6 +197,7 @@ struct Started {
 pub(crate) struct Sandbox {
     prepared: std::sync::Mutex<Option<Started>>,
     pub(super) progress: Option<ProjectProgress>,
+    pub(super) project_schema: Option<V>,
     pub name: String,
     pub(super) has_files: bool,
     pub(super) review: Option<review::Review>,
@@ -264,6 +265,7 @@ impl Sandbox {
         let sb = Sandbox {
             prepared: Default::default(),
             progress: None,
+            project_schema: None,
             name,
             review: None,
             has_files: false,
@@ -525,7 +527,16 @@ impl Sandbox {
                             direct_answer(&mut chat);
                             // Project questions have the full input up front. Keep
                             // room for templates that require a reasoning block.
-                            chat["reasoning_budget_tokens"] = json!(48);
+                            if let Some(schema) = &self.project_schema {
+                                let fields =
+                                    chat.as_object_mut().context("Invalid project input")?;
+                                fields.remove("tools");
+                                fields.remove("tool_choice");
+                                chat["response_format"] =
+                                    json!({"type":"json_object","schema":schema});
+                            } else {
+                                chat["reasoning_budget_tokens"] = json!(48);
+                            }
                         }
                     }
                     if role == "project" {

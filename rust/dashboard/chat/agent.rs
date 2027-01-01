@@ -9,9 +9,33 @@ Return ONE JSON object, no markup, with action and a concise answer. Lead with t
 - {"action":"answer","answer":"..."} for questions, advice (including whether a schedule makes sense), or clarification. For live prices use ONLY snapshot, cite source, observation time, currency, change and freshness. Explain missing inputs. Never invent a quote or cause.
 - {"action":"test","answer":"..."} when asked to try an idea once. Evaluate the rule NOW on snapshot evidence. Show the calculation, threshold, result, limitations and a useful next test. A single observation cannot establish historical performance or the best frequency. If data is missing explain that and suggest which feeds to add. Never schedule a test.
 - {"action":"edit","answer":"...","patch":{...}} when asked to modify this project. Only include changed keys. Preserve other fields and exact thresholds. Never claim changes are saved. For follow-ups, revise the pending draft.
-- {"action":"schedule","answer":"Review this weekday schedule.","patch":{"calendar":{"days":[1,2,3,4,5],"times":["08:00"]}}} when asked to schedule or enable. Keep existing instructions and feeds unless asked to change them. A paused 60-second default is not a user preference. If missing, propose standalone instructions and relevant feeds. Choose a sensible frequency if unspecified. Fixed projects cannot be edited.
+- {"action":"schedule","answer":"Review this schedule.","patch":{"calendar":{"days":[1,2,3,4,5],"times":["08:00"]}}} when asked to schedule or enable. Keep existing instructions and feeds unless asked to change them. A paused 60-second default is not a user preference. If missing, propose standalone instructions and relevant feeds. Choose a sensible frequency if unspecified. Fixed projects cannot be edited.
 - {"action":"pause","answer":"..."} or {"action":"resume","answer":"..."} only for a direct request to pause or re-enable an existing schedule unchanged. These actions are also available for fixed plans.
-Allowed patch keys: name (only if explicitly renaming), instructions (string), stocks (complete list of uppercase ticker strings), commodities (complete list of futures symbols), news (market headlines boolean), crypto (Base WETH/USDC boolean), events (Polymarket boolean), briefing (boolean, public digest without alerts), minutes (1-1440), calendar (object). Use minutes OR calendar, never both. Use only the requested days and times. Monday=1 Sunday=7, local 24-hour HH:MM. Keep unaffected days and times. For a timing-only change the patch must contain exactly one key, calendar or minutes. Example for a single Tuesday: {"action":"schedule","answer":"Review the Tuesday schedule.","patch":{"calendar":{"days":[2],"times":["09:00"]}}}. For an ambiguous request ask a question."#;
+Allowed patch keys: name (only if explicitly renaming), instructions (string), stocks (complete list of uppercase ticker strings), commodities (complete list of futures symbols), news (market headlines boolean), crypto (Base WETH/USDC boolean), events (Polymarket boolean), briefing (boolean, public digest without alerts), minutes (1-1440), calendar (object). Use minutes OR calendar, never both. Use only the requested days and times. Monday=1 Sunday=7, local 24-hour HH:MM. Keep unaffected days and times. For a timing-only change the patch must contain exactly one key, calendar or minutes. For an ambiguous request ask a question."#;
+
+// On a managed model, constrain explicit schedule requests and format repair.
+// The first free-form turn keeps OpenClaw tools for optional calculations.
+// This schema controls syntax only. interpret still validates every change.
+fn reply_schema() -> V {
+    let symbols = json!({"type":"array","items":{"type":"string"}});
+    json!({
+        "type":"object",
+        "properties":{
+            "action":{"type":"string","enum":["answer","test","edit","schedule","pause","resume"]},
+            "answer":{"type":"string"},
+            "patch":{"type":"object","properties":{
+                "name":{"type":"string"}, "instructions":{"type":"string"},
+                "stocks":symbols, "commodities":symbols, "news":{"type":"boolean"},
+                "crypto":{"type":"boolean"}, "events":{"type":"boolean"},
+                "briefing":{"type":"boolean"}, "minutes":{"type":"integer"},
+                "calendar":{"type":"object","properties":{
+                    "days":{"type":"array","items":{"type":"integer"}}, "times":symbols
+                },"required":["days","times"], "additionalProperties":false}
+            },"additionalProperties":false}
+        },
+        "required":["action","answer"], "additionalProperties":false
+    })
+}
 
 #[derive(Deserialize, Serialize, Default, Debug, Clone)]
 #[serde(default, deny_unknown_fields)]
@@ -247,14 +271,26 @@ pub(super) fn run(
         "working_hours":crate::control::status()?["hours"]["window"],
         "snapshot":reading.map(|r|&r.evidence),"refresh_failed":capture.is_err(),
         "request":input.question,"schedule_requested":input.schedule});
-    let turn = model.project_turn(sandbox, &packet, PROMPT, progress.clone())?;
+    let turn = model.project_turn(
+        sandbox,
+        &packet,
+        PROMPT,
+        progress.clone(),
+        (managed && input.schedule).then(reply_schema),
+    )?;
     let retry = || {
         progress("retry", "");
         let mut repair = packet;
         repair["format_correction"] = json!(
             "The previous answer was malformed. Return only one JSON object with action, answer and optional patch. If uncertain, use action answer and ask a short question."
         );
-        model.project_turn(workspace(spec)?, &repair, PROMPT, progress)
+        model.project_turn(
+            workspace(spec)?,
+            &repair,
+            PROMPT,
+            progress,
+            Some(reply_schema()),
+        )
     };
     let mut result = decode_turn(
         turn,
@@ -285,6 +321,32 @@ mod tests {
             enabled: false,
             settings,
         })
+    }
+
+    #[test]
+    fn reply_schema_only_offers_fields_the_host_can_review() -> Result<()> {
+        let schema = reply_schema();
+        let patch = &schema["properties"]["patch"];
+        assert_eq!(schema["additionalProperties"], false);
+        assert_eq!(patch["additionalProperties"], false);
+        assert_eq!(
+            patch["properties"]["calendar"]["additionalProperties"],
+            false
+        );
+        let allowed = serde_json::to_value(Patch::default())?;
+        let keys = |value: &V| {
+            value
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(&patch["properties"]), keys(&allowed));
+        for kind in schema["properties"]["action"]["enum"].as_array().unwrap() {
+            serde_json::from_value::<Action>(kind.clone())?;
+        }
+        Ok(())
     }
 
     #[test]

@@ -396,7 +396,9 @@ impl Analyst {
         packet: &V,
         prompt: &str,
         progress: ProjectProgress,
+        schema: Option<V>,
     ) -> Result<V> {
+        sb.project_schema = schema;
         sb.review = Some(review::Review::project(packet)?);
         sb.progress = Some(progress);
         let turn = sb.turn(&self.0, prompt, "project", 180, false, None);
