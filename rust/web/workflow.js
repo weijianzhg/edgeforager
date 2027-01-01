@@ -129,8 +129,7 @@ function projectWorkflow() {
       .then(data => data.files.map(file => file.name)).catch(() => null);
     pending.then(names => {
       if (files !== pending) return;
-      $("project-file-count").textContent = !names ? "View files" : !names.length ? "Add files" :
-        names.length + (names.length === 1 ? " file" : " files") + (m.uses_private_files ? " · Scheduled research" : " · Stored only");
+      $("project-file-count").textContent = names?.length ?? "—";
     });
   }
 
@@ -297,7 +296,7 @@ function projectWorkflow() {
     if (!current) return;
     const phase = workflowPhase(jobs, current.id);
     const state = phase ? "Running · " + phase : label;
-    $("workflow-status").textContent = state;
+    $("workflow-status").textContent = phase || (label === "Scheduled" || label === "Paused" ? "" : label);
     const live = scheduleLabel(current.settings) + " · " + state;
     if ($("workflow-live").textContent !== live) $("workflow-live").textContent = live;
   }
@@ -314,7 +313,7 @@ function projectWorkflow() {
       dialog.close();
       view = files = null;
       scope = next;
-      $("project-file-count").textContent = "View files";
+      $("project-file-count").textContent = "";
     }
     current = m;
     plan = workflowPlan(m);

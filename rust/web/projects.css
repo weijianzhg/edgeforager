@@ -324,7 +324,7 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
 }
 #chat-heading { font-weight: 500; font-size: var(--project-text); margin: 14px 4px 7px; }
 
-#project.empty-project #project-feeds { color: var(--accent); }
+#project-info a span { font-variant-numeric: tabular-nums; }
 #new-mandate h2 { margin: 0 0 18px; }
 #new-mandate input { width: 100%; }
 #new-mandate #copy-source { line-height: 1.55; }
@@ -399,11 +399,7 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
   .schedule-card .plan-changes dd + dt { margin-top: 8px; }
 }
 
-#project-info #project-timing {
-  white-space: normal; text-align: right; line-height: 1.5; overflow-wrap: anywhere;
-}
-#project-frequency { font-weight: inherit; }
-#project-next, #schedule-next, #project-list .library-next {
+#schedule-next, #project-list .library-next {
   display: block; white-space: normal; color: var(--accent); font-size: inherit;
 }
 #project-list .library-next { font-size: var(--project-detail); }

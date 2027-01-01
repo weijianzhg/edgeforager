@@ -11,25 +11,11 @@
   font-variant-numeric: tabular-nums;
 }
 .finding-tools {
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 16px;
 }
-.finding-tools label {
-  margin: 0;
-  font-size: 14px;
-}
-.finding-tools #finding-mandate {
-  width: min(100%, 360px);
-  text-overflow: ellipsis;
-}
-#finding-status {
-  margin-left: auto;
-}
-@media (max-width: 760px) {
-  .finding-tools { gap: 8px; }
-  .finding-tools #finding-mandate { width: 100%; }
-  #finding-status { margin: 0 auto 0 0; }
-}
+.finding-tools:has(#finding-status:empty):has(#finding-pages[hidden]) { display: none; }
 .finding-tools button {
   padding: 6px 14px;
   font-size: 14px;

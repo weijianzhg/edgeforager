@@ -32,6 +32,15 @@ function scheduleLabel(s) {
   return s.calendar ? dayLabel(s.calendar.days) + " at " + s.calendar.times.join(", ") :
     "Every " + duration(s.interval);
 }
+function projectScheduleLabel({enabled, settings}) {
+  if (!settings.markets.length && !settings.plugins?.length) return "Not set";
+  if (!enabled) return "Paused";
+  if (!settings.calendar) return scheduleLabel(settings);
+  const {days, times} = settings.calendar;
+  const label = dayLabel(days);
+  const when = label.length > 10 ? days.length + " days/week" : label;
+  return when + (times.length === 1 ? " at " + times[0] : " · " + times.length + " times");
+}
 function scheduleHours(hours) {
   const zone = hours?.host_time.match(/UTC[^)]*/)?.[0].replace("UTC+00:00", "UTC") || "host time";
   const w = hours?.window;

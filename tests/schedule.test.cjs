@@ -6,6 +6,22 @@ const scope = {};
 const file = require.resolve("../rust/web/schedule.js");
 vm.runInNewContext(fs.readFileSync(file, "utf8"), scope, {filename:file});
 
+test("project overview shows one short schedule without losing editor detail", () => {
+  const label = scope.projectScheduleLabel;
+  const settings = {markets:["stocks"], interval:300};
+  scope.duration = seconds => seconds / 60 + " minutes";
+  assert.equal(label({enabled:false, settings:{markets:[]}}), "Not set");
+  assert.equal(label({enabled:false, settings}), "Paused");
+  assert.equal(label({enabled:true, settings}), "Every 5 minutes");
+  settings.calendar = {days:[1,2,3,4,5], times:["08:00"]};
+  assert.equal(label({enabled:true, settings}), "Weekdays at 08:00");
+  settings.calendar.times.push("14:30");
+  assert.equal(label({enabled:true, settings}), "Weekdays · 2 times");
+  assert.equal(scope.scheduleLabel(settings), "Weekdays at 08:00, 14:30");
+  settings.calendar.days = [1,3,5];
+  assert.equal(label({enabled:true, settings}), "3 days/week · 2 times");
+});
+
 test("calendar labels and working hours include the open and exclude the close", () => {
   const calendar = {days:[1,2,3,4,5], times:["08:00","16:30"]};
   assert.equal(scope.scheduleLabel({calendar}), "Weekdays at 08:00, 16:30");

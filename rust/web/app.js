@@ -348,32 +348,15 @@ function updateList(container, html) {
   container.rendered = html;
   for (const el of container.querySelectorAll("details[data-key]")) el.open = open.has(el.dataset.key);
 }
-const findingMandate = $("finding-mandate");
+// The URL owns the scope so a refresh or a missing project never widens a review.
+let findingProject = "";
 const findingCounts = new Map();
 let findingPage = 1, findingRequest = 0, readingsByProject, hasCurrentFindings;
-function selectFindingProject(id) {
-  // A direct link can arrive before the roster or outlive a deleted project.
-  // Never turn a missing project into an unfiltered list.
-  findingMandate.value = id;
-  if (id && !findingMandate.value) {
-    findingMandate.add(new Option("Unavailable project", id));
-    findingMandate.value = id;
-  }
-  $("review-tab").href = findingsPath(id);
-}
-function findingOptions(data) {
+function updateFindingSummary(data) {
   readingsByProject = data.readings || {};
   hasCurrentFindings = data.count && !data.activity.preview;
   $("count").textContent = data.filters.reviews;
-  const selectedId = findingMandate.value;
-  const options = new Map(data.mandates.map(m => [m.id, m.name + (m.enabled ? "" : " (paused)")]));
-  for (const m of data.filters.mandates) {
-    if (m.reviews && !options.has(m.id)) options.set(m.id, m.id === "unassigned" ? "No recorded project" : m.name + " (archived)");
-  }
-  findingMandate.replaceChildren(new Option("All projects", ""),
-    ...Array.from(options, ([id, label]) => new Option(label, id)));
-  selectFindingProject(selectedId);
-  $("review-count").textContent = selectedId ? findingCounts.get(selectedId) ?? 0 : data.filters.reviews;
+  $("review-count").textContent = findingProject ? findingCounts.get(findingProject) ?? 0 : data.filters.reviews;
   const hasResults = data.html || data.saved_review || Object.keys(readingsByProject).length;
   const welcome = data.activity.preview || (!data.count && (!hasResults || !hasProfile || needsModel || hosted));
   $("welcome").hidden = !welcome;
@@ -382,12 +365,14 @@ function findingOptions(data) {
 async function loadFindings(page = 1) {
   if (!readingsByProject) return;
   const version = ++findingRequest;
-  const mandate = findingMandate.value;
+  const mandate = findingProject;
+  const project = roster.find(m => m.id === mandate);
+  $("page-title").textContent = mandate ? "Findings / " + (project?.name || "Archived project") : "Findings";
   const status = $("finding-status"), cards = $("cards");
   const readings = $("project-readings");
   const saved = mandate && Object.hasOwn(readingsByProject, mandate) ? readingsByProject[mandate] : "";
   $("reading-panel").hidden = !saved;
-  $("reading-title").textContent = roster.find(m => m.id === mandate)?.settings.briefing ?
+  $("reading-title").textContent = project?.settings.briefing ?
     "Latest briefing" : "Latest readings";
   updateList(readings, saved);
   findingPage = page;
@@ -414,7 +399,7 @@ async function loadFindings(page = 1) {
       if (selected?.id === mandate) $("project-result").textContent = data.count;
     }
     status.textContent = !data.count ? (mandate ? "No findings for this project." : "No items for review.") :
-      "Newest first" + (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
+      data.pages > 1 ? "Page " + findingPage + " of " + data.pages : "";
     updateList(cards, data.html);
   } catch (error) {
     if (version !== findingRequest) return;
@@ -423,12 +408,6 @@ async function loadFindings(page = 1) {
     revision = undefined;
   }
 }
-findingMandate.onchange = () => {
-  $("reading-panel").open = false;
-  selectFindingProject(findingMandate.value);
-  history.replaceState(null, "", findingsPath(findingMandate.value));
-  loadFindings();
-};
 $("finding-prev").onclick = () => loadFindings(findingPage - 1);
 $("finding-next").onclick = () => loadFindings(findingPage + 1);
 const projects = projectWorkspace();
@@ -462,7 +441,8 @@ function showTab(name) {
   if (name === "findings") {
     let id = page === "findings" ? reportId || "" : "";
     try { id = decodeURIComponent(id); } catch { /* Keep malformed links scoped. */ }
-    selectFindingProject(id);
+    findingProject = id;
+    $("review-tab").href = findingsPath(id);
     loadFindings(previousPage === "reports" ? findingPage : 1);
   } else ++findingRequest;
   reports.show(name === "reports", reportId);
@@ -988,6 +968,9 @@ function fill(s) {
   original = s;
   previewSchedule();
   fillFeeds(s);
+  // Capture the catalog's count on load/save only. Draft edits and feed
+  // suggestions can change the picker without changing the saved project.
+  $("project-feeds").textContent = $("selected-count").textContent;
 }
 function fillFeeds(s) {
   form.elements.benchmark.value = s.benchmark || "QQQ";
@@ -1236,7 +1219,7 @@ async function update() {
   $("markets").textContent = [...new Set(data.mandates.filter((m) => m.enabled).flatMap((m) => m.settings.markets))]
     .map((m) => (m === "prediction-markets" ? "prediction markets" : m))
     .join(" · ");
-  findingOptions(data);
+  updateFindingSummary(data);
   if (!$("findings").hidden) loadFindings(findingPage);
   renderActivity(data);
   return data.activity;

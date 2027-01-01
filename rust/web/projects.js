@@ -198,10 +198,8 @@ function projectWorkspace() {
       state.mode === "stopped" ? "Research stopped" : !active ? "Research idle" :
       !state.hours.open ? "Outside working hours" : "Scheduled";
     workflow.status(label, jobs);
-    $("project-frequency").textContent = !selected.settings.markets.length && !selected.settings.plugins?.length ?
-      "Not scheduled" : frequency + " · " + label;
-    const summary = [nextRun === label ? "" : nextRun, output].filter(Boolean).join(" · ");
-    $("project-next").textContent = $("schedule-next").textContent = summary;
+    $("project-frequency").textContent = projectScheduleLabel(saved);
+    $("schedule-next").textContent = [nextRun === label ? "" : nextRun, output].filter(Boolean).join(" · ");
     $("schedule-status").textContent = label + " · " + frequency;
     start.hidden = !state || !selected.enabled || controls.hidden || controls.value === "pause";
     start.disabled = controls.disabled;
@@ -408,10 +406,7 @@ function projectWorkspace() {
       render();
     } else compose();
     if (document.body.dataset.page === "project") $("page-title").textContent = m.name;
-    const empty = !m.settings.markets.length && !m.settings.plugins?.length;
-    $("project").classList.toggle("empty-project", empty);
     $("project-name").textContent = m.name;
-    $("project-feeds").textContent = marketNames(m) || "Add data feeds";
     $("project-findings").href = findingsPath(m.id);
     $("project-result").textContent = findingCounts.get(m.id) ?? 0;
     workflow.refresh(m);

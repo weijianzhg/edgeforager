@@ -20,7 +20,9 @@ Choose a project under **My projects** in the sidebar. Click the EdgeForager log
 
 [Mobile view](screenshots/project-mobile.png) · [Schedule settings](screenshots/project-schedule.png)
 
-Open **Instructions** below **Workflow** to read or edit the full text. The number beside **Findings** counts this project’s items for review, including recent alerts. Click the row to see those items, newest first. The project filter stays in the link when you refresh. Use **Findings** in the sidebar to see all projects.
+Open **Instructions** below **Workflow** to read or edit the full text. **Data feeds** and **Private files** show the number of saved feeds and attachments. Open **Schedule** for the next run, working hours and exact times.
+
+The number beside **Findings** counts this project’s items for review, including recent alerts. Click the row to see those items, newest first. The header shows the project name. The link keeps the same project when you refresh. Use **Findings** in the sidebar to see all projects.
 
 Use **Delete project** to remove any project, including Main research. Confirming removes its schedule and uploads. Saved reports remain. The next project opens, or the one above if you removed the last entry. Only an empty list takes you back to **Projects**.
 

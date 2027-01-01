@@ -121,8 +121,8 @@
             </button>
             <a id="project-instructions" href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-            <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-timing"><b id="project-frequency"></b><small id="project-next"></small></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span id="project-file-count">For scheduled research</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-frequency"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span id="project-file-count"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/findings" id="project-findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="project-result"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
           </div>
           <button id="project-overview" hidden>← Project overview</button>
@@ -232,8 +232,6 @@
         </dialog>
         <section id="findings" aria-label="Findings">
           <div class="line finding-tools">
-            <label for="finding-mandate">Project</label>
-            <select id="finding-mandate"><option value="">All projects</option></select>
             <small id="finding-status" role="status">Loading findings…</small>
             <div id="finding-pages" hidden>
               <button type="button" id="finding-prev">Previous</button>

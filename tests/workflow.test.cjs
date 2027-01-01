@@ -101,11 +101,11 @@ test("a late research file count cannot overwrite a monitor's own attachments", 
   finish({ files: [{ name: "monitor.txt" }] });
   pending({ files: [{ name: "example.csv" }, { name: "portfolio.xlsx" }] });
   await settle();
-  assert.equal($("project-file-count").textContent, "1 file · Stored only");
+  assert.equal($("project-file-count").textContent, 1);
   ui.refresh({ ...project, revision: "2", accepts_files: true });
   finish({ files: [] });
   await settle();
-  assert.equal($("project-file-count").textContent, "Add files");
+  assert.equal($("project-file-count").textContent, 0);
 });
 
 test("recorded assignments stay with the report and late responses cannot overwrite a plan", async () => {

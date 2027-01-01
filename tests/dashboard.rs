@@ -135,6 +135,8 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     assert!(workflow < instructions);
     assert!(overview.contains(r##"id="project-instructions" href="#/private""##));
     assert!(!overview.contains(r#"id="project-question""#));
+    assert!(!overview.contains(r#"id="project-next""#));
+    assert!(!dash.html.contains(r#"id="finding-mandate""#));
     assert!(!overview.contains(r#"id="workflow-open""#));
     assert!(dash.html.contains(r#"id="project-delete""#));
     assert!(dash.html.contains(r#"id="reset-defaults""#));
