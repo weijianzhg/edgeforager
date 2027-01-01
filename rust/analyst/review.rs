@@ -44,8 +44,22 @@ impl Review {
 
     // Only a tool receipt from this session can supply the fresh header.
     // Use the exact staged bytes, never a path or a payload from the guest.
+    // A review has one immutable input. Once OpenClaw has received it, a
+    // second read cannot add evidence. Stop local models looping on the
+    // read tool and constrain the final answer to the required object.
+    pub(super) fn prepare(&self, chat: &mut V, final_json: bool) -> Result<&'static str> {
+        let status = self.bind(chat);
+        if final_json && matches!(status, "complete" | "restored") {
+            let fields = chat.as_object_mut().context("Invalid review request")?;
+            fields.remove("tools");
+            fields.remove("tool_choice");
+            chat["response_format"] = json!({"type":"json_object"});
+        }
+        Ok(status)
+    }
+
     // Check the final request afresh in case context pruning dropped a read.
-    pub(super) fn bind(&self, chat: &mut V) -> &'static str {
+    fn bind(&self, chat: &mut V) -> &'static str {
         for msg in chat["messages"].as_array_mut().into_iter().flatten() {
             if msg["role"] != "tool" {
                 continue;
@@ -80,6 +94,24 @@ impl Review {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn close_local_review_tools_only_after_the_verified_read() -> Result<()> {
+        let review = Review::new(&json!({"id":"1234567890abcdef","input":"test"}))?;
+        let mut chat = json!({"messages":[],"tools":["read"],"tool_choice":"auto"});
+        let original = chat.clone();
+        assert_eq!(review.prepare(&mut chat, true)?, "missing");
+        assert_eq!(chat, original);
+        chat["messages"] = json!([{"role":"tool","content":review.file}]);
+        let with_read = chat.clone();
+        assert_eq!(review.prepare(&mut chat, false)?, "complete");
+        assert_eq!(chat, with_read);
+        assert_eq!(review.prepare(&mut chat, true)?, "complete");
+        assert!(chat.get("tools").is_none() && chat.get("tool_choice").is_none());
+        assert_eq!(chat["response_format"]["type"], "json_object");
+        assert_eq!(chat["messages"], with_read["messages"]);
+        Ok(())
+    }
 
     #[test]
     fn large_review_survives_a_clipped_read_without_losing_evidence() {

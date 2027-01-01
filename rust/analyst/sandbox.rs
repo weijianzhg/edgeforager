@@ -468,7 +468,10 @@ impl Sandbox {
                         }
                     }
                     if let Some(review) = &self.review {
-                        review_input = Some(review.bind(&mut chat));
+                        review_input = Some(review.prepare(
+                            &mut chat,
+                            role == "validator" && model.spec["backend"] == "llama-server",
+                        )?);
                     }
                     trace.observe(&chat, actor, role == "research");
                     if verify && completed == 0 {

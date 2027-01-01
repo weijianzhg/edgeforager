@@ -340,6 +340,19 @@ fn direct_answer(request: &mut V) {
 // read-only tool and complete-input check as the independent reviewers.
 const BRIEFING: &str = "You are Mo, the project research lead. Write a concise plain-text briefing in the user's language for the request. Only cite facts from snapshot. Give the source, observation time, price, currency and change versus previous close when available. Distinguish dated observations from current prices. Explicitly flag closed markets, delays, stale quotes, missing symbols and feed errors. Do not infer a cause from price movements or unrelated headlines. You have no private attachments. Do not claim to have sent alerts or taken actions.";
 
+fn briefing_text(draft: &V) -> Result<String> {
+    let text = draft["briefing"]
+        .as_str()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .context("OpenClaw did not produce a briefing")?;
+    ensure!(
+        draft.as_object().is_some_and(|d| d.len() == 1) && !text.starts_with("[dispatch_action("),
+        "Unexpected briefing output"
+    );
+    Ok(text.to_owned())
+}
+
 fn handoff_packet(input: &V) -> Result<V> {
     ensure!(
         serde_json::to_vec(input)?.len() <= 52_000,
@@ -414,7 +427,13 @@ impl Analyst {
         Ok(handoff_text(&reply)?.to_owned())
     }
     pub(crate) fn briefing(&self, packet: &V) -> Result<String> {
-        self.handoff(BRIEFING, packet)
+        let draft = self.review_json(
+            &format!(
+                r#"{BRIEFING} Use exactly one field: {{"briefing":"your plain-text report"}}."#
+            ),
+            packet,
+        )?;
+        briefing_text(&draft)
     }
     pub fn evidence_hints(&self, q: &str) -> Result<V> {
         self.scan_hints(q, false)
@@ -656,6 +675,19 @@ ESCALATE_TO_ANALYST asks you to decide. Return one JSON research card citing the
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn briefing_requires_a_report_instead_of_a_tool_request() -> Result<()> {
+        assert_eq!(briefing_text(&json!({"briefing":" Report "} ))?, "Report");
+        for invalid in [
+            json!({"briefing":" "}),
+            json!({"name":"read"}),
+            json!({"briefing":"[dispatch_action(...)]"}),
+            json!({"briefing":"Report","action":"call"}),
+        ] {
+            assert!(briefing_text(&invalid).is_err());
+        }
+        Ok(())
+    }
     #[test]
     fn handoffs_are_bounded_and_require_an_independent_read() -> Result<()> {
         let input = json!({"id":"nested", "mandate":"Do not copy this to the prompt"});
