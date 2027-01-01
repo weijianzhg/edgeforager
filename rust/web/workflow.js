@@ -66,6 +66,33 @@ function workflowMatches(card, m, id, run) {
     (!run?.snapshot_id || run.snapshot_id === card.snapshot_id);
 }
 
+// Both report surfaces lead with the recorded outcome. Keep the researcher’s
+// recommendation separate because independent checks can reverse it.
+function decisionSummary(parent, {card, brief}, add) {
+  const row = add(parent, "div");
+  row.className = "decision-summary";
+  if (brief?.timing) add(row, "small", brief.timing);
+  const issues = brief?.objections || card.validator_flags || [];
+  if (issues.length) {
+    const warning = add(row, "div");
+    warning.className = "decision-issue";
+    add(warning, "strong", issues[0]);
+    if (issues.length > 1) {
+      const more = add(warning, "details");
+      add(more, "summary", "Other checks (" + (issues.length - 1) + ")");
+      for (const item of issues.slice(1)) add(more, "p", item);
+    }
+  }
+  const label = card.model_verdict && card.model_verdict !== card.verdict ?
+    "Researcher proposed " + card.model_verdict.replaceAll("_", " ").toLowerCase() : "Researcher’s conclusion";
+  add(row, "strong", label);
+  add(row, "p", card.analyst_summary || "No summary recorded.");
+  if (!issues.length && card.strongest_objection && card.strongest_objection !== "Not provided by model.")
+    add(row, "p", "Objection · " + card.strongest_objection);
+  for (const gap of card.alpha_metrics?.evidence_gaps || []) add(row, "p", "Evidence gap · " + gap);
+  if (card.next_check) add(row, "p", "Next check · " + card.next_check);
+}
+
 function projectWorkflow() {
   const dialog = $("workflow"), body = $("workflow-body");
   let scope, current, plan, view, latest, lastResult, files, jobs = [];
@@ -76,8 +103,8 @@ function projectWorkflow() {
     parent.append(node);
     return node;
   }
-  function step(title, text) {
-    const row = add(body, "div");
+  function step(title, text, parent = body) {
+    const row = add(parent, "div");
     row.className = "workflow-step";
     add(row, "h3", title);
     if (text) add(row, "p", text);
@@ -163,39 +190,46 @@ function projectWorkflow() {
     const name = runtime?.model_id || runtime?.model_alias;
     if (name) add(row, "small", "Model · " + name);
   }
-  function decision(card, trace, m) {
-    if (m.question) step("Saved instructions", m.question);
+  function decision(data, m, summary, result) {
+    const {card, evidence, brief} = data;
+    const trace = evidence?.card_id === card.card_id ? evidence.trace : null;
+    summary.replaceChildren();
+    add(summary, "strong", brief?.verdict || readable(card.verdict));
+    if (result.detail) add(summary, "p", result.detail);
+    decisionSummary(summary, data, add);
+    add(summary, "a", "View full report").href = "#/reports/" + encodeURIComponent(card.card_id);
+    const history = add(body, "details");
+    history.className = "decision-history";
+    add(history, "summary", "Team assignments and evidence");
+    const record = (title, text) => step(title, text, history);
+    if (m.question) record("Saved instructions", m.question);
     const team = card.verification, planner = team?.planner || card.verification_planner;
     if (planner?.questions?.length) {
-      const row = step("Planner’s questions");
+      const row = record("Planner’s questions");
       list(row, planner.questions);
       recordedModel(row, planner.runtime);
     }
-    const analyst = step("Researcher", card.analyst_summary || "No summary recorded.");
+    const analyst = record("Researcher");
     recordedModel(analyst, card.runtime);
     if (trace?.private_file_count) add(analyst, "small", "Private files provided · " + trace.private_file_count);
     if (trace?.evidence_checks?.length) {
       add(analyst, "small", "Evidence checks sent with the task");
       list(analyst, trace.evidence_checks);
     }
-    list(analyst, card.alpha_metrics?.evidence_gaps);
+    if (card.snapshot_id) add(analyst, "small", "Snapshot · " + card.snapshot_id);
     disclosure(analyst, "Task sent to the researcher", trace?.task);
-    disclosure(analyst, "Strongest objection", card.strongest_objection);
-    disclosure(analyst, "Next check", card.next_check);
+    if (brief?.objections?.length && card.strongest_objection !== "Not provided by model.")
+      disclosure(analyst, "Researcher’s objection", card.strongest_objection);
     const rules = team?.rules?.mandate || card.mandate_checks;
-    if (rules?.results?.length) list(step("Independent checks"), rules.results.map(reports.mandateResult));
+    if (rules?.results?.length) list(record("Independent checks"), rules.results.map(reports.mandateResult));
     for (const [i, agent] of (team?.agents || []).entries()) {
-      const row = step(["Reviewer " + (i + 1), agent.focus, readable(agent.status)].filter(Boolean).join(" · "));
+      const row = record(["Reviewer " + (i + 1), agent.focus, readable(agent.status)].filter(Boolean).join(" · "));
       list(row, agent.questions);
       add(row, "p", agent.reason);
       if (agent.evidence) add(row, "small", "Cited evidence · " + readable(agent.evidence));
       recordedModel(row, agent.runtime);
       disclosure(row, "Task sent to the reviewer", trace?.review_assignments?.[i]);
     }
-    const verdict = step("Final decision · " + readable(card.verdict), card.validator_flags?.join(" "));
-    if (card.model_verdict && card.model_verdict !== card.verdict)
-      add(verdict, "p", "Researcher proposed " + readable(card.model_verdict) + ".");
-    add(verdict, "a", "View full report").href = "#/reports/" + encodeURIComponent(card.card_id);
   }
 
   async function recorded(m, token) {
@@ -214,7 +248,7 @@ function projectWorkflow() {
     if (m.settings.briefing && run?.status === "Completed") {
       const link = add(summary, "a", "Read briefing in Findings");
       link.href = "#/findings";
-      link.onclick = () => { findingMandate.value = m.id; };
+      link.onclick = () => { findingMandate.value = m.id; $("reading-panel").open = true; };
     }
     if (run?.market_insights) {
       const stats = run.market_insights;
@@ -234,13 +268,13 @@ function projectWorkflow() {
     }
     if (result.previous || !result.report || !plan.team) return;
     try {
-      const {card, evidence} = await request("/api/reports/" + encodeURIComponent(result.report));
+      const data = await request("/api/reports/" + encodeURIComponent(result.report));
       if (view !== token) return;
-      if (!workflowMatches(card, m, result.report, run)) {
+      if (!workflowMatches(data.card, m, result.report, run)) {
         add(summary, "p", "No matching report for this project revision.");
         return;
       }
-      decision(card, evidence?.card_id === card.card_id ? evidence.trace : null, m);
+      decision(data, m, summary, result);
     } catch {
       if (view === token) add(summary, "p", "Run details unavailable. Reopen to retry.");
     }

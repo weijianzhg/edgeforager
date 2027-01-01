@@ -64,7 +64,7 @@ Live prices come through NVIDIA OpenShell. On [Linux](docs/getting-started.md#pr
 
 Open [Projects](http://127.0.0.1:18895/#/projects) to [ask a question or schedule research](docs/features.md#ask-a-question-or-schedule-a-project). Choose **New project** and enter a title. Work with OpenClaw inside the project to refine instructions, add feeds or test an idea on the full public snapshot. In **Team**, use one shared model or choose local models by role. If the snapshot is missing or older than 30 seconds, chat refreshes it through OpenShell. Try “Give me a market briefing every weekday at 8 am.” Edit the task, days, times or feeds directly in the draft and confirm once.
 
-In [Findings](http://127.0.0.1:18895/#/findings), select **Start research**. After the first scan, open [**Market Insights**](market-alerts/README.md#switch-to-live-readings) to see your readings. If you skipped model selection, rerun `edgeforager setup` to choose a model and enable Market Insights under **Projects**.
+In [Activity](http://127.0.0.1:18895/#/system), select **Start research**. After the first scan, open [**Market Insights**](market-alerts/README.md#switch-to-live-readings) to see your readings. If you skipped model selection, rerun `edgeforager setup` to choose a model and enable Market Insights under **Projects**.
 
 [Run Mo on your desktop](docs/mascot.md#desktop-pet) to check activity, start or pause research and open the dashboard on Linux or Apple silicon (experimental).
 

@@ -14,7 +14,7 @@ Run `./edgeforager dashboard` if the dashboard is not already running. Open [the
 
 ## Ask a question or schedule a project
 
-Open **Projects** in the sidebar. Each existing mandate appears as a project. Choose **New project**, enter a title and select **Create project**. It starts paused with no inherited feeds. Open it to work with Mo or add instructions, feeds and files yourself. The command line and saved files still use `mandate`.
+Choose a project under **My projects** in the sidebar. Click the EdgeForager logo to see the full list. Each existing mandate appears as a project. Choose **New project**, enter a title and select **Create project**. It starts paused with no inherited feeds. Open it to work with Mo or add instructions, feeds and files yourself. The command line and saved files still use `mandate`.
 
 ![Project chat with links to instructions, feeds, schedule and findings](screenshots/project-chat.png)
 
@@ -33,9 +33,9 @@ Choose **Latest run** to see the recorded questions, answer, rule checks, each r
 ### Work with Mo inside a project
 
 - **Describe the idea.** Try “Compare NVDA and QQQ. Flag a difference of two percentage points. Add the feeds and keep this paused.” Check the proposed instructions and symbols and choose **Save changes**. You can also write instructions yourself and accept the suggested feeds.
-- **Ask now.** Ask “What’s happening with NVIDIA right now?” Enter sends a message. Shift+Enter adds a line. For configured projects the host reuses a full matching public snapshot up to 30 seconds old, or refreshes it through OpenShell. A recent collection can still contain a dated close. Check the provider’s observation times below each answer.
+- **Ask now.** Ask “What’s happening with NVIDIA right now?” Enter sends a message. Shift+Enter adds a line. With a managed local model, typing can start an empty, single-use OpenClaw workspace. Your draft stays in the browser until you send it. Public observations appear as soon as they are available. Local answers can appear as drafts while Mo writes. Proposed changes appear only after validation. For configured projects the host reuses a full matching public snapshot up to 30 seconds old, or refreshes it through OpenShell. A recent collection can still contain a dated close. Check the provider’s observation times below each answer.
 - **Try it once.** Ask “Test this rule once. Show the math. Would weekly checks make sense?” Mo can calculate on the current snapshot and point out missing evidence. This doesn’t run the scheduled review team, send alerts, access private files or establish historical performance.
-- **Schedule it.** Choose **Schedule this** after an answer or ask “Give me a market briefing every weekday at 8 am.” Mo drafts settings for the open project. Edit instructions, feeds, days and times before approval. The clock follows the research machine. The shared working window applies.
+- **Schedule it.** Choose **Schedule this** after an answer or ask “Give me a market briefing every weekday at 8 am.” Mo shows what will change in this project. Use **Edit proposal** to adjust the draft. After you approve it, check the next run and expected output. Interval times are estimates and a busy worker can start later. The clock follows the research machine. The shared working window applies.
 - **Read a briefing.** With **Write a market briefing** selected, OpenClaw summarizes public readings in **Findings**. This mode skips independent review, private files and alerts.
 - **Review the impact.** Scheduling keeps the same project and its attachments. If the shared service needs to start, the card lists the other enabled projects affected. **Cancel** discards the proposal.
 - **Change a schedule.** Open the project and ask “Move the morning briefing to 9 am.” Check the revised card and save. Editing a paused project leaves it paused. To customize a fixed built-in plan, use **Make a copy**.
@@ -76,7 +76,7 @@ New projects start paused. Open **Data feeds** to [choose data providers](source
 
 ## Run a live scan
 
-With a local model configured, select **Start research** in **Findings**. Open **Activity** to check progress and see the latest result for each enabled mandate. **Pause research** lets the current task finish. **Stop** requests cancellation. [Restart research](getting-started.md#research-controls) starts a new scan with the saved settings.
+With a local model configured, select **Start research** in **Activity**. Use the same page to check progress and see the latest result for each enabled mandate. **Pause research** lets the current task finish. **Stop** requests cancellation. [Restart research](getting-started.md#research-controls) starts a new scan with the saved settings.
 
 Public collection can continue while the model works. Mandates with identical public requests share a snapshot and receive separate analyses. The local model reviews them in turn. Check the [collection schedule](operations.md#collection-during-analysis) if new quotes arrive faster than research cards.
 
@@ -111,15 +111,15 @@ In a [multi-agent study](research-vault.md#start-a-study), agents take turns wit
 
 ## Read the evidence
 
-- **Findings → Ranked findings** shows the latest decision for each enabled mandate at its current revision. When no current decisions are available, **All projects** shows the [latest saved review](screenshots/latest-saved-review.png) separately, if one exists. It may come from an earlier configuration or a replay. Filter by **Project** to see more decisions. Open **View decision report** for the saved snapshot, the analyst’s reasoning, independent checks and any later paper outcome.
-- **Findings → For review** keeps every `REVIEW` decision, newest first, including historical replays. The same market can appear more than once. **Observed** dates the quote and **Decision** dates the review, when recorded. **Review priority** rounds the ranking to a whole number. Expand **Evidence and checks** for its original value and scoring method. The ranking does not predict returns.
+- **Findings** lists items for review, newest first. Open a row to see the saved decision or market report. Price alerts expand in place. A historical replay is labelled separately. Choose a project to narrow the list and see its latest briefing or provider readings.
+- **Latest run** and decision reports show the conclusion, any reviewer objections and the age of the evidence at decision time. Expand the evidence to inspect the underlying observations and checks.
 - **Findings → Saved reports** lists saved decisions and completed studies. Each report stays tied to the original observation. Expand the timeline to inspect the evidence and any gaps. Reports can contain private research text.
 
 For the AMD example, [check the timestamps](operations.md#reading-recorded-comparisons). A tech benchmark comparison requires USD returns from the same UTC day, recorded no more than five minutes apart. A missing comparison can mean the observations did not line up.
 
 ## Test a finding against historical data
 
-On a Base WETH/USDC finding, select **Test this finding against historical data**. The same button appears in its decision report and beside replay rules in saved studies. Review the proposed test and dates, then select **Run historical test**. Close the window to return to the finding. Reopen it and expand **Validation history** to see previous results.
+In a saved Base WETH/USDC decision report, select **Test this finding against historical data**. The same button appears in its decision report and beside replay rules in saved studies. Review the proposed test and dates, then select **Run historical test**. Close the window to return to the finding. Reopen it and expand **Validation history** to see previous results.
 
 The test uses saved Uniswap and PancakeSwap quotes. For example, did price gaps at the recorded size still cover costs one minute later? You can select **Use a question instead** to ask about a different rule. See [validation examples and limits](validation.md).
 

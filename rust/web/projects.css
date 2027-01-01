@@ -36,7 +36,6 @@
 #recents { margin-top: 22px; }
 .side-heading small { font-size: 11px; margin-right: 12px; font-weight: 420; }
 #sidebar-bottom { border-top: 1px solid var(--line); padding-top: 10px; }
-#sidebar-bottom #run-status { padding-left: 16px; gap: 15px; }
 #workspace { margin-left: var(--rail); }
 #workspace .wrap { width: min(92%, 1216px); }
 #workspace-bar, #project-schedule, .compose-actions, #schedule-question, #project-info a {
@@ -49,7 +48,7 @@
 }
 #project-schedule:hover { border-color: var(--accent); }
 #menu-open { display: none; }
-body:not([data-page=findings]) .intro, [data-page=project] .foot { display: none; }
+body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; }
 [data-page=project] #workspace {
   min-height: 100dvh;
   background: radial-gradient(ellipse at 50% 32%, #1b193c99, transparent 65%);
@@ -376,3 +375,42 @@ body:not([data-page=findings]) .intro, [data-page=project] .foot { display: none
   #team-form footer { flex-wrap: wrap; gap: 8px; }
   #team-form button { font-size: 13px; padding: 10px; }
 }
+
+.schedule-card .plan-changes {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px; margin: 12px 0 6px; font-size: 15px; line-height: 1.5;
+}
+.schedule-card .plan-changes dt { color: var(--muted); font-size: 13px; padding-top: 2px; }
+.schedule-card .plan-changes dd { margin: 0; white-space: pre-wrap; }
+.schedule-card .plan-changes dd :is(span, details) { color: var(--muted); }
+.schedule-card .plan-changes details { margin-top: 4px; font-size: 13px; }
+.schedule-card .plan-editor { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+#conversation .plan-editor > summary { color: var(--accent); font-size: 14px; }
+@media (max-width: 540px) {
+  .schedule-card .plan-changes { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .schedule-card .plan-changes dd + dt { margin-top: 8px; }
+}
+
+#project-info #project-timing {
+  white-space: normal; text-align: right; line-height: 1.5; overflow-wrap: anywhere;
+}
+#project-frequency { font-weight: inherit; }
+#project-next, #schedule-next, #project-list .library-next {
+  display: block; white-space: normal; color: var(--accent); font-size: inherit;
+}
+#project-list .library-next { font-size: 13px; }
+#schedule-state { flex-wrap: wrap; }
+#schedule-state > div { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 650px) {
+  #project-list button { flex-direction: column; align-items: stretch; }
+  #project-list button div { max-width: none; margin-left: 0; text-align: left; }
+  #project-list .library-next { font-size: 12px; }
+}
+
+#conversation .source-preview:not(:empty) {
+  padding: 5px 14px;
+  border-inline-start: 2px solid var(--accent);
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+#conversation .elapsed { color: var(--muted); }

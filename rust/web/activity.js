@@ -161,8 +161,10 @@ function renderActivity(data) {
     if (result.detail) add(outcome, "p", result.detail);
     if (run?.feed_errors) add(outcome, "small", run.feed_errors + (run.feed_errors === 1 ? " feed error" : " feed errors"), "feed-warning");
     const action = add(item, "div");
-    if (run?.provider_check?.received) {
-      add(action, "a", "View readings →", "report-link").href = "#/findings";
+    if (!result.report && data.readings?.[m.id]) {
+      const link = add(action, "a", m.settings.briefing ? "View briefing →" : "View readings →", "report-link");
+      link.href = "#/findings";
+      link.onclick = () => { get("finding-mandate").value = m.id; get("reading-panel").open = true; };
     } else if (result.report) {
       const title = result.previous ? "Previous decision" : "View decision";
       add(action, "a", title + " →", "report-link").href = "#/reports/" + encodeURIComponent(result.report);

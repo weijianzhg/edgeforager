@@ -6,13 +6,13 @@ use chrono::{DateTime, Local, NaiveTime, TimeZone};
 const FILE: &str = "research-hours.json";
 
 #[derive(Clone, Copy)]
-struct Hours {
+pub(crate) struct Hours {
     start: NaiveTime,
     end: NaiveTime,
 }
 
 impl Hours {
-    fn parse(value: &Value) -> Result<Option<Self>> {
+    pub(crate) fn parse(value: &Value) -> Result<Option<Self>> {
         if value.is_null() {
             return Ok(None);
         }
@@ -33,12 +33,23 @@ impl Hours {
         Ok(Some(Self { start, end }))
     }
 
-    fn contains(self, now: NaiveTime) -> bool {
+    pub(crate) fn contains(self, now: NaiveTime) -> bool {
         if self.start < self.end {
             self.start <= now && now < self.end
         } else {
             now >= self.start || now < self.end
         }
+    }
+
+    // Work forward in real minutes so skipped or repeated local hours obey
+    // the same gate as the watcher, including overnight windows.
+    pub(crate) fn next_change(self, now: DateTime<Local>) -> Option<DateTime<Local>> {
+        let open = self.contains(now.time());
+        let minute = now.timestamp().div_euclid(60);
+        (1..=48 * 60)
+            .filter_map(|n| chrono::DateTime::from_timestamp((minute + n) * 60, 0))
+            .map(|t| t.with_timezone(&Local))
+            .find(|t| self.contains(t.time()) != open)
     }
 
     // Start a fresh health interval each morning, even when the host slept

@@ -24,7 +24,7 @@ The selected model receives your question. Local scans have no automatic cloud f
 
 ## Why do I see quotes but no research cards?
 
-The public preview stops after collection. For local analysis, [configure a model](getting-started.md#local-inference) and select **Start research** in **Findings**. For Bedrock, [run a hosted scan](getting-started.md#amazon-bedrock) with an explicit region. Check **Activity** for the last result and any [scan errors](operations.md#diagnosing-incomplete-scans).
+The public preview stops after collection. For local analysis, [configure a model](getting-started.md#local-inference) and select **Start research** in **Activity**. For Bedrock, [run a hosted scan](getting-started.md#amazon-bedrock) with an explicit region. Check **Activity** for the last result and any [scan errors](operations.md#diagnosing-incomplete-scans).
 
 ## Why does a test say “insufficient evidence”?
 

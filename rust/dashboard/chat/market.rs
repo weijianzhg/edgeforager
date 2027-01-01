@@ -4,13 +4,16 @@ use super::{Result, V, json, now};
 use crate::{analyst, mandates::Mandate, plan::Plan, rows, scan::prices};
 use anyhow::ensure;
 
-pub(super) fn load(project: &Mandate) -> Result<Reading> {
+pub(super) fn load(project: &Mandate, events: &super::Events) -> Result<Reading> {
     let plan = project.settings.plan("", true)?;
     crate::sources::scheduled::check_access(&plan.plugins)?;
     let bundle = match crate::snapshots::recent(&plan) {
         Some(snapshot) => snapshot,
-        None => crate::collection::live(&plan, false)
-            .map_err(|_| anyhow::anyhow!("Couldn’t refresh the project snapshot. Check OpenShell and the project feeds, then retry. No saved prices were substituted."))?,
+        None => {
+            events("refreshing", &[], "");
+            crate::collection::live(&plan, false)
+            .map_err(|_| anyhow::anyhow!("Couldn’t refresh the project snapshot. Check OpenShell and the project feeds, then retry. No saved prices were substituted."))?
+        }
     };
     reading(&plan, project, &bundle, now())
 }
@@ -63,8 +66,12 @@ fn quotes(plan: &Plan, bundle: &V, overview: &mut V, clock: i64) -> Vec<String> 
         item["source"] = json!("Yahoo Finance");
         item["status"] = json!(status);
         item["observed_utc"] = json!(utc(ts));
+        let change = item["change_pct"]
+            .as_f64()
+            .map(|pct| format!(" ({pct:+.2}%)"))
+            .unwrap_or_default();
         sources.push(format!(
-            "Yahoo Finance · {sym} {} {} · {status} · {}",
+            "Yahoo Finance · {sym} {} {}{change} · {status} · {}",
             item["price"],
             item["currency"].as_str().unwrap_or(""),
             utc(ts)

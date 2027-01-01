@@ -105,7 +105,6 @@ button:hover {
 nav,
 footer,
 .check,
-.local,
 .eyebrow,
 .primary,
 .copy-command {
@@ -126,17 +125,9 @@ header {
   width: 188px;
   height: auto;
 }
-.local,
 nav button {
   font-weight: 500;
   color: #e2e1f4;
-}
-.local {
-  gap: 9px;
-  border: 1px solid #c1c5ff47;
-  border-radius: 999px;
-  padding: 9px 17px;
-  font-size: 14px;
 }
 nav {
   gap: clamp(20px, 2.5vw, 44px);
@@ -161,7 +152,7 @@ nav button.on {
   align-items: center;
   padding: 12px 0 38px;
 }
-body:not([data-page="findings"]) :is(.banner, .waves) {
+body:not([data-page="system"]) :is(.banner, .waves) {
   display: none;
 }
 .eyebrow {
@@ -609,10 +600,6 @@ footer {
   .brand img {
     width: 165px;
   }
-  .local {
-    padding: 8px 12px;
-    font-size: 13px;
-  }
   nav {
     gap: 17px;
     font-size: 14px;
@@ -658,11 +645,6 @@ footer {
 @media (max-width: 660px) {
   .brand img {
     width: min(42vw, 158px);
-  }
-  .local {
-    font-size: 12px;
-    gap: 6px;
-    padding: 6px 10px;
   }
   nav {
     gap: 6px;
@@ -1130,15 +1112,13 @@ body:not([data-page="findings"]) #markets { display: none; }
 /* Research status is visible in every view, including between scans. */
 #run-status {
   --signal: #c3c5dc;
-  padding: 8px 16px;
-  gap: 12px;
-  min-width: 169px;
-  text-decoration: none;
-  border-radius: 16px;
-  border-color: color-mix(in srgb, var(--signal) 32%, transparent);
-  background: color-mix(in srgb, var(--signal) 8%, #0e1024);
+  display: flex;
+  align-items: center;
+  padding: 10px 12px 10px 16px;
+  gap: 15px;
+  color: #d9dbec;
+  overflow-wrap: anywhere;
 }
-#run-status:hover { border-color: var(--signal); }
 #run-status[data-state="running"] { --signal: var(--accent); }
 #run-status[data-state="waiting"] { --signal: #97d6ff; }
 #run-status:is([data-state="paused"], [data-state="pending"]) { --signal: #ffcd88; }
@@ -1161,13 +1141,11 @@ body:not([data-page="findings"]) #markets { display: none; }
   to { box-shadow: 0 0 0 8px #7bffda00; }
 }
 @media (max-width: 660px) {
-  #run-status { min-width: 0; padding: 6px 12px; gap: 9px; }
   #run-label { font-size: 13px; }
   #run-detail { font-size: 11px; }
 }
 @media (max-width: 365px) {
   .brand img { width: 37vw; }
-  #run-status { padding: 5px 9px; }
 }
 
 /* The same selection controls the private question and public feed editor. */
@@ -1264,43 +1242,14 @@ body:not([data-page="findings"]) #markets { display: none; }
   #collection .tag { font-size: 11px; }
 }
 
-/* After setup, leave room for findings while keeping Mo and scan controls visible. */
-body[data-configured="true"] .banner {
-  grid-template-columns: 1fr 88px;
-  padding: 0 0 20px;
-  gap: 16px;
-}
-body[data-configured="true"] .banner :is(.halo, .flares, .eyebrow),
-body[data-configured="true"] .waves {
-  display: none;
-}
-body[data-configured="true"] .banner :is(#mo, .solo) { width: 88px; }
-body[data-configured="true"] .pitch {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 16px;
-}
-body[data-configured="true"] .pitch h1 { margin: 0; font-size: 29px; }
-body[data-configured="true"] #activity { font-size: 15px; overflow-wrap: anywhere; }
-body[data-configured="true"] .research-actions {
-  grid-area: 1 / 2 / 3 / 3;
-  margin: 0;
-}
-@media (max-width: 940px) {
-  body[data-configured="true"] .banner {
-    grid-template-columns: minmax(0, 1fr) 68px;
-    padding-top: 12px;
-    gap: 6px;
-  }
-  body[data-configured="true"] .pitch { display: contents; }
-  body[data-configured="true"] .stage { grid-area: 1 / 2 / 3 / 3; }
-  body[data-configured="true"] .banner :is(#mo, .solo) { width: 68px; }
-  body[data-configured="true"] .research-actions {
-    grid-area: 3 / 1 / 4 / -1;
-    margin-top: 6px;
-  }
-}
+/* Show the introductory banner only during setup. */
+body[data-configured="true"] .intro { display: none; }
+#system .research-actions { margin: 14px 0; flex-wrap: wrap; }
+#system .research-actions:has(button:not([hidden])) { display: flex; }
+#system .research-actions:not(:has(button:not([hidden]))) { display: none; }
+#system .research-actions button { padding: 10px 16px; font-size: 14px; }
+#system .activity-links { flex-wrap: wrap; }
+#system > .line { flex-wrap: wrap; gap: 12px; }
 
 #files .line { flex-wrap: wrap; gap: 8px; }
 #file-limits, #file-list small { color: var(--muted); font-size: 13px; }

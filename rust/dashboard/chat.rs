@@ -106,7 +106,79 @@ struct Warm {
 }
 static SESSION: Mutex<Option<Warm>> = Mutex::new(None);
 
+// Prepare at most one empty local OpenClaw session. No project information,
+// provider request, or previous workspace ever enters this slot. Joining the
+// worker on drop ensures shutdown also cleans up in-flight preparation.
+struct Spare {
+    spec: V,
+    since: Instant,
+    setup: Option<std::thread::JoinHandle<Result<analyst::Sandbox>>>,
+}
+static SPARE: Mutex<Option<Spare>> = Mutex::new(None);
+
+impl Drop for Spare {
+    fn drop(&mut self) {
+        if let Some(setup) = self.setup.take() {
+            let _ = setup.join();
+        }
+    }
+}
+
+fn prepare(spec: &V) {
+    let Ok(mut slot) = SPARE.try_lock() else {
+        return;
+    };
+    if slot.is_none() && !crate::stopping() {
+        let blank = spec.clone();
+        *slot = Some(Spare {
+            spec: spec.clone(),
+            since: Instant::now(),
+            setup: Some(std::thread::spawn(move || {
+                analyst::Sandbox::prepare_project(&blank, agent::PROMPT)
+            })),
+        });
+    }
+}
+
+// A keystroke can start a disposable local workspace. The browser sends no
+// text, project ID or history. Never start the model or fetch data here.
+pub(super) fn anticipate(data: &V) -> Result<V> {
+    let profile = profile()?;
+    let model = crate::team::chat(&profile)?;
+    ensure!(
+        data == &json!({"model":model}),
+        "Chat model changed. Reload before sending."
+    );
+    let spec = analyst::selected_model(model, None)?;
+    ensure!(
+        spec["backend"] == "llama-server" && spec["installed"] == true,
+        "Local chat unavailable"
+    );
+    if let Ok(_session) = SESSION.try_lock() {
+        prepare(&spec);
+    }
+    Ok(json!({}))
+}
+
+fn workspace(spec: &V) -> Result<analyst::Sandbox> {
+    let spare = SPARE.lock().unwrap().take();
+    if let Some(mut spare) = spare
+        && spare.spec == *spec
+        && spare.since.elapsed() < Duration::from_secs(45)
+        && let Some(setup) = spare.setup.take()
+        && let Ok(Ok(sb)) = setup.join()
+    {
+        return Ok(sb);
+    }
+    analyst::Sandbox::prepare_project(spec, agent::PROMPT)
+}
+
 pub(super) fn evict_idle() {
+    let expired = SPARE
+        .try_lock()
+        .ok()
+        .and_then(|mut slot| slot.take_if(|s| s.since.elapsed() >= Duration::from_secs(45)));
+    drop(expired);
     if let Ok(mut slot) = SESSION.try_lock()
         && slot
             .as_ref()
@@ -118,6 +190,7 @@ pub(super) fn evict_idle() {
 
 pub(super) fn shutdown() {
     SESSION.lock().unwrap_or_else(|e| e.into_inner()).take();
+    SPARE.lock().unwrap_or_else(|e| e.into_inner()).take();
 }
 
 fn resolve(data: &V) -> Result<(Question, crate::mandates::Mandate)> {
@@ -140,15 +213,16 @@ fn resolve(data: &V) -> Result<(Question, crate::mandates::Mandate)> {
     Ok((input, project))
 }
 
-pub(super) fn answer(data: &V) -> Result<V> {
+pub(super) type Events = Arc<dyn Fn(&'static str, &[String], &str) + Send + Sync>;
+
+pub(super) fn answer(data: &V, events: Events) -> Result<V> {
     // Leave blocking workers available for status, edits and stop requests.
     let mut slot = SESSION
         .try_lock()
         .map_err(|_| anyhow::anyhow!("Another answer is in progress. Try again shortly."))?;
     let (input, project) = resolve(data)?;
     // Validate the route and question before making any external request.
-    analyst::validate_route(&input.model, input.region.as_deref())?;
-    let spec = &analyst::models()?[&input.model];
+    let spec = analyst::selected_model(&input.model, input.region.as_deref())?;
     let managed = spec["backend"] == "llama-server";
     ensure!(
         !managed || spec["installed"] == true,
@@ -157,17 +231,34 @@ pub(super) fn answer(data: &V) -> Result<V> {
     let cached = slot
         .take()
         .filter(|m| managed && m.id == input.model && input.region.is_none());
-    // Only the public collector and local runtime startup can overlap.
-    // Frozen inputs are staged after collection, before the OpenClaw turn.
+    // The broker cannot send any data until the full capture has settled.
+    events("starting", &[], "");
     let (model, sandbox, capture) = std::thread::scope(|scope| -> Result<_> {
-        let setup = scope.spawn(analyst::Sandbox::create);
-        let load = scope.spawn(|| match cached {
-            Some(m) => Ok(m.model),
-            None => analyst::Analyst::new(&input.model, input.region.as_deref()),
+        let setup = scope.spawn(|| {
+            let result = workspace(&spec);
+            if result.is_ok() {
+                events("workspace", &[], "");
+            }
+            result
+        });
+        let load = scope.spawn(|| {
+            let loaded = match cached {
+                Some(m) => Ok(m.model),
+                None => analyst::Analyst::new(&input.model, input.region.as_deref()),
+            };
+            if loaded.is_ok() {
+                events("model", &[], "");
+            }
+            loaded
         });
         let capture = (!project.settings.unconfigured())
-            .then(|| market::load(&project))
+            .then(|| market::load(&project, &events))
             .transpose();
+        match &capture {
+            Ok(Some(r)) => events("snapshot", &r.sources, ""),
+            Err(_) => events("unavailable", &[], ""),
+            _ => events("context", &[], ""),
+        }
         let model = load
             .join()
             .map_err(|_| anyhow::anyhow!("Chat model startup failed"))?;
@@ -181,7 +272,13 @@ pub(super) fn answer(data: &V) -> Result<V> {
         }
         Ok((model?, sandbox?, capture))
     })?;
-    let response = agent::run(&model, sandbox, &input, &project, managed, capture);
+    // Overlap a single blank follow-up with the current OpenClaw startup.
+    // It can also handle a format retry without reusing the failed session.
+    if managed {
+        prepare(&spec);
+    }
+    let progress = Arc::new(move |phase, text: &str| events(phase, &[], text));
+    let response = agent::run(&model, sandbox, &input, &project, &spec, capture, progress);
     if managed {
         *slot = Some(Warm {
             id: input.model,

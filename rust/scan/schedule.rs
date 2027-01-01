@@ -1,6 +1,7 @@
 //! Forward-only handoff. Neither the analyst nor an alert can request a quote.
 //! Keep only the newest unstarted scan and a short window of public Base heads.
 use super::*;
+pub(crate) mod forecast;
 use crate::mandates::{self, Mandate};
 use std::{
     collections::{HashMap, VecDeque},
@@ -122,6 +123,7 @@ impl PersistedSchedule {
     }
 }
 
+#[derive(Clone, PartialEq)]
 struct Slot {
     interval: u64,
     next: Instant,
@@ -435,6 +437,7 @@ pub(super) fn produce(
     let mut bursts = collection::Bursts::default();
     let mut checkpoints = Checkpoints::default();
     let mut cadence = Cadence::default();
+    let mut published = HashMap::new();
     let roster_mode = watch && market.is_empty();
     let timer_mode = feed.timer.is_some();
     let persist = roster_mode && timer_mode && cycles == 0 && interval.is_none();
@@ -506,6 +509,10 @@ pub(super) fn produce(
                     interval,
                     stagger,
                 );
+                if !timer_mode && cycles == 0 && cadence.slots != published {
+                    forecast::publish(&cadence.slots, start, wall);
+                    published.clone_from(&cadence.slots);
+                }
                 if due.is_empty() {
                     if (timer_mode || cycles != 0)
                         && count == 0

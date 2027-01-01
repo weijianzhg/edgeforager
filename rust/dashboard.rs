@@ -258,6 +258,10 @@ fn activity() -> Result<V> {
         "audit/watch_soak.json",
         "audit/mandates",
         "audit/runs",
+        "schedule.json",
+        "watch-next.json",
+        "research-mode.json",
+        "research-hours.json",
         "memory/settlements.jsonl",
         "../profile.json",
         "../collection.json",
@@ -269,10 +273,16 @@ fn activity() -> Result<V> {
             .ok()
     });
     let preview = *PREVIEW.lock().unwrap();
+    let research = crate::control::status()?;
+    let timing = (
+        &research["watching"],
+        &research["scheduled"],
+        &research["hours"],
+    );
     Ok(
         json!({"preview":preview,"scans":active.scans,"study":active.study,"collecting":active.collectors > 0,
-        "collectors":active.collectors,"jobs":active.jobs,"revision":digest(format!("{times:?}{preview:?}")),
-        "research":crate::control::status()?}),
+        "collectors":active.collectors,"jobs":active.jobs,"revision":digest(format!("{times:?}{preview:?}{timing:?}")),
+        "research":research}),
     )
 }
 // Only project public quote fields from a matching live capture. Neither a
@@ -573,7 +583,18 @@ fn summary(limit: usize, act: V) -> Result<V> {
         V::Null
     };
     let settings = &roster[0].settings;
-    let mandates = roster.iter().map(|m| m.view()).collect::<Vec<_>>();
+    let upcoming = crate::scan::schedule::forecast::estimates(&roster, &act["research"]);
+    let mandates = roster
+        .iter()
+        .map(|m| {
+            let mut view = m.view();
+            if let Some(time) = upcoming.get(&m.id) {
+                // Ship the host offset for this occurrence, even across a DST change.
+                view["next_run"] = json!(time.to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+            }
+            view
+        })
+        .collect::<Vec<_>>();
     let last = latest(state().join("audit/collector_requests.jsonl"));
     let quotes = (cards.is_empty() || !act["preview"].is_null())
         .then(|| first_quotes(&staged, &last))
@@ -703,7 +724,9 @@ fn update(path: &str, data: &V) -> Result<V> {
     }
     Ok(json!({"settings":settings,"plan":plan,"ts":now()}))
 }
+mod stream;
 struct Reply {
+    events: Option<stream::ChatBody>,
     mime: &'static str,
     body: Cow<'static, [u8]>,
     cache_control: &'static str,
@@ -712,6 +735,7 @@ impl Reply {
     fn dynamic(mime: &'static str, body: Vec<u8>) -> Self {
         Self {
             mime,
+            events: None,
             body: Cow::Owned(body),
             cache_control: "no-store",
         }
@@ -724,6 +748,7 @@ impl Reply {
         };
         Self {
             mime,
+            events: None,
             body: Cow::Borrowed(body),
             cache_control,
         }
@@ -769,6 +794,7 @@ async fn handler(
         return Err(HttpError::new(400, "Invalid host"));
     }
     let path = req.uri().to_string();
+    let stream = path == "/api/chat" && header("Accept") == stream::MIME;
     let body = if req.method() == Method::POST {
         let settings_form = path == "/providers"
             && header("Origin") == format!("http://{host}")
@@ -783,6 +809,7 @@ async fn handler(
                     | "/api/preview"
                     | "/api/team"
                     | "/api/chat"
+                    | "/api/chat/prepare"
                     | "/api/schedules"
                     | "/api/evidence"
                     | "/api/workflow"
@@ -821,6 +848,9 @@ async fn handler(
     } else {
         return Err(HttpError::new(405, "Invalid method"));
     };
+    if stream && let Some(bytes) = body.as_ref() {
+        return Ok(stream::start(serde_json::from_slice(bytes)?));
+    }
     // File reads and local commands must not block the socket event loop.
     tokio::task::spawn_blocking(move || route(&path, body, &token, limit))
         .await
@@ -844,7 +874,8 @@ fn route(
     if let Some(body) = body {
         let data: V = serde_json::from_slice(&body)?;
         let out = match path {
-            "/api/chat" => chat::answer(&data)?,
+            "/api/chat/prepare" => chat::anticipate(&data)?,
+            "/api/chat" => chat::answer(&data, Arc::new(|_, _, _| {}))?,
             _ => {
                 let result = update(path, &data)?;
                 SUMMARY_GEN.fetch_add(1, Ordering::Release);
@@ -982,7 +1013,7 @@ async fn respond(
     port: u16,
     token: Arc<String>,
     limit: usize,
-) -> Result<Response<Full<Bytes>>, http::Error> {
+) -> Result<Response<http_body_util::Either<Full<Bytes>, stream::ChatBody>>, http::Error> {
     let (status, reply) = match handler(req, port, token, limit).await {
         Ok(reply) => (200u16, reply),
         Err(err) => (
@@ -1004,7 +1035,10 @@ async fn respond(
         .header("X-Content-Type-Options", "nosniff")
         .header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'")
         .header("Referrer-Policy", "no-referrer")
-        .body(Full::new(bytes))
+        .body(match reply.events {
+            Some(stream) => http_body_util::Either::Right(stream),
+            None => http_body_util::Either::Left(Full::new(bytes)),
+        })
 }
 
 fn serve(port: u16, limit: usize, preview: bool) -> Result<()> {

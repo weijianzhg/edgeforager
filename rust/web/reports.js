@@ -308,8 +308,9 @@ const reports = (() => {
       leg.buy_pool === n.route?.buy_pool &&
       leg.sell_pool === n.route?.sell_pool &&
       leg.net_usdc === n.net_usdc;
-    heading("Data snapshot");
-    const box = add(detail, "div", null, "snapshot");
+    const evidence = add(detail, "details");
+    add(evidence, "summary", "Data snapshot and measurements");
+    const box = add(evidence, "div", null, "snapshot");
     const mode = s?.source_mode || c.source_mode;
     const source =
       {
@@ -421,14 +422,13 @@ const reports = (() => {
     detail.replaceChildren();
     const meta = add(detail, "div", null, "line");
     add(meta, "a", "← Findings", "report-link").href = "#/findings";
-    add(meta, "span", date(data.completed));
-    add(meta, "span", c.verdict || "Unknown", c.verdict === "REVIEW" ? "tag good" : "tag neutral");
+    if (!data.brief) add(meta, "span", date(data.completed));
+    const valid = c.verdict === "REVIEW" && c.rejected_by_validator === false && c.sandbox_checks_matched !== false;
+    add(meta, "span", data.brief?.verdict || c.verdict || "Unknown", valid ? "tag good" : "tag neutral");
     if (c.mandate_name) add(detail, "small", c.mandate_name);
     add(detail, "h3", n.route ? "WETH/USDC · " + n.matched_size_weth + " WETH" : title(data));
     if (n.route) add(detail, "p", pool(n.route.buy_pool) + " → " + pool(n.route.sell_pool), "route");
-    add(detail, "small", "Analyst recommendation · " + (c.model_verdict || "Unavailable"));
-    add(detail, "p", c.analyst_summary || "No analyst summary was recorded.", "takeaway");
-    for (const gap of a.evidence_gaps || []) add(detail, "p", "Evidence gap · " + gap);
+    decisionSummary(detail, data, add);
     if (data.comparisons?.length) {
       heading("Recorded comparisons");
       for (const line of data.comparisons) add(detail, "p", line);
@@ -522,6 +522,8 @@ const reports = (() => {
         for (const q of agent.questions || []) add(checks, "p", q);
         add(checks, "p", agent.reason);
         if (agent.evidence) add(checks, "small", "Evidence · " + human(agent.evidence));
+        const task = trace?.review_assignments?.[index];
+        if (task) disclosure(checks, "Task sent to reviewer " + (index + 1), task);
       }
       disclosure(checks, "Verification sessions and measurements", team || mandate);
     }

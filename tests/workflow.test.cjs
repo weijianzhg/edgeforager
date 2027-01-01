@@ -113,3 +113,35 @@ test("a failed newer run replaces the old report and a revision change closes th
   ui.refresh({ ...project, revision: "2" });
   assert.equal($("workflow").open, false);
 });
+
+test("a blocked recommendation shows the final verdict, evidence age and objection before assignments", async () => {
+  const { $, reads, contents } = drawer();
+  reads.shift()({
+    ...response,
+    card: {...response.card, model_verdict: "REVIEW", next_check: "Confirm the units"},
+    brief: {verdict: "Rejected", timing: "Archive replay · Quote age at decision · 25s",
+      objections: ["Reviewer 2 found conflicting evidence · <img> Wrong units", "Failed check"]},
+  });
+  await settle();
+  const [summary, history] = $("workflow-body").children;
+  assert.equal(summary.children[0].textContent, "Rejected");
+  assert.match(JSON.stringify(summary), /Archive replay.*25s.*Wrong units.*Researcher proposed review.*Result A.*Confirm the units/);
+  assert.doesNotMatch(JSON.stringify(summary), /Review A|Research A|Saved instructions/);
+  assert.equal(history.children[0].textContent, "Team assignments and evidence");
+  assert.ok(!history.open);
+  assert.match(contents(), /View full report.*Saved instructions.*Research A.*Review A/);
+});
+
+test("a reviewable conclusion keeps the caution visible and omits assignments from a mismatched trace", async () => {
+  const { $, reads, contents } = drawer();
+  reads.shift()({
+    ...response,
+    card: {...response.card, verdict: "REVIEW", strongest_objection: "Only one sample"},
+    evidence: {...response.evidence, card_id: "other"},
+    brief: {verdict: "For review", timing: "Observation time unavailable", objections: []},
+  });
+  await settle();
+  const [summary] = $("workflow-body").children;
+  assert.match(JSON.stringify(summary), /For review.*Observation time unavailable.*Result A.*Only one sample/);
+  assert.doesNotMatch(contents(), /decision-issue|Review A|Research A/);
+});

@@ -18,6 +18,33 @@ impl Review {
         Self::with_id(packet, &hex::encode(rand::random::<[u8; 8]>()))
     }
 
+    // OpenClaw may include other user messages such as timestamps.
+    // Bind the full host-selected input on every inference (including after
+    // a calculation). Never put untrusted data in a system or tool message.
+    pub(super) fn attach(&self, chat: &mut V, prompt: &str) -> Result<()> {
+        let mut users = chat["messages"]
+            .as_array_mut()
+            .context("Missing messages")?
+            .iter_mut()
+            .filter(|m| {
+                let matches = |text: &V| text.as_str().is_some_and(|t| t.contains(prompt));
+                m["role"] == "user"
+                    && (matches(&m["content"])
+                        || m["content"]
+                            .as_array()
+                            .is_some_and(|parts| parts.iter().any(|part| matches(&part["text"]))))
+            });
+        let user = users.next().context("Missing project prompt")?;
+        ensure!(users.next().is_none(), "Ambiguous project prompt");
+        let data = format!("\nProject input (JSON):\n{}", self.file);
+        match &mut user["content"] {
+            V::String(text) => text.push_str(&data),
+            V::Array(parts) => parts.push(json!({"type":"text","text":data})),
+            _ => anyhow::bail!("Invalid project prompt"),
+        }
+        Ok(())
+    }
+
     fn with_id(packet: &V, id: &str) -> Result<Self> {
         #[derive(serde::Serialize)]
         struct Input<'a> {
@@ -144,23 +171,30 @@ mod tests {
     }
 
     #[test]
-    fn project_read_is_restored_alongside_a_subsequent_calculation() -> Result<()> {
+    fn project_input_is_bound_only_to_its_prompt_after_a_calculation() -> Result<()> {
         let packet = json!({"request":"Compare both quotes", "snapshot":{"prices":[1,2]}, "history":"x".repeat(9000)});
-        let staged = Review::project(&packet)?;
-        assert_eq!(staged.file.lines().next(), Some(staged.header.as_str()));
-        let mut contents: V = serde_json::from_str(&staged.file)?;
-        assert_eq!(contents["id"].as_str().unwrap().len(), 16);
-        assert_ne!(staged.header, Review::project(&packet)?.header);
-        contents.as_object_mut().unwrap().remove("id");
-        assert_eq!(contents, packet);
-        let mut chat = json!({"messages":[
-            {"role":"tool","content":format!("{}...",staged.header)},
-            {"role":"tool","content":"2 minus 1 equals 1"}
-        ]});
-        assert_eq!(staged.bind(&mut chat), "restored");
-        assert_eq!(chat["messages"][0]["content"], staged.file);
-        assert_eq!(chat["messages"][1]["content"], "2 minus 1 equals 1");
-        assert_eq!(staged.bind(&mut chat), "complete");
+        let input = Review::project(&packet)?;
+        let prompt = "Project instructions";
+        for content in [json!(prompt), json!([{"type":"text","text":prompt}])] {
+            let mut chat = json!({"messages":[
+                {"role":"system","content":prompt},
+                {"role":"user","content":"Other metadata"},
+                {"role":"user","content":content},
+                {"role":"tool","content":"2 minus 1 equals 1"}
+            ]});
+            input.attach(&mut chat, prompt)?;
+            let messages = &chat["messages"];
+            assert_eq!(messages[0]["content"], prompt);
+            assert_eq!(messages[1]["content"], "Other metadata");
+            assert_eq!(messages[3]["content"], "2 minus 1 equals 1");
+            let user = &messages[2]["content"];
+            let text = user.as_str().or_else(|| user[1]["text"].as_str()).unwrap();
+            assert!(text.ends_with(&input.file));
+        }
+        for users in [vec![], vec![prompt, prompt]] {
+            let mut chat = json!({"messages":users.iter().map(|s|json!({"role":"user","content":s})).collect::<Vec<_>>()});
+            assert!(input.attach(&mut chat, prompt).is_err());
+        }
         Ok(())
     }
 

@@ -1,5 +1,75 @@
 "use strict";
 
+function projectOutput(m) {
+  const s = m?.settings;
+  if (!s?.markets?.length && !s?.plugins?.length) return "";
+  if (m.agent?.trails_bps != null) return "Benchmark comparison";
+  if (s.extras?.includes("market-insights")) return "Market report";
+  if (s.extras?.includes("event-moves")) return "Contract price changes";
+  if (!s.markets?.length) return "Provider readings";
+  return s.briefing ? "Briefing in Findings" : "Research findings";
+}
+
+function nextRunText(m, state, now = Date.now()) {
+  if (!m?.enabled) return "Project paused";
+  if (!state) return "Checking schedule…";
+  if (!state.configured) return "Setup needed";
+  if (state.mode !== "enabled") return state.mode === "paused" ? "Research paused" : "Research stopped";
+  if (!state.watching && !state.scheduled) return "Research idle";
+  if (!m.next_run) return m.settings?.calendar ? "Check working hours" : "Waiting for next check";
+  if (Date.parse(m.next_run) <= now) return state.scheduled ? "Due on next timer check" : "Due now";
+  // Dates and times belong to the research host, even on a traveling user's phone.
+  const day = new Date(m.next_run.slice(0, 10)).toLocaleDateString("en-US",
+    {timeZone:"UTC", weekday:"short", month:"short", day:"numeric"});
+  const zone = m.next_run.slice(19).replace(/^\+00:00$/, "");
+  const time = m.next_run.slice(11, m.settings?.interval < 60 && !m.settings?.calendar ? 19 : 16);
+  const precision = state.scheduled || !m.settings?.calendar ? " around " : " at ";
+  return "Next run " + day + precision + time + " UTC" + zone;
+}
+
+function savedScheduleSummary(m) {
+  const next = nextRunText(m, projects.research);
+  if (!m?.enabled || !m.next_run) return next.endsWith("…") ? next : next + ".";
+  return [next, projectOutput(m)].filter(Boolean).join(" · ") + ".";
+}
+
+async function readChatStream(body, progress) {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) throw Error("Connection lost before the answer arrived. Try again.");
+      const lines = (pending + value).split("\n");
+      pending = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.error) throw Error(event.error);
+        if (event.result) return event.result;
+        progress(event);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function chatProgress(chat, event) {
+  const phases = {
+    refreshing: "Refreshing project data…",
+    snapshot: "Checking the latest snapshot…",
+    context: "Reading project instructions…",
+    unavailable: "Snapshot unavailable. Checking the project…",
+    inference: "Working on your answer…",
+    generated: "Checking the response…",
+    retry: "Rechecking the response format…",
+  };
+  if (event.phase === "draft") chat.partial = event.draft;
+  if (["retry","inference"].includes(event.phase)) chat.partial = "";
+  if (event.phase === "snapshot") chat.preview = event.sources;
+  if (phases[event.phase]) chat.phase = phases[event.phase];
+}
+
 // Threads and drafts live only in this tab. Never persist private questions in
 // browser storage or URLs. Only approved project changes are saved.
 function projectWorkspace() {
@@ -85,12 +155,21 @@ function projectWorkspace() {
       const summary = document.createElement("small");
       summary.textContent = m.question || "Add instructions to guide your research";
       label.append(summary);
+      const output = projectOutput(m);
+      if (m.enabled && output) {
+        const expected = document.createElement("small");
+        expected.textContent = output;
+        label.append(expected);
+      }
       const meta = document.createElement("div"), timing = document.createElement("strong");
       timing.textContent = m.enabled ? scheduleLabel(m.settings) : "Paused";
       if (m.enabled) timing.className = "enabled";
       const result = document.createElement("small");
       result.textContent = activityResult(runHealth[m.id], lastChecks[m.id]).label;
-      meta.append(timing, result);
+      const next = document.createElement("small");
+      next.className = "library-next";
+      next.hidden = !m.enabled;
+      meta.append(timing, next, result);
       button.append(meta);
       button.onclick = () => open(m);
       list.append(button);
@@ -102,6 +181,14 @@ function projectWorkspace() {
   function status(state, jobs) {
     research = state;
     if (!selected) return;
+    const buttons = $("project-list").children;
+    roster.forEach((m, i) => {
+      if (m.enabled) buttons[i].querySelector(".library-next").textContent = nextRunText(m, state);
+    });
+    // The saved revision can stay the same across many scheduled checks.
+    const saved = roster.find(m => m.id === selected.id && m.revision === selected.revision) || selected;
+    const nextRun = saved.enabled ? nextRunText(saved, state) : "";
+    const output = projectOutput(saved);
     const start = $("schedule-start"), controls = $("research-toggle");
     const active = state?.watching || state?.scheduled;
     const frequency = scheduleLabel(selected.settings);
@@ -112,6 +199,8 @@ function projectWorkspace() {
     workflow.status(label, jobs);
     $("project-frequency").textContent = !selected.settings.markets.length && !selected.settings.plugins?.length ?
       "Not scheduled" : frequency + " · " + label;
+    const summary = [nextRun === label ? "" : nextRun, output].filter(Boolean).join(" · ");
+    $("project-next").textContent = $("schedule-next").textContent = summary;
     $("schedule-status").textContent = label + " · " + frequency;
     start.hidden = !state || !selected.enabled || controls.hidden || controls.value === "pause";
     start.disabled = controls.disabled;
@@ -163,9 +252,15 @@ function projectWorkspace() {
     $("chat-error").hidden = !thread?.error;
     $("chat-error").textContent = thread?.error || "";
   }
+  let preparedAt = -Infinity;
   input.oninput = () => {
     thread.draft = input.value;
     compose();
+    if (!thread.pending && input.value.trim() && model?.backend === "llama-server"
+        && performance.now() - preparedAt > 45000) {
+      preparedAt = performance.now();
+      request("/api/chat/prepare", {model:currentModel}).catch(() => {});
+    }
   };
   input.onkeydown = e => {
     if (e.key !== "Enter" || e.isComposing || e.shiftKey) return;
@@ -185,9 +280,9 @@ function projectWorkspace() {
       row(log, "You", question, "div");
       row(log, turn.trial ? "Mo · One-time test" : "Mo", turn.cancelled ? "Draft discarded. Nothing changed." : answer, "div");
       const reply = log.lastElementChild;
-      if (turn.warning || turn.tools?.length) {
+      if (turn.warning || turn.tools?.length || turn.trial) {
         const detail = document.createElement("small");
-        detail.textContent = turn.warning || "OpenClaw · " + (turn.tools.includes("exec") ? "Used the sandbox" : "Read project context") + (turn.trial ? " · No changes saved" : "");
+        detail.textContent = turn.warning || "OpenClaw · " + (turn.tools?.includes("exec") ? "Used the sandbox" : "Read project context") + (turn.trial ? " · No changes saved" : "");
         reply.append(detail);
       }
       if (sources?.length) {
@@ -232,7 +327,11 @@ function projectWorkspace() {
     }
     if (thread.pending) {
       row(log, "You", thread.pending, "div");
-      row(log, "Mo", "OpenClaw is checking this project…", "div");
+      row(log, "Mo", chat.phase, "div");
+      const preview = document.createElement("div");
+      preview.className = "source-preview";
+      log.lastElementChild.append(preview);
+      showProgress(chat);
       const elapsed = document.createElement("small");
       elapsed.className = "elapsed";
       elapsed.setAttribute("aria-hidden", "true");
@@ -243,6 +342,21 @@ function projectWorkspace() {
     compose();
     if (started && !$("project").hidden) log.lastElementChild.scrollIntoView({block: "nearest"});
     if (!started && !$("project").hidden) window.scrollTo(0, 0);
+  }
+
+  function showProgress(chat) {
+    if (chat !== thread || !chat.pending) return;
+    const preview = log.querySelector(".source-preview");
+    if (!preview) return;
+    preview.previousElementSibling.textContent = chat.partial || chat.phase;
+    preview.parentElement.querySelector("b").textContent = chat.partial ? "Mo · Draft" : "Mo";
+    if (!chat.preview?.length || preview.childElementCount) return;
+    for (const label of chat.preview) {
+      const line = document.createElement("small");
+      line.textContent = label;
+      preview.append(line);
+    }
+    if (!$("project").hidden) preview.parentElement.scrollIntoView({block:"nearest"});
   }
 
   function showElapsed(chat) {
@@ -308,6 +422,9 @@ function projectWorkspace() {
         payload.region + "? AWS charges may apply. Cross-region models can process data in other regions.")) return;
     }
     chat.pending = question;
+    chat.partial = "";
+    chat.phase = "Checking this project…";
+    chat.preview = [];
     chat.since = performance.now();
     const timer = setInterval(() => showElapsed(chat), 1000);
     chat.error = "";
@@ -317,7 +434,10 @@ function projectWorkspace() {
     render();
     recent();
     try {
-      const response = await request("/api/chat", payload, 600000);
+      const response = await request("/api/chat", payload, 600000, event => {
+        chatProgress(chat, event);
+        showProgress(chat);
+      });
       const turn = {question, answer:response.answer, tools:response.tools, trial:response.trial,
         warning:response.warning, sources:response.sources};
       if (response.existing) {
@@ -332,9 +452,12 @@ function projectWorkspace() {
     } finally {
       clearInterval(timer);
       chat.pending = "";
+      chat.partial = "";
+      chat.preview = [];
       if (chat === thread) render();
       recent();
     }
   };
-  return {item, page, open, refresh, status, model(value, delivery) { model = value; alerts = delivery; }};
+  return {item, page, open, refresh, status, get research() { return research; },
+    model(value, delivery) { model = value; alerts = delivery; }};
 }

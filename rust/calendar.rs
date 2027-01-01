@@ -65,6 +65,17 @@ impl Calendar {
     }
 
     pub fn next(&self, now: DateTime<Local>) -> Option<DateTime<Local>> {
+        self.next_available(now, None, |time| {
+            crate::control::hours::allows(time).unwrap_or(false)
+        })
+    }
+
+    pub(crate) fn next_available(
+        &self,
+        now: DateTime<Local>,
+        last: Option<i64>,
+        allowed: impl Fn(NaiveTime) -> bool,
+    ) -> Option<DateTime<Local>> {
         for offset in 0..=14 {
             let date = now
                 .date_naive()
@@ -75,14 +86,23 @@ impl Calendar {
             {
                 continue;
             }
+            let mut earliest = None;
             for t in &self.times {
                 let time = Self::parse(t).ok()?;
-                if let Some(next) = Local.from_local_datetime(&date.and_time(time)).earliest()
-                    && next > now
-                    && crate::control::hours::allows(time).ok()?
-                {
-                    return Some(next);
+                if !allowed(time) {
+                    continue;
                 }
+                let local = Local.from_local_datetime(&date.and_time(time));
+                for next in [local.earliest(), local.latest()].into_iter().flatten() {
+                    if next > now && last.is_none_or(|key| self.slot(next).is_some_and(|k| k > key))
+                    {
+                        earliest =
+                            Some(earliest.map_or(next, |prev: DateTime<Local>| prev.min(next)));
+                    }
+                }
+            }
+            if earliest.is_some() {
+                return earliest;
             }
         }
         None

@@ -10,7 +10,7 @@ let original,
   lead,
   previewVersion = 0;
 let previewTimer, celebration;
-async function request(path, payload, timeout = 10000) {
+async function request(path, payload, timeout = 10000, progress) {
   const options = payload
     ? {
         method: "POST",
@@ -21,7 +21,10 @@ async function request(path, payload, timeout = 10000) {
         body: JSON.stringify(payload),
       }
     : {};
+  if (progress) options.headers.Accept = "application/x-ndjson";
   const response = await fetch(path, { ...options, signal: AbortSignal.timeout(timeout) });
+  if (progress && response.ok && response.headers.get("content-type")?.startsWith("application/x-ndjson"))
+    return readChatStream(response.body, progress);
   const data = await response.json();
   if (!response.ok) throw Error(data.error || "Request failed");
   return data;
@@ -323,106 +326,90 @@ function firstRun(data) {
   $("global-warning").hidden = researchModel !== "bedrock-ergo";
   hostedCommands();
 }
-function renderCards(cards, html) {
-  // Only the Rust renderer supplies HTML. It escapes every variable.
-  const expanded = new Map();
-  for (const card of cards.querySelectorAll(".finding")) {
-    if (card.querySelector(".evidence").open)
-      expanded.set(card.dataset.key, card.querySelector(".raw").open);
-  }
-  const readings = new Set([...cards.querySelectorAll(".provider-results details[open]")].map(el => el.dataset.key));
-  cards.innerHTML = html;
-  for (const el of cards.querySelectorAll(".provider-results details")) el.open = readings.has(el.dataset.key);
-  for (const card of cards.querySelectorAll(".finding")) {
-    if (!expanded.has(card.dataset.key)) continue;
-    card.querySelector(".evidence").open = true;
-    card.querySelector(".raw").open = expanded.get(card.dataset.key);
-  }
+// Only Rust supplies the markup. Preserve an open alert or reading across
+// background refreshes, and leave focus alone when nothing has changed.
+function updateList(container, html) {
+  if (container.rendered === html) return;
+  const open = new Set([...container.querySelectorAll("details[open]")].map(el => el.dataset.key));
+  container.innerHTML = html;
+  container.rendered = html;
+  for (const el of container.querySelectorAll("details[data-key]")) el.open = open.has(el.dataset.key);
 }
-$("cards").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-test-spec]");
-  if (button) validation.open(JSON.parse(button.dataset.testSpec));
-});
 const findingMandate = $("finding-mandate");
-let findingPage = 1, findingRequest = 0, ranked, reviewCounts;
+let findingPage = 1, findingRequest = 0, readingsByProject, hasCurrentFindings;
 function findingOptions(data) {
-  const readings = data.readings || {};
-  const hasResults = data.html || data.saved_review || Object.keys(readings).length;
-  ranked = {
-    html: data.html, count: data.count, preview: data.activity.preview, readings,
-    savedReview: data.saved_review,
-    badge: !data.count && data.filters.reviews ? data.filters.reviews + " for review" : data.count,
-    welcome: data.activity.preview || (!data.count && (!hasResults || !hasProfile || needsModel || hosted)),
-  };
+  readingsByProject = data.readings || {};
+  hasCurrentFindings = data.count && !data.activity.preview;
+  $("count").textContent = data.filters.reviews;
   const selectedId = findingMandate.value;
   const options = new Map(data.mandates.map(m => [m.id, m.name + (m.enabled ? "" : " (paused)")]));
-  reviewCounts = new Map([["", data.filters.reviews]]);
   for (const m of data.filters.mandates) {
-    reviewCounts.set(m.id, m.reviews);
-    if (!options.has(m.id)) options.set(m.id, m.id === "unassigned" ? "No recorded project" : m.name + " (archived)");
+    if (m.reviews && !options.has(m.id)) options.set(m.id, m.id === "unassigned" ? "No recorded project" : m.name + " (archived)");
   }
   findingMandate.replaceChildren(new Option("All projects", ""),
     ...Array.from(options, ([id, label]) => new Option(label, id)));
   if (options.has(selectedId)) findingMandate.value = selectedId;
+  $("review-count").textContent = findingMandate.value
+    ? data.filters.mandates.find(m => m.id === selectedId)?.reviews || 0 : data.filters.reviews;
+  const hasResults = data.html || data.saved_review || Object.keys(readingsByProject).length;
+  const welcome = data.activity.preview || (!data.count && (!hasResults || !hasProfile || needsModel || hosted));
+  $("welcome").hidden = !welcome;
+  if (welcome) firstRun(data);
 }
 async function loadFindings(page = 1) {
-  if (!ranked) return;
+  if (!readingsByProject) return;
   const version = ++findingRequest;
-  const reviews = document.body.dataset.page === "reviews";
   const mandate = findingMandate.value;
   const status = $("finding-status"), cards = $("cards");
-  $("review-count").textContent = reviewCounts.get(mandate) || 0;
+  const readings = $("project-readings");
+  const saved = mandate && Object.hasOwn(readingsByProject, mandate) ? readingsByProject[mandate] : "";
+  $("reading-panel").hidden = !saved;
+  $("reading-title").textContent = roster.find(m => m.id === mandate)?.settings.briefing ?
+    "Latest briefing" : "Latest readings";
+  updateList(readings, saved);
   findingPage = page;
-  const filtered = reviews || Boolean(mandate);
-  $("welcome").hidden = filtered || !ranked.welcome;
-  $("saved-review").hidden = filtered || !ranked.savedReview;
-  const query = new URLSearchParams({ reviews, mandate, page }).toString();
-  if (filtered && cards.dataset.query !== query) {
+  const query = new URLSearchParams({reviews:true, mandate, page}).toString();
+  if (cards.dataset.query !== query) {
     cards.hidden = true;
     $("finding-pages").hidden = true;
+    $("review-count").textContent = "";
     status.textContent = "Loading findings…";
   }
   try {
-    const data = filtered ? await request("/api/findings?" + query) : ranked;
+    const data = await request("/api/findings?" + query);
     if (version !== findingRequest) return;
     cards.dataset.query = query;
     cards.hidden = false;
-    $("count").textContent = data.badge ?? data.count;
-    findingPage = data.page || 1;
+    findingPage = data.page;
     $("finding-pages").hidden = !(data.pages > 1);
     $("finding-prev").disabled = findingPage === 1;
     $("finding-next").disabled = findingPage === data.pages;
-    if (reviews) $("review-count").textContent = data.count;
-    const readings = reviews ? "" : mandate ? ranked.readings[mandate] || "" : Object.values(ranked.readings).join("");
-    if (!filtered) {
-      status.textContent = !data.count ? (readings ? "Latest readings" : "No current ranked findings") :
-        roster.length > 1 ? "Latest decision per active project · Choose a project for history" : "";
-    } else if (!data.count) {
-      status.textContent = reviews ? "No alerts in the last 24 hours or saved findings to review." :
-        readings ? "Latest readings" : "No findings for this project.";
-    } else {
-      status.textContent = (reviews ? "Newest first · Alerts from the last 24 hours and saved reviews" : "Complete evidence first, then highest score") +
-        (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
-    }
-    renderCards(cards, (data.savedReview || "") + readings + data.html);
+    $("review-count").textContent = data.count;
+    if (!mandate) $("count").textContent = data.count;
+    status.textContent = !data.count ? (saved ? "" : "No items for review.") :
+      "Newest first" + (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
+    updateList(cards, data.html);
   } catch (error) {
     if (version !== findingRequest) return;
     status.textContent = "Couldn’t load findings. " + error.message;
-    cards.replaceChildren();
+    updateList(cards, "");
     revision = undefined;
   }
 }
-findingMandate.onchange = () => loadFindings();
+findingMandate.onchange = () => {
+  $("reading-panel").open = false;
+  loadFindings();
+};
 $("finding-prev").onclick = () => loadFindings(findingPage - 1);
 $("finding-next").onclick = () => loadFindings(findingPage + 1);
 const projects = projectWorkspace();
 const team = teamPanel();
 function showTab(name) {
-  if (!name) name = hasProfile === false ? "findings" : "projects";
+  if (!name) name = hasProfile === false ? "system" : "projects";
   const [page, reportId] = name.split("/");
-  name = page;
+  name = page === "reviews" ? "findings" : page;
   const sections = [...document.querySelectorAll("main section")];
-  if (name !== "reviews" && !sections.some((s) => s.id === name)) name = "findings";
+  if (!sections.some((s) => s.id === name)) name = "findings";
   const previousPage = document.body.dataset.page;
   document.body.dataset.page = name;
   $("mandate-panel").hidden = !["private", "collection", "schedule", "files"].includes(name);
@@ -438,12 +425,12 @@ function showTab(name) {
   if (name === "files" || previousPage === "files") {
     showPrivateFiles(name === "files" && hasProfile ? selected : null);
   }
-  if (name === "reviews" || name === "findings") {
+  if (name === "findings") {
     loadFindings(previousPage === "reports" ? findingPage : 1);
   }
   reports.show(name === "reports", reportId);
   window.scrollTo(0, 0);
-  for (const s of sections) s.hidden = s.id !== (name === "reviews" ? "findings" : name);
+  for (const s of sections) s.hidden = s.id !== name;
   // Preserve direct links to reports, notifications and private settings.
   let parent = name;
   for (const group of document.querySelectorAll(".subnav")) {
@@ -464,6 +451,10 @@ function showTab(name) {
 document.querySelectorAll("#sidebar nav button").forEach(
   (b) =>
     (b.onclick = () => {
+      if (b.dataset.view === "findings") {
+        findingMandate.value = "";
+        if (location.hash === "#/findings") loadFindings();
+      }
       location.hash = "/" + b.dataset.view;
     }),
 );
@@ -736,9 +727,11 @@ $("mandate-toggle").onclick = async () => {
   }
   if (!selected.enabled && !confirm("Enable " + selected.name + " with these public feeds?\n" + marketNames(selected) + "\nReview Data feeds first if you need to change the requests.")) return;
   try {
-    await changeMandate("enable", {enabled: !selected.enabled});
-    await update();
-    message(selected.enabled ? "Schedule enabled. Check the research status before leaving." : "Paused. Any current scan may finish.");
+    const saved = await changeMandate("enable", {enabled: !selected.enabled});
+    showActivity(await update());
+    if (selected.id === saved.id) message(saved.enabled ?
+      "Schedule enabled. " + savedScheduleSummary(roster.find(m => m.id === saved.id) || saved) :
+      "Paused. Any current scan may finish.");
   } catch (err) { message(err.message, true); }
 };
 $("mandate-delete").onclick = async () => {
@@ -1070,9 +1063,16 @@ async function savePublic(e) {
   try {
     if (hasProfile) await changeMandate("feeds", {settings}, scheduleOnly);
     else savedPublic((await request("/api/collection", {settings, previous: original})).settings, scheduleOnly);
-    message((scheduleOnly ? "Schedule" : "Feeds") + " saved for " + selected.name +
-      ". Changes apply on the next scan unless the command overrides them.", false, scheduleOnly ? "schedule-dirty" : "dirty");
-    await update();
+    const saved = selected;
+    const title = (scheduleOnly ? "Schedule" : "Feeds") + " saved for " + saved.name + ". ";
+    try {
+      showActivity(await update());
+    } catch {
+      return message(title + "Refresh to see the next run.");
+    }
+    if (selected.id === saved.id) message(title + (scheduleOnly ?
+      savedScheduleSummary(roster.find(m => m.id === saved.id) || saved) :
+      "Changes apply on the next scan unless the command overrides them."), false, scheduleOnly ? "schedule-dirty" : "dirty");
   } catch (err) { message(err.message, true); }
 }
 form.onsubmit = scheduleForm.onsubmit = savePublic;
@@ -1095,7 +1095,7 @@ async function update() {
   currentModel = data.model;
   researchModel = data.research_model;
   hasProfile = data.activity.research.configured;
-  if (!location.hash && (!hasProfile || data.activity.preview) && document.body.dataset.page !== "findings") showTab("findings");
+  if (!location.hash && (!hasProfile || data.activity.preview) && document.body.dataset.page !== "system") showTab("system");
   projects.model(data.models.find(m => m.id === currentModel), data.alerts);
   document.body.dataset.configured = String(hasProfile);
   // A missing Insights model must not block independent price checks.
@@ -1130,12 +1130,7 @@ async function update() {
     .map((m) => (m === "prediction-markets" ? "prediction markets" : m))
     .join(" · ");
   findingOptions(data);
-  if (ranked.welcome) firstRun(data);
-  if ($("findings").hidden) {
-    $("count").textContent = ranked.badge;
-  } else {
-    loadFindings(findingPage);
-  }
+  if (!$("findings").hidden) loadFindings(findingPage);
   renderActivity(data);
   return data.activity;
 }
@@ -1254,12 +1249,12 @@ function showActivity(a) {
   } else if (a.collecting) {
     status = "Mo is collecting public market data…";
   } else if (!configured) {
-    if (a.preview === "failed") activitySummary = "Collection failed. Retry from Findings or check your data feeds.";
+    if (a.preview === "failed") activitySummary = "Collection failed. Retry from Activity or check your data feeds.";
     status = a.preview ? "Explore public quotes without AWS or a model." : "Create a profile to start research.";
   } else if (needsModel && !active) {
     status = "Choose a model with " + document.body.dataset.cli + " setup before starting research.";
   } else if (hosted && !watching) {
-    status = ranked?.count && !ranked?.preview ? "Start Bedrock research in a terminal with --bedrock-region." : "Choose a region in Findings to test your model.";
+    status = hasCurrentFindings ? "Start Bedrock research in a terminal with --bedrock-region." : "Choose a region in Activity to test your model.";
   } else if (watching || scheduled) {
     const failed = roster.filter(m => m.enabled && runHealth[m.id] && !["Completed", "Waiting for market"].includes(runHealth[m.id].status));
     if (failed.length) activitySummary = "Research on · Some checks need attention.";

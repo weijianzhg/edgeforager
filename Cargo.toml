@@ -59,7 +59,7 @@ http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-tokio = { version = "1", features = ["rt", "net", "time"] }
+tokio = { version = "1", features = ["rt", "net", "time", "sync"] }
 rustls = {version="0.23",default-features=false,features=["aws_lc_rs","std","tls12"]}
 rustls-pemfile = "2"
 qrcode = { version = "0.14", default-features = false }
@@ -93,7 +93,7 @@ http = {version="1",optional=true}
 http-body-util = {version="0.1",optional=true}
 hyper = { version = "1", features = ["http1", "server"], optional = true }
 hyper-util = { version = "0.1", features = ["tokio"], optional = true }
-tokio = { version = "1", features = ["rt", "net", "time"], optional = true }
+tokio = { version = "1", features = ["rt", "net", "time", "sync"], optional = true }
 qrcode = { version = "0.14", default-features = false, optional = true }
 rpassword = {version="7",optional=true}
 

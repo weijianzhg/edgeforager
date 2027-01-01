@@ -14,8 +14,8 @@ use base64::{Engine, engine::general_purpose::STANDARD as B64};
 pub use guest::worker;
 pub(crate) use guest::{market_overview, overview_instruments};
 use model::Model;
-pub(crate) use model::llama_server;
 pub use model::{check_endpoint, gpu_model, model_reserve_bytes, models, probe, validate_route};
+pub(crate) use model::{llama_server, selected as selected_model};
 pub use resources::resources;
 pub(crate) use resources::{TEMPERATURE_LIMIT, for_model};
 pub(crate) use sandbox::Sandbox;
@@ -43,6 +43,7 @@ pub(crate) fn model_resources(id: Option<&str>) -> Result<V> {
     Ok(sample)
 }
 
+pub(crate) type ProjectProgress = std::sync::Arc<dyn Fn(&'static str, &str) + Send + Sync>;
 pub(crate) const MAX_TURN_SECONDS: u64 = 1800;
 const TOOLS: [&str; 5] = ["read", "write", "edit", "exec", "process"];
 const WORKER: &str = "/sandbox/agent";
@@ -389,16 +390,15 @@ impl Analyst {
     pub fn new(model: &str, region: Option<&str>) -> Result<Self> {
         Ok(Self(Model::new(model, region, false)?, Default::default()))
     }
-    // A fresh OpenClaw workspace for each project request. The only staged
-    // input is the host-filtered packet, never the roster or user files.
-    pub(crate) fn project_turn(&self, mut sb: Sandbox, packet: &V, prompt: &str) -> Result<V> {
-        let tmp = tempfile::tempdir()?;
-        let inputs = tmp.path().join("inputs");
-        fs::create_dir(&inputs)?;
-        let context = review::Review::project(packet)?;
-        fs::write(inputs.join("project.json"), &context.file)?;
-        sb.review = Some(context);
-        sb.stage(&inputs)?;
+    pub(crate) fn project_turn(
+        &self,
+        mut sb: Sandbox,
+        packet: &V,
+        prompt: &str,
+        progress: ProjectProgress,
+    ) -> Result<V> {
+        sb.review = Some(review::Review::project(packet)?);
+        sb.progress = Some(progress);
         let turn = sb.turn(&self.0, prompt, "project", 180, false, None);
         self.0.check()?;
         let reply = turn?;

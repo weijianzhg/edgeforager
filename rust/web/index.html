@@ -46,7 +46,6 @@
     <aside id="sidebar" aria-label="Workspace">
       <a class="brand" href="#/projects"><img src="/logo.svg" alt="EdgeForager" width="168" /></a>
       <nav aria-label="Main">
-        <button data-view="projects"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Projects</button>
         <button data-view="findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="count"></span></button>
         <button data-view="system"><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>Activity</button>
         <button data-view="team"><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg>Team</button>
@@ -61,11 +60,11 @@
         </div>
       </div>
       <div id="sidebar-bottom">
-        <a class="local" id="run-status" href="#/system" data-state="checking" title="View activity">
+        <div id="run-status" data-state="checking" role="status" aria-atomic="true">
           <span class="run-dot" aria-hidden="true"></span>
-          <span role="status" aria-atomic="true"><strong id="run-label">Checking…</strong>
+          <span><strong id="run-label">Checking…</strong>
             <span id="run-detail">Local dashboard</span></span>
-        </a>
+        </div>
         <a href="#/hours"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Profile settings</a>
       </div>
     </aside>
@@ -84,25 +83,6 @@
           <div class="eyebrow">Research desk</div>
           <h1>Market <em>research.</em></h1>
           <p id="activity" role="status">Checking the latest activity…</p>
-          <div class="research-actions" role="group" aria-label="Research controls">
-            <button class="primary" id="research-toggle" hidden></button>
-            <button id="research-stop" aria-label="Stop research" hidden>Stop</button>
-            <a href="#/collection"
-              >Edit data feeds
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 12h16m-7-7 7 7-7 7" /></svg
-            ></a>
-          </div>
         </div>
         <div class="stage">
           <div class="halo"></div>
@@ -115,10 +95,8 @@
       <div id="message" role="alert" hidden></div>
       <main>
         <div class="subnav" role="navigation" aria-label="Findings" data-parent="findings" hidden>
-          <a href="#/findings">Ranked findings</a>
-          <a href="#/reviews">For review <span id="review-count"></span></a>
+          <a href="#/findings">For review <span id="review-count"></span></a>
           <a href="#/reports">Saved reports</a>
-          <span id="markets"></span>
         </div>
         <section id="projects" aria-label="Projects" hidden>
           <div class="library-heading">
@@ -141,7 +119,7 @@
             </button>
             <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span id="project-file-count">For scheduled research</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-            <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-frequency"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-timing"><b id="project-frequency"></b><small id="project-next"></small></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/findings" id="project-findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="project-result"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
           </div>
           <button id="project-overview" hidden>← Project overview</button>
@@ -177,19 +155,24 @@
           <template id="schedule-card">
             <form class="schedule-card">
               <header><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><strong>Project schedule</strong></header>
-              <div class="plan-current" hidden></div>
-              <label class="plan-field">Name<input name="title" aria-label="Schedule name" required maxlength="80"></label>
-              <label class="plan-field">Instructions<textarea class="plan-task" name="task" rows="2" required maxlength="4096"></textarea></label>
-              <div class="repeat-editor"></div>
-              <div class="plan-time"><label>Every <input type="number" name="minutes" min="1" max="1440" required> minutes</label></div>
+              <dl class="plan-changes"></dl>
               <small class="plan-hours"></small>
-              <details class="plan-inputs">
-                <summary><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg><span class="plan-feeds"></span> · Edit feeds</summary>
-                <label class="plan-field">Stocks and ETFs<input name="symbols" placeholder="SPY, QQQ"></label>
-                <label class="plan-field">Futures<input name="futures" placeholder="GC=F, CL=F"></label>
-                <label><input name="news" type="checkbox"> Include market headlines</label>
+              <details class="plan-editor">
+                <summary>Edit proposal</summary>
+                <label class="plan-field">Name<input name="title" aria-label="Project name" required maxlength="80"></label>
+                <label class="plan-field">Instructions<textarea class="plan-task" name="task" rows="2" required maxlength="4096"></textarea></label>
+                <div class="repeat-editor"></div>
+                <div class="plan-time"><label>Every <input type="number" name="minutes" min="1" max="1440" required> minutes</label></div>
+                <details class="plan-inputs">
+                  <summary><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg><span class="plan-feeds"></span> · Edit feeds</summary>
+                  <label class="plan-field">Stocks and ETFs<input name="symbols" placeholder="SPY, QQQ"></label>
+                  <label class="plan-field">Futures<input name="futures" placeholder="GC=F, CL=F"></label>
+                  <label><input name="news" type="checkbox"> Include market headlines</label>
+                  <label><input name="crypto" type="checkbox"> Base WETH/USDC</label>
+                  <label><input name="events" type="checkbox"> Polymarket</label>
+                </details>
+                <label class="plan-briefing"><input type="checkbox" name="briefing"> Write a market briefing</label>
               </details>
-              <label class="plan-briefing"><input type="checkbox" name="briefing"> Write a market briefing</label>
               <div class="plan-impact"></div>
               <div class="plan-error" role="alert"></div>
               <footer><button type="button">Cancel</button><button class="primary">Schedule</button></footer>
@@ -253,43 +236,11 @@
               <button type="button" id="finding-next">Next</button>
             </div>
           </div>
-          <div class="line" id="saved-review" hidden>
-            <b>Latest saved review</b>
-            <a href="#/reviews">View all for review →</a>
-          </div>
-          <div id="cards"></div>
-          <p><a href="/providers">Data providers →</a></p>
-          {{PUBLIC_SNAPSHOT}}
-          <article id="welcome" hidden>
-            <div class="line">
-              <b id="welcome-title">Your first scan</b>
-              <a id="welcome-phone" href="#/alerts">Connect Telegram →</a>
-            </div>
-            <div id="quote-strip"></div>
-            <p id="welcome-note"></p>
-            <div class="line" id="quote-tools" hidden>
-              <button type="button" class="primary" id="refresh-quotes">Refresh quotes</button>
-              <a href="#/collection">Choose data feeds</a>
-            </div>
-            <details id="profile-options" hidden>
-              <summary>Add research and phone alerts</summary>
-              <p>Optional · Create a paper profile in a second terminal on this host. Select a model below and copy the command. Setup keeps delivery local and makes no model requests.</p>
-              <label>Research model<select id="starter-model"></select></label>
-              <p id="starter-hint"></p>
-              <div id="starter-command"></div>
-            </details>
-            <div id="first-commands"></div>
-            <div id="aws-guide" hidden>
-              <label>Bedrock region<input id="aws-region" type="text" placeholder="e.g. eu-west-1" maxlength="30" autocomplete="off" /></label>
-              <div>
-                <b id="aws-model"></b>
-                <p>Both commands can incur charges. The probe uses synthetic data. A scan sends your private instructions, portfolio and tool results to AWS.</p>
-                <p id="global-warning" hidden>AWS may process Ergo requests worldwide, including outside your selected region.</p>
-              </div>
-            </div>
-            <div id="aws-commands"></div>
-            <small id="command-note">Run commands in a second terminal on the same host, in the same checkout and profile. <a href="#/system">Check activity</a></small>
-          </article>
+          <details id="reading-panel" hidden>
+            <summary id="reading-title">Latest readings</summary>
+            <div id="project-readings"></div>
+          </details>
+          <ul id="cards" aria-label="Items for review"></ul>
         </section>
         <section id="files" hidden>
           <div class="line">
@@ -370,7 +321,7 @@
               <p id="hours-state"></p>
               <p>At the end time, scans and studies stop at the next safe point. Automatic alerts pause too.</p>
               <p>A running watcher or timer resumes on its next eligible scan. Manual Pause and Stop stay in effect.</p>
-              <a class="report-link" href="#/findings">Research controls →</a>
+              <a class="report-link" href="#/system">Research controls →</a>
             </article>
           </div>
         </section>
@@ -727,7 +678,7 @@
           <h2>Scan schedule</h2>
           <p>Choose how often to run the saved instructions and feeds. <a class="report-link" href="#/hours">Working hours</a> apply to all projects.</p>
           <div id="schedule-state" class="line">
-            <div><strong id="schedule-status"></strong><small id="schedule-help"></small></div>
+            <div><strong id="schedule-status"></strong><small id="schedule-next"></small><small id="schedule-help"></small></div>
             <button id="schedule-start" hidden></button>
           </div>
           <form id="schedule-form">
@@ -827,10 +778,14 @@
           <div class="line">
             <h2>Activity</h2>
             <div class="line activity-links">
-              <a class="report-link" href="#/findings">Research controls</a>
+              <a class="report-link" href="#/collection">Data feeds</a>
               <a class="report-link" href="#/hours">Working hours</a>
               <a class="report-link" href="#/alerts">Alert settings</a>
             </div>
+          </div>
+          <div class="research-actions" role="group" aria-label="Research controls">
+            <button class="primary" id="research-toggle" hidden></button>
+            <button id="research-stop" aria-label="Stop research" hidden>Stop</button>
           </div>
           <div class="activity-overview">
             <div>
@@ -842,6 +797,37 @@
               <small id="collection-detail"></small>
             </div>
           </div>
+          <span id="markets" hidden></span>
+          <article id="welcome" hidden>
+            <div class="line">
+              <b id="welcome-title">Your first scan</b>
+              <a id="welcome-phone" href="#/alerts">Connect Telegram →</a>
+            </div>
+            <div id="quote-strip"></div>
+            <p id="welcome-note"></p>
+            <div class="line" id="quote-tools" hidden>
+              <button type="button" class="primary" id="refresh-quotes">Refresh quotes</button>
+              <a href="#/collection">Choose data feeds</a>
+            </div>
+            <details id="profile-options" hidden>
+              <summary>Add research and phone alerts</summary>
+              <p>Optional · Create a paper profile in a second terminal on this host. Select a model below and copy the command. Setup keeps delivery local and makes no model requests.</p>
+              <label>Research model<select id="starter-model"></select></label>
+              <p id="starter-hint"></p>
+              <div id="starter-command"></div>
+            </details>
+            <div id="first-commands"></div>
+            <div id="aws-guide" hidden>
+              <label>Bedrock region<input id="aws-region" type="text" placeholder="e.g. eu-west-1" maxlength="30" autocomplete="off" /></label>
+              <div>
+                <b id="aws-model"></b>
+                <p>Both commands can incur charges. The probe uses synthetic data. A scan sends your private instructions, portfolio and tool results to AWS.</p>
+                <p id="global-warning" hidden>AWS may process Ergo requests worldwide, including outside your selected region.</p>
+              </div>
+            </div>
+            <div id="aws-commands"></div>
+            <small id="command-note">Run commands in a second terminal on the same host, in the same checkout and profile.</small>
+          </article>
           <div id="swarm" role="region" aria-labelledby="swarm-heading">
             <div class="line swarm-toolbar">
               <h3 id="swarm-heading">Agent map <span id="swarm-feed" role="status">Connecting</span></h3>
@@ -890,6 +876,8 @@
             <small id="activity-count"></small>
           </div>
           <div id="activity-checks"></div>
+          <p><a href="/providers">Data providers →</a></p>
+          {{PUBLIC_SNAPSHOT}}
           <details class="activity-details">
             <summary>Technical details</summary>
             <dl id="metrics"></dl>

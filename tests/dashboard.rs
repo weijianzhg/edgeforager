@@ -28,7 +28,13 @@ fn setup_custom_profile(home: &Path) -> Result<()> {
 }
 
 fn roster(dash: &DashboardHarness) -> Result<Value> {
-    Ok(dash.get_json("/api/summary")?["mandates"].clone())
+    // Compare saved project settings. The live scheduler projection changes
+    // independently of edits and is covered by tests/next_run.rs.
+    let mut projects = dash.get_json("/api/summary")?["mandates"].take();
+    for project in projects.as_array_mut().unwrap() {
+        project.as_object_mut().unwrap().remove("next_run");
+    }
+    Ok(projects)
 }
 
 #[test]
@@ -1089,6 +1095,27 @@ fn projects_can_start_without_instructions_and_chat_requires_the_current_selecti
     body["revision"] = project["revision"].clone();
     body["model"] = json!("unexpected");
     assert_eq!(dash.post_json("/api/chat", &body)?.status(), 400);
+    assert_eq!(
+        dash.post_json("/api/chat/prepare", &json!({"model":"unexpected"}))?
+            .status(),
+        400
+    );
+    let stream = |token: &str| {
+        dash.client
+            .post(format!("{}/api/chat", dash.url))
+            .header("Origin", &dash.url)
+            .header("X-EdgeForager", token)
+            .header("Accept", "application/x-ndjson")
+            .json(&body)
+            .send()
+    };
+    assert_eq!(stream("wrong")?.status(), 400);
+    let reply = stream(&dash.token)?.error_for_status()?;
+    assert_eq!(reply.headers()["content-type"], "application/x-ndjson");
+    assert_eq!(reply.headers()["cache-control"], "no-store");
+    let event: Value = reply.json()?;
+    assert!(event["error"].as_str().unwrap().contains("model changed"));
+    assert!(event.get("result").is_none());
     assert_eq!(roster(&dash)?, before);
     Ok(())
 }

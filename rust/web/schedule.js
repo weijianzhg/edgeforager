@@ -10,7 +10,7 @@ function pendingChanges(plan) {
     commodities:s.markets.includes("commodities") ? s.commodities : [],
     news:s.rss.includes("markets"), crypto:s.markets.includes("crypto"),
     events:s.markets.includes("prediction-markets"), briefing:!!s.briefing,
-    ...(s.calendar ? {calendar:s.calendar} : s.interval % 60 ? {} : {minutes:s.interval/60})
+    ...(s.calendar ? {calendar:s.calendar} : s.interval % 60 === 0 ? {minutes:s.interval/60} : {})
   };
 }
 
@@ -30,6 +30,60 @@ function scheduleHours(hours) {
   const w = hours?.window;
   return (w ? w.start + "–" + w.end : "All day") + " " + zone;
 }
+
+// Compare the live draft with the saved project, even after several chat turns.
+function proposalChanges(plan) {
+  const saved = plan.existing, before = pendingChanges(saved), after = pendingChanges(plan);
+  const rows = [];
+  const previous = scheduleLabel(saved.settings), proposed = scheduleLabel(plan.settings);
+  if (plan.activate || previous !== proposed)
+    rows.push(["Schedule", plan.activate ? "Paused" : previous, proposed]);
+  if (before.name !== after.name.trim()) rows.push(["Name", before.name, after.name.trim()]);
+  if (before.instructions !== after.instructions.trim())
+    rows.push(["Instructions", before.instructions, after.instructions.trim() || "Clear instructions"]);
+  for (const [key,label] of [["stocks","Stocks and ETFs"], ["commodities","Futures"]]) {
+    const from = before[key].join(", "), to = after[key].join(", ");
+    if (from !== to) rows.push([label, from, to || "None"]);
+  }
+  for (const [key,label] of [["news","Market headlines"], ["crypto","Base WETH/USDC"], ["events","Polymarket"]]) {
+    if (before[key] !== after[key]) rows.push([label, before[key] ? "On" : "Off", after[key] ? "On" : "Off"]);
+  }
+  if (before.briefing !== after.briefing)
+    rows.push(["Output", before.briefing ? "Market briefing" : "Research", after.briefing ? "Market briefing" : "Research"]);
+  return rows;
+}
+
+function renderProposal(summary, rows) {
+  summary.replaceChildren();
+  for (const [label, from, to] of rows) {
+    const term = document.createElement("dt"), value = document.createElement("dd");
+    term.textContent = label;
+    if (from && label === "Instructions") {
+      const previous = document.createElement("details"), title = document.createElement("summary");
+      title.textContent = "Previous instructions";
+      previous.append(title, from);
+      value.append(to, previous);
+    } else {
+      if (from) {
+        const old = document.createElement("span");
+        old.textContent = from + " → ";
+        value.append(old);
+      }
+      value.append(to);
+    }
+    summary.append(term,value);
+  }
+}
+
+// The write already succeeded. A refresh failure must not offer a second submit.
+async function refreshApprovedProject(turn) {
+  try {
+    showActivity(await update());
+    if (!turn.error && turn.plan.toggle !== false)
+      turn.answer += " " + savedScheduleSummary(roster.find(m => m.id === turn.project.id) || turn.project);
+  } catch { turn.error ||= "Refresh to see the saved change."; }
+}
+
 function calendarError(calendar, window) {
   if (!calendar) return "";
   if (!calendar.days.length) return "Choose at least one day.";
@@ -116,14 +170,16 @@ function repeatEditor(form, initial, hours, changed) {
   return {value, validate};
 }
 
-function scheduleToggleCard(turn, done) {
+function scheduleToggleCard(turn, state, done) {
   const {existing, toggle} = turn.plan;
   const card = $("schedule-card").content.firstElementChild.cloneNode(true);
   const header = card.querySelector("header"), impact = card.querySelector(".plan-impact");
   const error = card.querySelector(".plan-error"), footer = card.querySelector("footer");
-  card.replaceChildren(header, impact, error, footer);
+  const hours = card.querySelector(".plan-hours");
+  card.replaceChildren(header, hours, impact, error, footer);
   const action = toggle ? "Enable schedule" : "Pause schedule";
-  header.querySelector("strong").textContent = existing.name + " · " + scheduleLabel(existing.settings);
+  header.querySelector("strong").textContent = action + " · " + existing.name;
+  hours.textContent = scheduleLabel(existing.settings) + " · " + scheduleHours(state?.hours);
   impact.textContent = toggle ? "Use the saved feeds when research is running during working hours. " + marketNames(existing) :
     "Only this project will pause. A running check may finish.";
   error.textContent = turn.error || "";
@@ -139,7 +195,7 @@ function scheduleToggleCard(turn, done) {
       turn.project = await request("/api/mandates", {action:"enable", id:existing.id, revision:existing.revision, enabled:toggle});
       turn.answer = existing.name + (toggle ? " is enabled." : " is paused.");
       turn.error = "";
-      try { showActivity(await update()); } catch { turn.error = "Refresh to see the saved change."; }
+      await refreshApprovedProject(turn);
     } catch (e) { turn.error = e.message; }
     finally { turn.saving = false; done(); }
   };
@@ -147,33 +203,25 @@ function scheduleToggleCard(turn, done) {
 }
 
 function scheduleDraftCard(turn, state, alerts, done) {
-  if (typeof turn.plan.toggle === "boolean") return scheduleToggleCard(turn, done);
+  if (typeof turn.plan.toggle === "boolean") return scheduleToggleCard(turn, state, done);
   const plan = turn.plan;
   const card = $("schedule-card").content.firstElementChild.cloneNode(true);
   const find = selector => card.querySelector(selector);
   const title = card.elements.namedItem("title"), minutes = card.elements.minutes;
   title.value = plan.name;
-  title.oninput = () => { plan.name = title.value; };
   minutes.value = plan.minutes;
-  minutes.oninput = () => { plan.minutes = minutes.value; };
   const s = plan.settings, existing = plan.existing, activate = !!plan.activate;
-  if (existing) {
-    find("header strong").textContent = activate ? "Schedule this project" : "Review project changes";
-    title.readOnly = existing.id === "default";
-    find(".plan-current").hidden = false;
-    find(".plan-current").textContent = existing.enabled ? "Currently · " + scheduleLabel(existing.settings) : "Currently paused";
-    if (existing.id === "default") {
-      find(".plan-task").readOnly = true;
-    }
-    // Legacy projects can have a custom interval in seconds.
-    if (!s.calendar && s.interval % 60) { minutes.min = "0"; minutes.step = "any"; }
-  }
-  const {task, symbols, futures, news, briefing} = card.elements;
+  const {task, symbols, futures, news, crypto, events, briefing} = card.elements;
+  find("header strong").textContent = (activate ? "Schedule" : "Review changes") + " · " + existing.name;
+  title.readOnly = task.readOnly = existing.id === "default";
+  // Legacy projects can have a custom interval in seconds.
+  if (!s.calendar && s.interval % 60) { minutes.min = "0"; minutes.step = "any"; }
   task.value = plan.question;
-  task.oninput = () => {plan.question = task.value;};
   symbols.value = s.markets.includes("stocks") ? s.stocks.join(", ") : "";
   futures.value = s.markets.includes("commodities") ? s.commodities.join(", ") : "";
   news.checked = s.rss.includes("markets");
+  crypto.checked = s.markets.includes("crypto");
+  events.checked = s.markets.includes("prediction-markets");
   briefing.checked = !!s.briefing;
   if (!activate && !existing.enabled) task.required = false;
   const enabled = roster.filter(m => m.enabled);
@@ -181,41 +229,59 @@ function scheduleDraftCard(turn, state, alerts, done) {
     state?.watching || state?.scheduled ? "add" : "start";
   const window = state?.hours.window || null;
   const submit = find(".primary"), cancel = find("footer button[type=button]");
+  const edit = find(".plan-editor");
   const editor = repeatEditor(card, s.calendar, () => state?.hours, calendar => {
     s.calendar = calendar;
     updateCard();
   });
   function updateCard(event) {
+    plan.name = title.value;
+    plan.question = task.value;
+    if (event?.target === minutes) {
+      plan.minutes = minutes.value;
+      s.interval = Math.round(minutes.valueAsNumber * 60);
+    }
     for (const [input, key] of [[symbols,"stocks"],[futures,"commodities"]]) {
       if (event?.target !== input) continue;
       s[key] = [...new Set(input.value.toUpperCase().split(/[\s,]+/).filter(Boolean))];
       if (!s[key].length) s.markets = s.markets.filter(k => k !== key);
       else if (!s.markets.includes(key)) s.markets.push(key);
     }
-    if (!news.checked) s.rss = s.rss.filter(k => k !== "markets");
-    else if (!s.rss.includes("markets")) s.rss.push("markets");
+    for (const [input, list, key] of [[news, "rss", "markets"], [events, "markets", "prediction-markets"], [crypto, "markets", "crypto"]]) {
+      if (event?.target !== input) continue;
+      if (!input.checked) s[list] = s[list].filter(k => k !== key);
+      else if (!s[list].includes(key)) s[list].push(key);
+    }
     if (event?.target === briefing) s.briefing = briefing.checked;
     const feeds = [marketNames(plan), ...s.rss.map(id => feedName(id) || id),
       ...s.extras.filter(x => x !== "tech-index").map(id => feedName(id) || id),
       ...(s.hacker_news ? ["Hacker News"] : []), ...s.topics].filter(Boolean);
     find(".plan-feeds").textContent = feeds.join(" · ") || "No feeds";
-    find(".plan-hours").textContent = "Working hours · " + scheduleHours(state?.hours);
+    const changes = proposalChanges(plan);
+    renderProposal(find(".plan-changes"), changes);
+    const hours = find(".plan-hours");
+    hours.hidden = !changes.some(([label]) => label === "Schedule") && !edit.open;
+    hours.textContent = "Working hours · " + scheduleHours(state?.hours);
     const impact = [s.briefing ? "Public feeds only. Briefings skip private files and alerts." :
       alerts === "local" ? "Results stay local." : "Uses your profile’s alert settings."];
-    if (existing) {
-      if (activate) impact.push("Enables this project.");
-      else if (!existing.enabled) impact.push("This project will stay paused.");
-      else if (state?.mode === "paused" || state?.mode === "stopped") impact.push("Research will stay " + state.mode + ".");
-      if (existing.id === "default") impact.push("Edit the main project’s name and task in Instructions.");
-    }
+    if (activate) impact.push("Enables this project.");
+    else if (!existing.enabled) impact.push("This project will stay paused.");
+    else if (state?.mode === "paused" || state?.mode === "stopped") impact.push("Research will stay " + state.mode + ".");
+    if (existing.id === "default" && edit.open) impact.push("Edit the main project’s name and task in Instructions.");
     if (activate && !s.calendar && window && !state.hours.open) impact.push("Checks resume at " + window.start + ".");
     if (activate && action !== "add" && enabled.length) impact.push("Also starts " + enabled.map(m => m.built_in ? m.alert_label : m.name).join(", ") + ".");
     find(".plan-impact").textContent = impact.join(" ");
-    const hasFeeds = s.markets.length || s.plugins?.length || (!activate && !existing.enabled && !s.rss.length);
-    submit.disabled = !state || !!turn.saving || !editor.validate() || !hasFeeds;
-    find(".plan-error").textContent = hasFeeds ? turn.error || "" : "Add a symbol or a futures contract.";
+    const needsMarket = s.rss.length || s.extras.length || s.hacker_news || activate || (existing.enabled && !s.plugins?.length);
+    const hasFeeds = s.markets.length || !needsMarket;
+    const validSchedule = editor.validate();
+    if (!validSchedule || !hasFeeds || !title.validity.valid || !task.validity.valid || !minutes.validity.valid) edit.open = true;
+    if (!hasFeeds) find(".plan-inputs").open = true;
+    submit.disabled = !state || !!turn.saving || !validSchedule || !hasFeeds || !changes.length;
+    find(".plan-error").textContent = !hasFeeds ? "Choose at least one market." :
+      turn.error || (changes.length ? "" : "No changes to save.");
   }
-  for (const el of [symbols,futures,news,briefing]) el.oninput = updateCard;
+  for (const el of [title,task,minutes,symbols,futures,news,crypto,events,briefing]) el.oninput = updateCard;
+  edit.ontoggle = () => updateCard();
   updateCard();
   submit.textContent = turn.saving ? "Saving…" : ({
     update:"Save changes", add:"Schedule", start:"Schedule & start research", resume:"Schedule & resume research", restart:"Schedule & restart research"
@@ -244,9 +310,8 @@ function scheduleDraftCard(turn, state, alerts, done) {
       turn.error = result.error;
       turn.answer = result.error || ((activate ? "Scheduled “" : "Updated “") + result.project.name +
         (result.project.enabled ? "” · " + scheduleLabel(result.project.settings) + " · " + scheduleHours(state.hours) + "." :
-          "”. This project is still paused."));
-      // The write already succeeded. A refresh failure must not offer a second submit.
-      try { showActivity(await update()); } catch { turn.error = "Refresh to see this project."; }
+          "”."));
+      await refreshApprovedProject(turn);
     } catch (e) {
       turn.error = e.message;
     } finally {

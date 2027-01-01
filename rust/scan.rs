@@ -1,6 +1,6 @@
 mod admission;
 pub(crate) mod prices;
-mod schedule;
+pub(crate) mod schedule;
 use crate::{
     activity::{Marker, ScanPhase, Work},
     analyst::{self, Analyst},
