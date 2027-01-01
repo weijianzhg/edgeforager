@@ -137,6 +137,15 @@ test("a newer run or project edit does not change an open run", async () => {
   assert.equal($("workflow").open, false);
 });
 
+test("a validation failure opens only its own saved report and keeps the failure visible", async () => {
+  const { ui, reads, contents } = drawer();
+  ui.showRun({ ...run, status: "Validation failed", last_fresh_card: "old" }, project);
+  reads.pop()({ ...response, brief: { verdict: "Insufficient evidence" } });
+  await settle();
+  assert.match(contents(), /Validation failed · Insufficient evidence.*View full report.*Research A/);
+  assert.doesNotMatch(contents(), /No new decision|reports\/old/);
+});
+
 test("historical reports use their saved revision and never borrow later instructions", async () => {
   const { ui, reads, contents } = drawer();
   ui.showRun(run, { ...project, revision: "2", question: "New question" });

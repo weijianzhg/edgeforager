@@ -200,8 +200,9 @@ function projectWorkflow() {
     const {card, evidence, brief} = data;
     const trace = evidence?.card_id === card.card_id ? evidence.trace : null;
     summary.replaceChildren();
-    add(summary, "strong", brief?.verdict || readable(card.verdict));
-    if (result.detail) add(summary, "p", result.detail);
+    const verdict = brief?.verdict || readable(card.verdict);
+    add(summary, "strong", result.previous ? result.label + " · " + verdict : verdict);
+    if (!result.previous && result.detail) add(summary, "p", result.detail);
     decisionSummary(summary, data, add);
     add(summary, "a", "View full report").href = "#/reports/" + encodeURIComponent(card.card_id);
     const history = add(body, "details");
@@ -295,11 +296,13 @@ function projectWorkflow() {
       const messages = delivery.map(reason => reason === "local" ? "Saved locally." : alertOutcome({reason}));
       list(step("Alert delivery"), [...new Set(messages)]);
     }
-    if (result.previous || !result.report) return;
+    // A validation failure may have its own report. Never follow the
+    // previous fresh decision that activityResult offers for failed checks.
+    if (!run.card_id) return;
     try {
-      const data = await request("/api/reports/" + encodeURIComponent(result.report));
+      const data = await request("/api/reports/" + encodeURIComponent(run.card_id));
       if (view !== token) return;
-      if (!workflowMatches(data.card, m, result.report, run)) {
+      if (!workflowMatches(data.card, m, run.card_id, run)) {
         add(summary, "p", "No matching report for this project revision.");
         return;
       }
