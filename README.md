@@ -12,9 +12,9 @@
   <a href="#install-and-get-started">Install</a> · <a href="#try-the-offline-demo">Demo</a> · <a href="docs/use-with-your-agent.md">Use with your agent</a> · <a href="#contribute">Contribute</a> · <a href="docs/getting-started.md">Docs</a> · <a href="https://tunedtensor.com/edgeforager">Website</a>
 </p>
 
-[![Market Insights project chat with a proposed schedule change from every five minutes to every fifteen minutes. Mo, the desktop pet, sits beside the conversation.](docs/screenshots/project-schedule-review.png)](docs/features.md#ask-a-question-or-schedule-a-project)
+[![Market Insights chat proposes changing the schedule from every 5 minutes to every 15 minutes. Mo sits outside the browser at the lower right.](docs/screenshots/project-schedule-review.png)](docs/features.md#ask-a-question-or-schedule-a-project)
 
-Ask Mo to change a schedule in chat, then review the proposal before saving. The [desktop pet](docs/mascot.md#desktop-pet) on the left shows when research is running.
+Ask Mo to change a schedule in chat, then review the proposal before saving. The [desktop pet](docs/mascot.md#desktop-pet) beside the browser shows when research is running.
 
 ## Why EdgeForager?
 
