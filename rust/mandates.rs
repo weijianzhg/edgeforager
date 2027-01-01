@@ -594,7 +594,9 @@ fn save_with_template(
     if action == "delete" {
         crate::files::delete_mandate(data["id"].as_str().context("Missing mandate ID")?)?;
     }
-    let selected = if action == "delete" { 0 } else { index };
+    // After removing a project, its successor occupies the same slot.
+    // At the end of the list, select the preceding project if one remains.
+    let selected = index.min(list.len().saturating_sub(1));
     Ok(list
         .get(selected)
         .map(Mandate::view)

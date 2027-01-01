@@ -765,9 +765,10 @@ $("project-delete").onclick = $("mandate-delete").onclick = async () => {
   const name = selected.name;
   if (!confirm("Delete “" + name + "”? This removes the project, its schedule and its private uploads. Saved findings remain. This can’t be undone.")) return;
   try {
-    await changeMandate("delete");
-    history.replaceState(null, "", "#/projects");
-    showTab("projects");
+    const next = await changeMandate("delete");
+    const page = next.id ? "project" : "projects";
+    history.replaceState(null, "", "#/" + page);
+    showTab(page);
     message("Deleted “" + name + "”.");
     showActivity(await update());
   }

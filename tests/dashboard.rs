@@ -345,9 +345,16 @@ fn starter_edits_survive_reload_and_reset_only_restores_the_two_defaults() -> Re
 
     // A user copy can have the same name and feeds as a deleted starter.
     // Reset must recognize the default by identity, never adopt the copy.
-    for i in [1, 2] {
-        save_project(&dash, delete_project(&original[i]))?;
-    }
+    // Deleting the middle project opens its successor. Deleting the last
+    // project in the list opens the one above it.
+    assert_eq!(
+        save_project(&dash, delete_project(&original[1]))?,
+        original[2]
+    );
+    assert_eq!(
+        save_project(&dash, delete_project(&original[2]))?,
+        original[0]
+    );
     setup_starter_profile(home)?;
     assert_eq!(roster(&dash)?, json!([original[0]]));
     let copy = save_project(
@@ -438,7 +445,7 @@ fn deleting_main_and_last_project_allows_blank_creation_or_reset() -> Result<()>
             "name":"Second", "question":"A separate project"
         }),
     )?;
-    save_project(&dash, delete_project(main))?;
+    assert_eq!(save_project(&dash, delete_project(main))?, extra);
     assert_eq!(roster(&dash)?, json!([extra]));
     assert_eq!(dash.post_json("/api/files", &attachment)?.status(), 400);
     let summary = dash.get_json("/api/summary")?;
