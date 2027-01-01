@@ -4,12 +4,23 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
-- Attach [private files](docs/private-files.md) to one research mandate in OpenShell. Terminal studies and folder sync use a separate library.
+## 0.9.0 · Draft
 
-- Build a standalone Pi extension archive with `node integrations/pi/pack.mjs`. It uses the same adapter as the analyst CLI.
-- [Bring Mo to your desktop](docs/mascot.md#desktop-pet) with `edgeforager mo`. Close the terminal once the cube appears. Click Mo to start, pause or resume research and open the dashboard.
+### Projects and scheduling
 
-## 0.8.0 · Draft
+- [Start a project](docs/features.md#ask-a-question-or-schedule-a-project) with a title. Existing mandates appear in the sidebar. Edit or remove either starter and restore it from **Profile settings → Default projects**.
+- Ask Mo about current markets, test an idea once or change a schedule in chat. Review the proposed changes before saving. Schedule by interval or choose specific days and times on the research host.
+- Choose a shared OpenClaw model in **Team** or set separate models for chat, planning, research and review. Open **Activity** to follow the agent map and inspect past runs across projects. Open **Findings** inside a project for its review queue.
+
+### Private files and integrations
+
+- Attach [private files](docs/private-files.md) to individual projects. Scheduled research can use them through a managed local model in OpenShell. Chat cannot open uploads. Terminal studies and folder sync use a separate library.
+- [Bring Mo to your desktop](docs/mascot.md#desktop-pet) with `edgeforager mo` to see activity, control research or open the dashboard.
+- Build a standalone Pi extension with `node integrations/pi/pack.mjs`. The OpenClaw plugin and Pi extension share the same adapter code as the CLI.
+
+[Full release notes and upgrade instructions](deploy/release/notes/v0.9.0.md)
+
+## [0.8.0](https://github.com/weijianzhg/edgeforager/releases/tag/v0.8.0) · 2026-12-30
 
 ### Research from your existing agent
 
