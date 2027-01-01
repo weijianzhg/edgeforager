@@ -50,3 +50,32 @@ test("calendar labels and working hours include the open and exclude the close",
   assert.ok(scope.calendarError({...calendar,days:[]},day));
   assert.equal(scope.calendarError({...calendar,times:["00:00","22:00"]},{start:"21:00",end:"08:00"}), "");
 });
+
+test("edit requests choose the local saved-project path, while new jobs and questions do not", () => {
+  for (const q of [
+    "Move my morning briefing to 9 am", "Could you please reschedule my market briefing for 9:15?",
+    "Change my AMD watch to every five minutes", "Edit my morning briefing",
+    "Change this schedule to Mondays and Wednesdays", "Move it to noon",
+  ]) {
+    assert.equal(scope.scheduleEditRequest(q),true,q);
+    assert.equal(scope.scheduleRequest(q),true,q);
+  }
+  for (const q of [
+    "Give me a market briefing every weekday at 8 am", "Schedule this for 9 am",
+    "Set up a weekday briefing", "Set a daily briefing at 9 am", "Update me every 5 minutes",
+    "Don't move my morning briefing to 9 am", "Did my morning briefing move to 9 am?",
+  ]) assert.equal(scope.scheduleEditRequest(q),false,q);
+});
+
+test("follow-ups distinguish an unsaved new draft from a saved project", () => {
+  const project = {id:"brief", name:"Morning briefing", revision:"version"};
+  const q = "Move my briefing to 9 am";
+  const choice = scope.scheduleEditContext("Morning briefing",{question:q,choices:[project]});
+  assert.equal(scope.scheduleEditContext("The first one",{question:q,choices:[project]}).id,project.id);
+  assert.equal(choice.request,q);
+  assert.equal(choice.id,project.id);
+  assert.equal(choice.revision,project.revision);
+  assert.equal(scope.scheduleEditContext("Make it 10 am",{plan:{}}),null);
+  assert.equal(scope.scheduleEditContext("Move it to 10 am",{project}).id,project.id);
+  assert.equal(scope.scheduleEditContext("At noon",{plan:{existing:project,settings:{}}}).id,project.id);
+});

@@ -204,3 +204,6 @@ body:not([data-page=findings]) .intro, [data-page=projects] .foot { display: non
   .repeat-row { gap: 3px; }
   .schedule-card .plan-field :is(input,textarea) { font-size: 16px; }
 }
+.plan-current { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
+#conversation .schedule-choice { display: block; text-align: left; padding: 10px 14px; margin-top: 8px; max-width: 100%; white-space: normal; }
+#conversation .schedule-choice small { margin-top: 2px; }

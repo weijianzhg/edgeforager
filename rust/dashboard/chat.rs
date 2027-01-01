@@ -159,6 +159,11 @@ fn resolve(data: &V) -> Result<(Question, crate::mandates::Mandate)> {
 }
 
 pub(super) fn answer(data: &V) -> Result<V> {
+    // Schedule edits use the saved roster and clock only. No private project
+    // list, previous answers or feed payloads are sent to the inference route.
+    if data["schedule"] == true && schedule::edit::requested(data) {
+        return schedule::edit::draft(data);
+    }
     // Leave blocking workers available for status, edits and stop requests.
     let mut slot = SESSION
         .try_lock()

@@ -1208,6 +1208,38 @@ exit 1
     assert_eq!(digest["name"], approved["name"]);
     assert_eq!(digest["accepts_files"], false);
     assert_eq!(roster(&dash)?[2], *digest);
+
+    // Editing is local even after the mock model has shut down. It must
+    // change neither the current chat's project nor the other time slot.
+    let before_edit = roster(&dash)?;
+    let request =
+        json!({"schedule":true,"id":first["id"],"question":"Move my morning briefing to 9 am"});
+    let plan: Value = dash
+        .post_json("/api/chat", &request)?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(plan["existing"]["id"], digest["id"]);
+    assert_eq!(
+        plan["settings"]["calendar"]["times"],
+        json!(["09:00", "14:30"])
+    );
+    assert_eq!(roster(&dash)?, before_edit);
+    let update = json!({"action":"update","confirm":"update","id":digest["id"],"revision":digest["revision"],
+        "settings":plan["settings"],"name":plan["name"],"question":plan["question"],"window":null,"alerts":"local"});
+    let mut invalid = update.clone();
+    invalid["confirm"] = json!("add");
+    assert_eq!(dash.post_json("/api/schedules", &invalid)?.status(), 400);
+    assert_eq!(roster(&dash)?, before_edit);
+    let saved: Value = dash
+        .post_json("/api/schedules", &update)?
+        .error_for_status()?
+        .json()?;
+    let mut expected = before_edit.clone();
+    expected[2]["settings"] = plan["settings"].clone();
+    expected[2]["revision"] = saved["project"]["revision"].clone();
+    assert_eq!(roster(&dash)?, expected);
+    assert_eq!(dash.post_json("/api/schedules", &update)?.status(), 400);
+    assert_eq!(roster(&dash)?, expected);
     Ok(())
 }
 

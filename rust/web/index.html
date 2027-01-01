@@ -149,6 +149,7 @@
           <template id="schedule-card">
             <form class="schedule-card">
               <header><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><strong>New scheduled project</strong></header>
+              <div class="plan-current" hidden></div>
               <label class="plan-field">Name<input name="title" aria-label="Schedule name" required maxlength="80"></label>
               <label class="plan-field">Instructions<textarea class="plan-task" name="task" rows="2" required maxlength="4096"></textarea></label>
               <div class="repeat-editor"></div>

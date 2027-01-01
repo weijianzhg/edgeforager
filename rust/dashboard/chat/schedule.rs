@@ -1,5 +1,6 @@
 //! Planning is read-only. The model never sees collector responses, attachments,
 //! credentials or assistant turns and cannot call the scheduler.
+pub(super) mod edit;
 use super::*;
 use crate::{evidence, mandates::Mandate};
 use regex::Regex;
@@ -61,6 +62,13 @@ fn cadence(text: &str, suggested: Option<u64>) -> Result<u64> {
 // Resolve explicit wall-clock constraints locally. This keeps a model's
 // interval suggestion from overriding a user's selected weekdays or times.
 fn calendar(text: &str) -> Result<Option<crate::calendar::Calendar>> {
+    calendar_with_defaults(text, None)
+}
+
+fn calendar_with_defaults(
+    text: &str,
+    saved: Option<&crate::calendar::Calendar>,
+) -> Result<Option<crate::calendar::Calendar>> {
     static DAY: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)\b(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?\b").unwrap()
     });
@@ -170,6 +178,14 @@ fn calendar(text: &str) -> Result<Option<crate::calendar::Calendar>> {
     if (lower.contains("weekly") || lower.contains("every week ")) && days.is_empty() {
         anyhow::bail!("Which day of the week should I use?");
     }
+    if days.is_empty()
+        && !lower.contains("daily")
+        && !lower.contains("every day")
+        && !lower.contains("each day")
+        && let Some(saved) = saved
+    {
+        days.clone_from(&saved.days);
+    }
     if days.is_empty() {
         days.extend(1..=7);
     }
@@ -178,6 +194,11 @@ fn calendar(text: &str) -> Result<Option<crate::calendar::Calendar>> {
         if let Some(c) = BARE.captures(&lower) {
             let h = c[1].parse::<u8>()?;
             times.push(format!("{h:02}:00"));
+        } else if let Some(saved) = saved
+            && !morning
+            && !evening
+        {
+            times.clone_from(&saved.times);
         } else {
             times.push(if evening { "18:00" } else { "08:00" }.into());
         }
@@ -310,6 +331,16 @@ pub(super) fn draft(
 pub(in crate::dashboard) fn confirm(data: &V) -> Result<V> {
     use crate::{control, mandates};
     let state = control::status()?;
+    if data["action"] == "update" {
+        ensure!(
+            data["confirm"] == "update"
+                && data["window"] == state["hours"]["window"]
+                && profile()?["notifications"]["mode"] == data["alerts"],
+            "Research settings changed. Review the schedule again."
+        );
+        // Updating a project never enables it or changes the shared watcher.
+        return Ok(json!({"project":mandates::update_schedule(data)?}));
+    }
     let action = match state["mode"].as_str() {
         Some("paused") => "resume",
         Some("stopped") => "restart",

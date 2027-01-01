@@ -234,6 +234,19 @@ pub(crate) fn schedule(data: &V) -> Result<V> {
     save_with_template(data, Some((settings, None)), true)
 }
 
+/// Keep identity, enabled state and attachments. The revision and write
+/// share the same roster lock as the manual project editor.
+pub(crate) fn update_schedule(data: &V) -> Result<V> {
+    let settings: Settings = serde_json::from_value(data["settings"].clone())?;
+    if let Some(c) = &settings.calendar {
+        c.check_hours()?;
+    }
+    crate::sources::scheduled::check_access(&settings.plugins)?;
+    let mut edit = data.clone();
+    edit["action"] = json!("edit");
+    save_with_template(&edit, Some((settings, None)), false)
+}
+
 fn save_with_template(
     data: &V,
     template: Option<(Settings, Option<crate::templates::agent::Binding>)>,
@@ -258,6 +271,7 @@ fn save_with_template(
         );
     }
     let action = data["action"].as_str().context("Choose an action")?;
+    let updating_schedule = action == "edit" && template.is_some();
     let index = if action == "create" {
         // Ordinary creates and copies always start paused.
         let source = list
@@ -318,6 +332,13 @@ fn save_with_template(
                 (!list[index].enabled || !q.is_empty()) && q.len() <= 4096,
                 "Scheduled projects need 1 to 4096 bytes of instructions."
             );
+            if updating_schedule && index == 0 {
+                // The CLI primary project's text lives in a different file.
+                ensure!(
+                    list[index].name == name && list[index].question == q,
+                    "Edit the main project's text in Instructions."
+                );
+            }
             if let Some((mut settings, binding)) = template {
                 list[index].agent = binding;
                 settings.retention_days = list[0].settings.retention_days;
@@ -410,7 +431,7 @@ fn save_with_template(
     }
     if index == 0 {
         let m = &list[0];
-        if action == "feeds" {
+        if action == "feeds" || updating_schedule {
             m.settings.save()?
         } else {
             p["research_mandate"] = json!(m.question);

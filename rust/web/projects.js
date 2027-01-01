@@ -98,7 +98,7 @@ function projectWorkspace() {
   function chatPayload(question, schedule, previous) {
     const payload = {id:thread.id, revision:selected.revision, model:currentModel, question, history:[], schedule};
     // Keep complete exchanges, newest first when allocating the body budget.
-    for (const turn of previous.slice(-6).reverse()) {
+    for (const turn of previous.filter(t => !t.edit).slice(-6).reverse()) {
       payload.history.unshift({question:turn.question, answer:schedule ? "" : turn.answer});
       if (new TextEncoder().encode(JSON.stringify(payload)).length > 30000) {
         payload.history.shift();
@@ -110,17 +110,18 @@ function projectWorkspace() {
 
   function compose() {
     const hosted = model?.backend === "bedrock";
-    const unavailable = !hasProfile || !model || (model.backend === "llama-server" && !model.installed);
+    const editing = !!scheduleEditContext(input.value.trim(), thread?.turns.at(-1));
+    const unavailable = !hasProfile || !editing && (!model || (model.backend === "llama-server" && !model.installed));
     input.disabled = !hasProfile;
     input.placeholder = thread?.turns.length ? "Ask a follow-up or say “Schedule this every 10 minutes”…" : "Ask a question or describe a recurring check…";
     $("chat-model").textContent = model?.name || "No chat model";
-    $("chat-aws").hidden = !hosted;
-    $("chat-region").required = hosted;
+    $("chat-aws").hidden = !hosted || editing;
+    $("chat-region").required = hosted && !editing;
     $("chat-hint").hidden = !unavailable;
     $("chat-hint").textContent = unavailable ? "Run " + document.body.dataset.cli +
       " setup to choose an available chat model." : "";
     $("send").disabled = unavailable || !input.value.trim() || !!thread?.pending;
-    $("schedule-question").hidden = !hasProfile || !input.value.trim() || scheduleRequest(input.value.trim());
+    $("schedule-question").hidden = !hasProfile || editing || !input.value.trim() || scheduleRequest(input.value.trim());
     $("schedule-question").disabled = $("send").disabled;
     $("chat-error").hidden = !thread?.error;
     $("chat-error").textContent = thread?.error || "";
@@ -144,7 +145,7 @@ function projectWorkspace() {
     for (const [i, turn] of chat.turns.entries()) {
       const {question, answer, sources} = turn;
       row(log, "You", question, "div");
-      row(log, "Mo", turn.cancelled ? "Schedule cancelled. Nothing changed." : answer, "div");
+      row(log, "Mo", turn.cancelled ? (turn.edit ? "Changes discarded. The saved schedule is unchanged." : "Schedule cancelled. Nothing changed.") : answer, "div");
       const reply = log.lastElementChild;
       if (sources?.length) {
         let container = reply;
@@ -161,7 +162,19 @@ function projectWorkspace() {
           container.append(source);
         }
       }
-      if (turn.project) {
+      if (turn.choices?.length && i === chat.turns.length-1 && !chat.pending) {
+        for (const m of turn.choices) {
+          const choice = document.createElement("button");
+          choice.className = "schedule-choice";
+          choice.textContent = m.name;
+          const label = document.createElement("small");
+          label.textContent = scheduleLabel(m.settings) + (m.enabled ? "" : " · Paused");
+          choice.append(label);
+          choice.onclick = () => submit(m.name, true, chat.turns, true,
+            {id:m.id, revision:m.revision, request:question});
+          reply.append(choice);
+        }
+      } else if (turn.project) {
         const button = item("clock", "View schedule");
         button.className = "chat-schedule";
         button.onclick = () => {
@@ -188,7 +201,7 @@ function projectWorkspace() {
     }
     if (thread.pending) {
       row(log, "You", thread.pending, "div");
-      row(log, "Mo", thread.planning ? "Writing the task and choosing feeds and a frequency…" : "Checking the project snapshot and preparing your answer…", "div");
+      row(log, "Mo", thread.editing ? "Looking up your saved schedule…" : thread.planning ? "Writing the task and choosing feeds and a frequency…" : "Checking the project snapshot and preparing your answer…", "div");
     }
     input.value = thread.draft;
     compose();
@@ -239,17 +252,22 @@ function projectWorkspace() {
       (last.clarification || /^(?:instead|change|make it|use|actually|try|switch|add|at|only on)\b/i.test(question));
     return submit(question, scheduleRequest(question) || !!followUp);
   };
-  async function submit(question, schedule, previous = thread.turns, keepDraft = false) {
-    if (!question || !thread || thread.pending || thread.key !== key(selected.id) || !model || !hasProfile) return;
-    if (model.backend === "bedrock" && !$("chat-region").reportValidity()) return;
-    const chat = thread;
-    const payload = chatPayload(question, schedule, previous);
-    if (schedule && previous.length && !payload.history.length) {
+  async function submit(question, schedule, previous = thread.turns, keepDraft = false, choice = null) {
+    if (!question || !thread || thread.pending || thread.key !== key(selected.id) || !hasProfile) return;
+    const chat = thread, last = previous.at(-1);
+    const edit = choice || scheduleEditContext(question, last);
+    if (!edit && !model) return;
+    if (!edit && model.backend === "bedrock" && !$("chat-region").reportValidity()) return;
+    if (edit) schedule = true;
+    // Resolve saved schedules locally, without sending any history to a model.
+    const payload = edit ? {id:thread.id, question:edit.request || question, schedule, edit} :
+      chatPayload(question, schedule, previous);
+    if (!edit && schedule && previous.some(t => !t.edit) && !payload.history.length) {
       chat.error = "Please restate the question and frequency in a shorter message.";
       compose();
       return;
     }
-    if (model.backend === "bedrock") {
+    if (!edit && model.backend === "bedrock") {
       payload.region = $("chat-region").value.trim();
       const scope = schedule ? "this scheduling request and recent user questions" :
         "this question, recent messages, project instructions, run status and the public snapshot";
@@ -258,6 +276,7 @@ function projectWorkspace() {
     }
     chat.pending = question;
     chat.planning = schedule;
+    chat.editing = !!edit;
     chat.error = "";
     if (!keepDraft) chat.draft = "";
     if (threads.includes(chat)) threads.splice(threads.indexOf(chat), 1);
@@ -266,7 +285,18 @@ function projectWorkspace() {
     recent();
     try {
       const response = await request("/api/chat", payload, 600000);
-      if (schedule && response.settings) {
+      if (response.existing) {
+        const plan = {...response, minutes:response.settings.calendar ? 15 : response.settings.interval/60};
+        if (edit?.follow && last.plan && !last.project) {
+          const {calendar, interval, news_interval} = plan.settings;
+          plan.settings = {...last.plan.settings, calendar, interval, news_interval};
+          plan.question = last.plan.question;
+          plan.name = last.plan.name;
+        }
+        chat.turns.push({question, schedule:true, edit:true, plan, answer:response.answer});
+      } else if (edit) {
+        chat.turns.push({question, schedule:true, edit:true, answer:response.answer, choices:response.choices});
+      } else if (schedule && response.settings) {
         let name = response.name;
         for (let i = 2; roster.some(m => m.name.toLowerCase() === name.toLowerCase()); i++) {
           name = response.name.slice(0, 72) + " (" + i + ")";
