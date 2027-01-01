@@ -18,7 +18,7 @@ No. It has no wallet or signing keys and places no orders. A `REVIEW` card flags
 
 The collector sends the public plan to approved feeds. Providers can see symbols, search terms, your IP address and timing. Keep private details in **Projects → Instructions**. Run `./edgeforager collect --dry-run` to inspect the first mandate’s public plan.
 
-Project chat uses the feeds you saved under **Data feeds**. Every question checks the latest matching snapshot and refreshes all those feeds if the snapshot is missing or older than 30 seconds. The collector receives no chat text. Public snapshots and request receipts can remain in local research storage after you close the conversation.
+Mo runs in a fresh OpenClaw workspace with the selected project’s instructions, recent conversation, pending edits and run context. Only the managed local model can receive a matching saved finding. Chat cannot open private uploads. For configured projects, every question checks the latest matching snapshot and refreshes all those feeds if the snapshot is missing or older than 30 seconds. The collector receives no chat text. Public snapshots and request receipts can remain in local research storage after you close the conversation.
 
 The selected model receives your question. Local scans have no automatic cloud fallback. An operator endpoint follows its operator’s data practices. If you choose Bedrock, AWS receives prompts and tool results that can include holdings and instructions. Calls can incur charges. Amazon Ergo can route data globally. See [how model requests travel](../ARCHITECTURE.md#where-openclaw-sends-questions).
 

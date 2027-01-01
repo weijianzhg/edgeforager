@@ -229,7 +229,7 @@ pub(super) fn status(root: &Path) -> Result<V> {
     } else {
         V::Null
     };
-    let model = p["active_chat_model"].as_str();
+    let model = crate::team::Role::Research.model(&p).ok();
     let resources = analyst::model_resources(model)?;
     out["resources"] = project(
         &resources,

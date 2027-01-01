@@ -249,11 +249,13 @@ pub(super) fn check_json(v: &V) -> Result<()> {
 fn sanitize(name: &str, v: &mut V) -> Result<()> {
     match name {
         "profile.json" => {
+            crate::team::validate_saved(v)?;
             let obj = v.as_object_mut().context("Expected a profile object")?;
             obj.retain(|k, _| {
                 matches!(
                     k.as_str(),
                     "active_chat_model"
+                        | "team_models"
                         | "active_decision_model"
                         | "use_decision_model"
                         | "interests"
@@ -296,7 +298,7 @@ fn sanitize(name: &str, v: &mut V) -> Result<()> {
                         && !item.id.is_empty(),
                     "Invalid mandate ID"
                 );
-                item.settings.validate()?;
+                item.settings.validate_project(!item.enabled)?;
             }
         }
         _ => {}

@@ -195,6 +195,8 @@ function renderActivity(data) {
   if (resources.memory_route === "external-openai" && resources.reason) {
     metric("Model startup", resources.reason);
   }
-  metric("Selected model", data.models.find(m => m.id === data.model)?.name || data.model || "None selected");
+  const modelName = id => data.models.find(m => m.id === id)?.name || id || "None selected";
+  metric("Chat model", modelName(data.model));
+  metric("Research model", modelName(data.research_model));
   for (const m of data.models) metric(m.name, m.backend + (m.installed ? " · Installed" : ""), models);
 }

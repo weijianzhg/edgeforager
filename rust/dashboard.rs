@@ -583,9 +583,10 @@ fn summary(limit: usize, act: V) -> Result<V> {
     let watch = read_json(state().join("audit/watch_soak.json")).unwrap_or_default();
     let mem = latest(state().join("memory/settlements.jsonl"));
     let models = cached_models()?;
+    let research_model = crate::team::Role::Research.model(&p).ok();
     let resources = analyst::for_model(
         cached_resources()?,
-        &models[p["active_chat_model"].as_str().unwrap_or_default()],
+        &models[research_model.unwrap_or_default()],
     );
     let models: Vec<_> = models
         .as_object()
@@ -619,7 +620,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .max_by_key(|c| txt(&c["created_utc"]))
         .map(|c| txt(&c["card_id"]));
     Ok(
-        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"market_telegram":crate::market_insights::telegram_enabled(&p["notifications"]),"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
+        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"market_telegram":crate::market_insights::telegram_enabled(&p["notifications"]),"model":crate::team::chat(&p).ok(),"research_model":research_model,"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
     )
 }
 fn update(path: &str, data: &V) -> Result<V> {
@@ -633,6 +634,9 @@ fn update(path: &str, data: &V) -> Result<V> {
         );
         refresh_quotes()?;
         return activity();
+    }
+    if path == "/api/team" {
+        return crate::team::update(data);
     }
     if path == "/api/alerts" {
         return crate::decisions::telegram::update(data);
@@ -669,6 +673,7 @@ fn update(path: &str, data: &V) -> Result<V> {
         return chat::confirm(data);
     }
     if path == "/api/mandate" {
+        let _lock = crate::mandates::lock()?;
         let mut p = profile()?;
         let text = data["mandate"]
             .as_str()
@@ -776,6 +781,7 @@ async fn handler(
                     | "/api/refresh-quotes"
                     | "/api/collection"
                     | "/api/preview"
+                    | "/api/team"
                     | "/api/chat"
                     | "/api/schedules"
                     | "/api/evidence"
@@ -898,6 +904,7 @@ fn route(
         }
         "/files.js" => Reply::asset("text/javascript", include_bytes!("web/files.js")),
         "/workflow.js" => Reply::asset("text/javascript", include_bytes!("web/workflow.js")),
+        "/team.js" => Reply::asset("text/javascript", include_bytes!("web/team.js")),
         "/projects.js" => Reply::asset("text/javascript", include_bytes!("web/projects.js")),
         "/schedule.js" => Reply::asset("text/javascript", include_bytes!("web/schedule.js")),
         "/app.js" => Reply::asset("text/javascript", include_bytes!("web/app.js")),
@@ -921,6 +928,7 @@ fn route(
         }
         "/mo.js" => Reply::asset("text/javascript", include_bytes!("../src/assets/mo.js")),
         "/mo.png" => Reply::asset("image/png", include_bytes!("../src/assets/mo.png")),
+        "/api/team" => Reply::dynamic(json_type, serde_json::to_vec(&crate::team::settings()?)?),
         "/api/alerts" if !home().join("profile.json").exists() => Reply::dynamic(
             json_type,
             serde_json::to_vec(&json!({"needs_profile":true}))?,
@@ -1084,7 +1092,7 @@ fn evidence_preview(data: &V) -> Result<V> {
     {
         return Ok(result);
     }
-    let Some(id) = p["active_chat_model"].as_str() else {
+    let Ok(id) = crate::team::Role::Planner.model(&p) else {
         return Ok(result);
     };
     let models = crate::analyst::models()?;

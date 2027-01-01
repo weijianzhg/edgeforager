@@ -60,14 +60,13 @@
 #feed-sidebar p { line-height: 1.5; }
 #preset-notice { margin-bottom: 14px; padding: 10px 14px; color: #e3daff; font-size: 13px; justify-content: space-between; }
 #preset-notice button { color: var(--accent); }
-#feed-dialog, #choose-dialog {
+#feed-dialog {
   color: var(--text); background: var(--panel); border: 1px solid #424463; width: min(550px,94vw);
   border-radius: 18px; padding: 24px; max-height: 88dvh;
 }
-#choose-dialog { width: min(920px,94vw); }
-#feed-dialog::backdrop, #choose-dialog::backdrop { background: #030516c9; backdrop-filter: blur(5px); }
-#feed-dialog h2, #choose-dialog h2 { font-size: 23px; margin: 0; }
-#feed-dialog p, #choose-dialog p { font-size: 14px; }
+#feed-dialog::backdrop { background: #030516c9; backdrop-filter: blur(5px); }
+#feed-dialog h2 { font-size: 23px; margin: 0; }
+#feed-dialog p { font-size: 14px; }
 #feed-dialog footer { background: var(--panel); flex-wrap: wrap; padding-bottom: 0; }
 #feed-dialog .sub { margin: 0; }
 #feed-dialog input[type=radio] { width: auto; margin: 0; accent-color: var(--accent); }
@@ -94,7 +93,7 @@
   .catalog-card strong { font-size: 14px; }
   .catalog-card small { font-size: 11.5px; }
   .card-top .source-tag { font-size: 9px; }
-  #feed-dialog, #choose-dialog, #new-mandate { padding: 14px; }
+  #feed-dialog, #new-mandate { padding: 14px; }
 }
 @media(max-width: 365px) {
   .catalog-grid { grid-template-columns: minmax(0,1fr); }

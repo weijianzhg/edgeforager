@@ -155,7 +155,7 @@ impl Shared {
         &self,
         m: &Mandate,
         snapshot: &Value,
-        analyst: Result<&crate::analyst::Analyst, &'static str>,
+        analyst: Result<&mut crate::team::Session<'_>, &'static str>,
     ) -> Result<Value> {
         let count = crate::rows(&snapshot["rows"]).len();
         let requested = crate::rows(&snapshot["universe"]).len();
@@ -181,6 +181,11 @@ impl Shared {
                 .filter(|v| v.is_object())
                 .cloned()
                 .or_else(|| saved_plan(m));
+            let failure = analyst
+                .as_ref()
+                .err()
+                .copied()
+                .unwrap_or("Review unavailable");
             let result = match analyst {
                 Ok(analyst) => {
                     if communication_plan.is_none()
@@ -234,7 +239,7 @@ impl Shared {
                 }
                 saved["unavailable"] = json!(true);
                 row["attention"] = json!({"unavailable":true});
-                row["status"] = json!(analyst.err().unwrap_or("Review unavailable"));
+                row["status"] = json!(failure);
             }
             crate::save_json(review_path(m), &saved)?;
             if reviewed.is_none() {

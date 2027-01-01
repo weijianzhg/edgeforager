@@ -52,6 +52,8 @@ mod sources;
 mod starter;
 mod system;
 #[cfg(analyst_host)]
+mod team;
+#[cfg(analyst_host)]
 mod templates;
 #[cfg(analyst_host)]
 mod verify;

@@ -1138,20 +1138,14 @@ fn chat_does_not_substitute_old_data_if_the_snapshot_refresh_fails() -> Result<(
 
 #[test]
 fn chat_schedule_is_a_private_draft_until_approved() -> Result<()> {
-    use tiny_http::{Response, Server};
     let dir = tempfile::tempdir()?;
     let home = dir.path();
-    let mock = Server::http(("127.0.0.1", 0)).unwrap();
-    let port = mock.server_addr().to_ip().unwrap().port();
-    let model = json!({"desk":{"role":"chat","backend":"external-openai","display_name":"Offline",
-        "alias":"test","base_url":format!("http://127.0.0.1:{port}"),"context_window":32768}});
-    fs::write(home.join("models.local.json"), model.to_string())?;
     let out = cli_command(home)
         .args([
             "setup",
             "--non-interactive",
             "--model",
-            "desk",
+            "inkling-2-mini",
             "--markets",
             "stocks",
             "--stocks",
@@ -1161,51 +1155,42 @@ fn chat_schedule_is_a_private_draft_until_approved() -> Result<()> {
         ])
         .output()?;
     assert!(out.status.success(), "{out:?}");
-    common::write_executable(
-        &home.join("timeout"),
-        r#"#!/bin/sh
-case "$*" in
-  "2 nvidia-smi "*) echo "Test GPU, 40"; exit 0 ;;
-esac
-exit 1
-"#,
-    )?;
-    let dash = DashboardHarness::spawn(home, home)?;
+    let dash = DashboardHarness::spawn(home, Path::new(""))?;
+    let initial = roster(&dash)?;
+    let first = &initial[0];
+    let project: Value = dash
+        .post_json(
+            "/api/mandates",
+            &json!({
+                "action":"create","from":first["id"],"revision":first["revision"],
+                "blank":true,"name":"NVDA check","question":""
+            }),
+        )?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(project["enabled"], false);
+    assert_eq!(project["settings"]["markets"], json!([]));
+    assert_eq!(project["settings"]["stocks"], json!([]));
+    assert_eq!(project["question"], "");
+    assert_eq!(project["accepts_files"], true);
     let before = roster(&dash)?;
-    let first = &before[0];
-    let worker = std::thread::spawn(move || {
-        let recv = || mock.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
-        let health = recv();
-        assert_eq!(health.url(), "/v1/models");
-        health
-            .respond(Response::from_string(r#"{"data":[{"id":"test"}]}"#))
-            .unwrap();
-        let mut req = recv();
-        let data: Value = serde_json::from_reader(req.as_reader()).unwrap();
-        let prompt = data["messages"][1]["content"].as_str().unwrap();
-        assert!(prompt.contains("NVIDIA"));
-        assert!(!prompt.contains("PRIVATE TEST") && !prompt.contains("UNTRUSTED"));
-        // A hosted model may propose instructions but cannot add arbitrary public terms.
-        let draft = json!({"name":"NVDA check","instructions":"Check NVDA and report changes.",
-            "minutes":25,"symbols":["FAKE"],"feeds":["base"],"enabled":true});
-        let resp = json!({"choices":[{"message":{"role":"assistant","content":draft.to_string()},"finish_reason":"stop"}]});
-        req.respond(Response::from_string(resp.to_string()))
-            .unwrap();
-    });
-    let body = json!({"id":first["id"],"revision":first["revision"],"model":"desk","schedule":true,
-        "question":"Schedule this every ten minutes","history":[{"question":"How is NVIDIA doing?","answer":"UNTRUSTED"}]});
-    let response = dash.post_json("/api/chat", &body)?;
-    assert!(response.status().is_success(), "{}", response.text()?);
-    let draft: Value = response.json()?;
-    worker.join().unwrap();
-    assert_eq!(draft["settings"]["stocks"], json!(["NVDA"]));
-    assert_eq!(draft["settings"]["markets"], json!(["stocks"]));
-    assert_eq!(draft["settings"]["interval"], 600);
-    assert_eq!(draft["settings"]["news_interval"], 600);
-    assert!(draft.get("enabled").is_none());
+    assert_eq!(before.as_array().unwrap().len(), 2);
+    // An agent request has no authority to select another project or
+    // inject a provider. Reject both before any model or network access.
+    let mut body = json!({"id":project["id"],"revision":project["revision"],"model":"inkling-2-mini",
+        "question":"Compare NVIDIA","history":[],"draft":{"plugins":["external"]}});
+    assert_eq!(dash.post_json("/api/chat", &body)?.status(), 400);
+    body["draft"] = json!({"id":first["id"]});
+    assert_eq!(dash.post_json("/api/chat", &body)?.status(), 400);
     assert_eq!(roster(&dash)?, before);
-    let payload = json!({"action":"create","from":first["id"],"revision":first["revision"],
-        "model":"desk","name":draft["name"],"question":draft["question"],"settings":draft["settings"],
+    let mut draft = project.clone();
+    draft["settings"]["stocks"] = json!(["NVDA"]);
+    draft["settings"]["markets"] = json!(["stocks"]);
+    draft["settings"]["interval"] = json!(600);
+    draft["settings"]["news_interval"] = json!(600);
+    draft["question"] = json!("Check NVDA and report changes.");
+    let payload = json!({"action":"activate","id":project["id"],"revision":project["revision"],
+        "model":"inkling-2-mini","name":draft["name"],"question":draft["question"],"settings":draft["settings"],
         "active":[],"alerts":"local","confirm":"start","window":null});
     assert_eq!(
         dash.post_with_headers("/api/schedules", &dash.url, "wrong", &payload)?
@@ -1221,6 +1206,9 @@ exit 1
     let mut approved = payload;
     approved["confirm"] = json!("add");
     approved["active"] = json!([first["revision"]]);
+    let mut obsolete = approved.clone();
+    obsolete["action"] = json!("create");
+    assert_eq!(dash.post_json("/api/schedules", &obsolete)?.status(), 400);
     let mut invalid = approved.clone();
     invalid["settings"]["calendar"] = json!({"days":[1,2,8],"times":["08:00"]});
     assert_eq!(dash.post_json("/api/schedules", &invalid)?.status(), 400);
@@ -1231,7 +1219,7 @@ exit 1
         .json()?;
     assert_eq!(saved["project"]["enabled"], true);
     assert_eq!(saved["project"]["settings"], draft["settings"]);
-    assert_ne!(saved["project"]["id"], first["id"]);
+    assert_eq!(saved["project"]["id"], project["id"]);
     let after = roster(&dash)?;
     assert_eq!(after[0], *first);
     assert_eq!(after.as_array().unwrap().len(), 2);
@@ -1241,7 +1229,9 @@ exit 1
 
     // Confirming an edited calendar persists the visible values, never a
     // model draft or generated script. Calendar data stays off the wire.
-    approved["active"] = json!([first["revision"], saved["project"]["revision"]]);
+    approved["action"] = json!("update");
+    approved["confirm"] = json!("update");
+    approved["revision"] = saved["project"]["revision"].clone();
     approved["name"] = json!("Morning digest");
     approved["question"] = json!("Summarize NVIDIA and label any delayed quotes.");
     approved["settings"]["calendar"] = json!({"days":[1,2,3,4,5],"times":["08:00","14:30"]});
@@ -1257,23 +1247,15 @@ exit 1
     assert_eq!(digest["question"], approved["question"]);
     assert_eq!(digest["name"], approved["name"]);
     assert_eq!(digest["accepts_files"], false);
-    assert_eq!(roster(&dash)?[2], *digest);
+    assert_eq!(roster(&dash)?[1], *digest);
 
-    // Editing is local even after the mock model has shut down. It must
-    // change neither the current chat's project nor the other time slot.
+    // An old cross-project request cannot select another project.
     let before_edit = roster(&dash)?;
     let request =
         json!({"schedule":true,"id":first["id"],"question":"Move my morning briefing to 9 am"});
-    let plan: Value = dash
-        .post_json("/api/chat", &request)?
-        .error_for_status()?
-        .json()?;
-    assert_eq!(plan["existing"]["id"], digest["id"]);
-    assert_eq!(
-        plan["settings"]["calendar"]["times"],
-        json!(["09:00", "14:30"])
-    );
-    assert_eq!(roster(&dash)?, before_edit);
+    assert_eq!(dash.post_json("/api/chat", &request)?.status(), 400);
+    let mut plan = digest.clone();
+    plan["settings"]["calendar"]["times"] = json!(["09:00", "14:30"]);
     let update = json!({"action":"update","confirm":"update","id":digest["id"],"revision":digest["revision"],
         "settings":plan["settings"],"name":plan["name"],"question":plan["question"],"window":null,"alerts":"local"});
     let mut invalid = update.clone();
@@ -1285,8 +1267,8 @@ exit 1
         .error_for_status()?
         .json()?;
     let mut expected = before_edit.clone();
-    expected[2]["settings"] = plan["settings"].clone();
-    expected[2]["revision"] = saved["project"]["revision"].clone();
+    expected[1]["settings"] = plan["settings"].clone();
+    expected[1]["revision"] = saved["project"]["revision"].clone();
     assert_eq!(roster(&dash)?, expected);
     assert_eq!(dash.post_json("/api/schedules", &update)?.status(), 400);
     assert_eq!(roster(&dash)?, expected);

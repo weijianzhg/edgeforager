@@ -185,7 +185,7 @@ fn openclaw_release_matches_vm_wsl_and_ec2() {
     assert!(ec2.contains(r#"-g "openclaw@$openclaw_version""#));
 }
 
-pub(super) struct Sandbox {
+pub(crate) struct Sandbox {
     pub name: String,
     pub(super) has_files: bool,
     pub(super) review: Option<review::Review>,
@@ -372,7 +372,7 @@ impl Sandbox {
         );
         Ok(data)
     }
-    pub fn turn(
+    pub(super) fn turn(
         &self,
         model: &Model,
         prompt: &str,
@@ -396,6 +396,9 @@ impl Sandbox {
         if vision {
             cfg["models"]["providers"][model.provider()]["models"][0]["input"] =
                 json!(["text", "image"]);
+        }
+        if role == "project" {
+            cfg["tools"]["allow"] = json!(["read", "exec"]);
         }
         if role == "validator" {
             cfg["tools"]["allow"] = json!(["read"]);
@@ -456,8 +459,13 @@ impl Sandbox {
                         check_chat(&chat)?
                     };
                     // Use greedy decoding for structured verification on managed local models.
-                    if role == "validator" && model.spec["backend"] == "llama-server" {
+                    if matches!(role, "validator" | "project")
+                        && model.spec["backend"] == "llama-server"
+                    {
                         chat["temperature"] = json!(0);
+                        if role == "project" {
+                            direct_answer(&mut chat);
+                        }
                     }
                     if let Some(review) = &self.review {
                         review_input = Some(review.bind(&mut chat));
@@ -511,6 +519,12 @@ impl Sandbox {
             tools.iter().any(|v| v == "read" || v == "exec"),
             "OpenClaw recorded no evidence tool in the {role} session"
         );
+        if role == "project" {
+            ensure!(
+                tools.iter().all(|t| t == "read" || t == "exec"),
+                "Unexpected project tool"
+            );
+        }
         if role == "validator" {
             ensure!(
                 tools.iter().all(|t| t == "read"),

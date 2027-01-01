@@ -15,7 +15,7 @@ test("only research plans describe independent research and verification", () =>
     [{ extras: ["event-moves"] }, "Price monitor"],
     [{ extras: ["market-insights"] }, "Market Insights"],
     [{ briefing: true }, "Scheduled briefing"],
-    [{ markets: [] }, "Data collection"],
+    [{ markets: [], plugins: [{provider:"fred"}] }, "Data collection"],
   ]) {
     const plan = scope.workflowPlan({ ...project, settings });
     assert.equal(plan.type, type);
@@ -63,7 +63,7 @@ function drawer() {
     return elements.get(id);
   };
   Object.assign(scope, {
-    $, document: { createElement: node, body: { dataset: { page: "projects" } } },
+    $, document: { createElement: node, body: { dataset: { page: "project" } } },
     marketNames: () => "AMD", runHealth: { a: run }, lastChecks: {},
     request(path) {
       if (path === "/api/workflow") return Promise.resolve({ needs: { stocks: [], commodities: [], checks: [] } });
@@ -78,9 +78,10 @@ function drawer() {
   return { $, ui, reads, contents: () => JSON.stringify($("workflow-body")) };
 }
 const response = {
-  card: { ...card, analyst_summary: "Result A", verification: {
-    planner: { questions: ["Does it hold?"] },
-    agents: [{ questions: ["Does it hold?"], status: "SUPPORTED", reason: "Verified A" }],
+  card: { ...card, analyst_summary: "Result A", runtime: {model_id: "research-model"}, verification: {
+    planner: { questions: ["Does it hold?"], runtime: {model_id:"planner-model"} },
+    agents: [{ questions: ["Does it hold?"], status: "SUPPORTED", reason: "Verified A",
+      focus: "Quantitative checks", runtime: {model_id:"review-model"} }],
   } },
   evidence: { card_id: card.card_id, trace: { task: "Research A", review_assignments: ["Review A"] } },
 };
@@ -96,6 +97,8 @@ test("recorded assignments stay with the report and late responses cannot overwr
   reads.shift()(response);
   await settle();
   for (const text of ["Research A", "Result A", "Review A", "Verified A"]) assert.ok(contents().includes(text));
+  for (const model of ["research-model", "planner-model", "review-model"]) assert.ok(contents().includes("Model · " + model));
+  assert.match(contents(), /Reviewer 1 · Quantitative checks · supported/);
 });
 
 test("a failed newer run replaces the old report and a revision change closes the drawer", async () => {

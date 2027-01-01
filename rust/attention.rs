@@ -1,7 +1,13 @@
-//! Mandate-guided agentic alerting using the profile's configured chat model.
+//! Mandate-guided agentic alerting using the configured OpenClaw team.
 //! Uses a general 3-stage pipeline (communication plan -> composer -> independent reviewer)
 //! for both Market Insights and general research mandates.
-use crate::{analyst::Analyst, digest, now, read_json, rows, save_json, state, strval};
+use crate::{
+    digest, now, read_json, rows, save_json, state, strval,
+    team::{
+        Role::{Planner, Research, Verifier},
+        Session,
+    },
+};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -136,7 +142,7 @@ pub(crate) struct ComposedAlert {
 }
 
 pub(crate) fn compose_research_alert(
-    analyst: &Analyst,
+    analyst: &mut Session<'_>,
     profile: &Value,
     card: &Value,
 ) -> Result<Option<ComposedAlert>> {
@@ -191,7 +197,7 @@ pub(crate) fn compose_research_alert(
     });
 
     if plan.is_none()
-        && let Ok(draft) = analyst.review_json(
+        && let Ok(draft) = analyst.analyst(Planner)?.review_json(
             RESEARCH_PLAN_PROMPT,
             &json!({"mandate": mandate, "context": finding}),
         )
@@ -216,7 +222,9 @@ pub(crate) fn compose_research_alert(
     mem["recent_alerts"] = json!(recent_alerts);
     let _ = save_json(&path, &mem);
 
-    let draft = analyst.review_json(RESEARCH_COMPOSE_PROMPT, &compose_payload)?;
+    let draft = analyst
+        .analyst(Research)?
+        .review_json(RESEARCH_COMPOSE_PROMPT, &compose_payload)?;
     if rows(&draft["alert"]).is_empty() {
         return Ok(None);
     }
@@ -229,7 +237,9 @@ pub(crate) fn compose_research_alert(
     if let Some(p) = &plan {
         review_payload["communication_plan"] = p.clone();
     }
-    let checked = analyst.review_json(RESEARCH_REVIEW_PROMPT, &review_payload)?;
+    let checked = analyst
+        .analyst(Verifier)?
+        .review_json(RESEARCH_REVIEW_PROMPT, &review_payload)?;
     let Some(first) = rows(&checked["alert"]).first() else {
         return Ok(None);
     };
@@ -310,7 +320,11 @@ fn run(request: &Value) -> Result<Value> {
     Ok(serde_json::from_reader(output)?)
 }
 
-pub(crate) fn plan_communication(analyst: &Analyst, mandate: &str, scan: &Value) -> Result<Value> {
+pub(crate) fn plan_communication(
+    analyst: &mut Session<'_>,
+    mandate: &str,
+    scan: &Value,
+) -> Result<Value> {
     ensure!(
         !mandate.trim().is_empty() && mandate.len() <= 4096,
         "Invalid review instructions"
@@ -319,7 +333,7 @@ pub(crate) fn plan_communication(analyst: &Analyst, mandate: &str, scan: &Value)
     let prompt = prepared["prompt"]
         .as_str()
         .context("Missing communication plan prompt")?;
-    let draft = analyst.review_json(
+    let draft = analyst.analyst(Planner)?.review_json(
         prompt,
         &json!({"mandate":mandate,"context":prepared["context"]}),
     )?;
@@ -327,7 +341,7 @@ pub(crate) fn plan_communication(analyst: &Analyst, mandate: &str, scan: &Value)
 }
 
 pub(crate) fn review_market(
-    analyst: &Analyst,
+    analyst: &mut Session<'_>,
     mandate: &str,
     communication_plan: Option<&Value>,
     before: Option<&Value>,
@@ -355,7 +369,7 @@ pub(crate) fn review_market(
         if !rows(&item["recent_alerts"]).is_empty() {
             payload["recent_alerts"] = item["recent_alerts"].clone();
         }
-        let mut draft = analyst.review_json(prompt, &payload)?;
+        let mut draft = analyst.analyst(Research)?.review_json(prompt, &payload)?;
         if !rows(&draft["alert"]).is_empty() {
             let mut review_payload = json!({
                 "mandate": mandate,
@@ -365,7 +379,9 @@ pub(crate) fn review_market(
             if let Some(plan) = communication_plan.filter(|v| v.is_object()) {
                 review_payload["communication_plan"] = plan.clone();
             }
-            let checked = analyst.review_json(review_prompt, &review_payload)?;
+            let checked = analyst
+                .analyst(Verifier)?
+                .review_json(review_prompt, &review_payload)?;
             ensure!(checked["alert"].is_array(), "Invalid alert review output");
             draft["alert"] = checked["alert"].clone();
         }

@@ -29,9 +29,13 @@ function workflowPlan(m) {
     type: "Scheduled briefing", path: "Collect data → Write briefing → Save",
     steps: [
       ["Collect data", "Gather current readings from the project’s feeds."],
-      ["Write the briefing", "The chat model answers the saved question using those readings. Briefings skip independent review."],
+      ["Write the briefing", "The researcher answers the saved question using those readings. Briefings skip independent review."],
       ["Save in Findings", "Open Findings to read the briefing."],
     ],
+  };
+  if (!s.markets.length && !s.plugins?.length) return {
+    type: "Research project", path: "Set up research",
+    steps: [["Choose data feeds", "Add a market or provider before running this project. You can save instructions first to see suggested feeds."]],
   };
   if (!s.markets.length) return {
     type: "Data collection", path: "Request data → Save readings",
@@ -93,7 +97,7 @@ function projectWorkflow() {
 
   function loadFiles() {
     const m = current;
-    if (!m?.accepts_files || document.body.dataset.page !== "projects") return;
+    if (!m?.accepts_files || document.body.dataset.page !== "project") return;
     const pending = files = request("/api/files", {action:"list", mandate_id:m.id, revision:m.revision})
       .then(data => data.files.map(file => file.name)).catch(() => null);
     pending.then(names => {
@@ -123,6 +127,8 @@ function projectWorkflow() {
       add(inputs, "a", "Manage private files").href = "#/files";
     }
     const rows = plan.steps.map(item => step(...item));
+    if (plan.team || plan.insights || m.settings.briefing)
+      add(rows[1], "a", "View team models").href = "#/team";
     if (!plan.team && !plan.insights) return;
     const research = rows[1];
     request("/api/workflow", {id:m.id, revision:m.revision}).then(({needs, communication}) => {
@@ -153,11 +159,20 @@ function projectWorkflow() {
   function readable(value) {
     return value ? value.replaceAll("_", " ").toLowerCase() : "unavailable";
   }
+  function recordedModel(row, runtime) {
+    const name = runtime?.model_id || runtime?.model_alias;
+    if (name) add(row, "small", "Model · " + name);
+  }
   function decision(card, trace, m) {
     if (m.question) step("Saved instructions", m.question);
     const team = card.verification, planner = team?.planner || card.verification_planner;
-    if (planner?.questions?.length) list(step("Planner’s questions"), planner.questions);
+    if (planner?.questions?.length) {
+      const row = step("Planner’s questions");
+      list(row, planner.questions);
+      recordedModel(row, planner.runtime);
+    }
     const analyst = step("Researcher", card.analyst_summary || "No summary recorded.");
+    recordedModel(analyst, card.runtime);
     if (trace?.private_file_count) add(analyst, "small", "Private files provided · " + trace.private_file_count);
     if (trace?.evidence_checks?.length) {
       add(analyst, "small", "Evidence checks sent with the task");
@@ -170,10 +185,11 @@ function projectWorkflow() {
     const rules = team?.rules?.mandate || card.mandate_checks;
     if (rules?.results?.length) list(step("Independent checks"), rules.results.map(reports.mandateResult));
     for (const [i, agent] of (team?.agents || []).entries()) {
-      const row = step("Reviewer " + (i + 1) + " · " + readable(agent.status));
+      const row = step(["Reviewer " + (i + 1), agent.focus, readable(agent.status)].filter(Boolean).join(" · "));
       list(row, agent.questions);
       add(row, "p", agent.reason);
       if (agent.evidence) add(row, "small", "Cited evidence · " + readable(agent.evidence));
+      recordedModel(row, agent.runtime);
       disclosure(row, "Task sent to the reviewer", trace?.review_assignments?.[i]);
     }
     const verdict = step("Final decision · " + readable(card.verdict), card.validator_flags?.join(" "));
@@ -269,7 +285,7 @@ function projectWorkflow() {
     lastResult = result;
   }
   function page(name) {
-    if (name !== "projects") {
+    if (name !== "project") {
       dialog.close();
       view = files = null;
     } else if (!files) loadFiles();

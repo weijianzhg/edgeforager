@@ -221,6 +221,8 @@ const PENDING: &str = "pending-review.json";
 #[serde(deny_unknown_fields)]
 struct StudyDraft {
     model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reviewer: Option<String>,
     question: String,
     agents: u32,
     rounds: u32,
@@ -317,10 +319,11 @@ fn retry_review(id: &str, trust_local_endpoint: bool) -> Result<()> {
     };
     let mut active = Marker::start(progress(StudyPhase::Review))?;
     let review = {
+        let id = draft.reviewer.as_deref().unwrap_or(&draft.model);
         let team = if draft.manifest["private_files"].is_array() {
-            analyst::Study::with_files(&draft.model, trust_local_endpoint)?
+            analyst::Study::with_files(id, trust_local_endpoint)?
         } else {
-            analyst::Study::new(&draft.model)?
+            analyst::Study::new(id)?
         };
         draft
             .review(&team, None, analyst::MAX_TURN_SECONDS)
@@ -336,12 +339,22 @@ fn execute(
     automatic: Option<(Trigger, Instant, History, Plan)>,
 ) -> Result<(PathBuf, V)> {
     let (cutoff, end) = args.window.bounds()?;
-    let model = match args.model {
-        Some(model) => model,
-        None => profile()?["active_chat_model"]
-            .as_str()
-            .context("Select a model")?
-            .to_owned(),
+    let (model, reviewer) = match args.model {
+        // An explicit CLI choice applies to the entire standalone study.
+        Some(model) if automatic.is_none() => (model, None),
+        other => {
+            let p = profile()?;
+            let model = crate::team::Role::Research.model(&p)?;
+            ensure!(
+                other.as_deref().is_none_or(|id| id == model),
+                "Research model changed during admission"
+            );
+            let reviewer = crate::team::Role::Verifier.model(&p)?;
+            (
+                model.to_owned(),
+                (model != reviewer).then(|| reviewer.to_owned()),
+            )
+        }
     };
     let selection = args
         .files
@@ -545,6 +558,7 @@ fn execute(
         }
         let draft = StudyDraft {
             model,
+            reviewer,
             question: args.question,
             agents: args.agents,
             rounds: args.rounds,
@@ -565,7 +579,22 @@ fn execute(
         let completed = draft.notes.len() as u32;
         active.update(progress(StudyPhase::Review, completed));
         let review = if budget >= 10 && !crate::stopping() {
-            match draft.review(&team, plan.as_ref(), budget) {
+            let reviewed = (|| -> Result<V> {
+                let team = if let Some(id) = &draft.reviewer {
+                    drop(team);
+                    if selection.is_some() {
+                        analyst::Study::with_files(id, args.trust_local_endpoint)?
+                    } else {
+                        analyst::Study::new(id)?
+                    }
+                } else {
+                    team
+                };
+                let remaining = remaining();
+                ensure!(remaining >= 10, "Study stopped before next live scan");
+                draft.review(&team, plan.as_ref(), remaining)
+            })();
+            match reviewed {
                 Ok(turn) => turn,
                 Err(_) if trigger.is_some() => json!({"status":"unavailable"}),
                 Err(err) => return Err(err.context(retry_hint(&dir))),
@@ -852,16 +881,18 @@ fn cpu() -> Result<(u64, u64)> {
 fn eligible(previous: u64) -> Result<(String, Trigger, Instant)> {
     scan_window()?;
     let trigger = fresh(previous)?;
-    let model = profile()?["active_chat_model"]
-        .as_str()
-        .context("No research model")?
-        .to_owned();
-    let spec = &analyst::models()?[&model];
-    ensure!(
-        spec["backend"] == "llama-server" && spec["installed"] == true,
-        "Managed model required"
-    );
-    let reserve = analyst::model_reserve_bytes(spec)?;
+    let p = profile()?;
+    let model = crate::team::Role::Research.model(&p)?.to_owned();
+    let catalog = analyst::models()?;
+    let mut reserve = 0;
+    for id in [model.as_str(), crate::team::Role::Verifier.model(&p)?] {
+        let spec = &catalog[id];
+        ensure!(
+            spec["backend"] == "llama-server" && spec["installed"] == true,
+            "Managed model required"
+        );
+        reserve = reserve.max(analyst::model_reserve_bytes(spec)?);
+    }
     let disk = sample(
         "df",
         &[

@@ -1,7 +1,7 @@
 "use strict";
 
 // Threads and drafts live only in this tab. Never persist private questions in
-// browser storage or URLs. Only an approved recurring task is saved.
+// browser storage or URLs. Only approved project changes are saved.
 function projectWorkspace() {
   const input = $("question"), form = $("composer"), log = $("conversation");
   const workflow = projectWorkflow();
@@ -14,7 +14,7 @@ function projectWorkspace() {
     $("workspace").inert = open;
     $("menu-shade").hidden = !open;
     $("menu-open").setAttribute("aria-expanded", String(open));
-    if (open) $("new-chat").focus();
+    if (open) $("sidebar").querySelector("nav button").focus();
   }
   $("menu-open").onclick = () => menu(true);
   $("menu-shade").onclick = () => menu(false);
@@ -44,30 +44,59 @@ function projectWorkspace() {
   }
 
   function page(name) {
-    const titles = {findings: "Findings", reports: "Saved reports", reviews: "For review",
+    const titles = {team:"Team", projects:"Projects", findings: "Findings", reports: "Saved reports", reviews: "For review",
       system: "Activity", hours: "Working hours", alerts: "Alerts", schedule: "Schedule",
       collection: "Data feeds", private: "Instructions", files: "Private files"};
     $("page-title").textContent = titles[name] || selected?.name || "Projects";
-    $("project-schedule").hidden = $("workflow-open").hidden = name !== "projects";
+    $("all-projects").hidden = $("project-schedule").hidden = $("workflow-open").hidden = name !== "project";
+    recent();
     workflow.page(name);
     menu(false);
   }
 
   // Switching model routes must never forward an earlier local conversation.
   const key = id => JSON.stringify([id, model?.id, model?.backend]);
-  function open(project, chat = current.get(key(project.id))) {
+  function open(project, chat) {
     if (savingMandate) return;
     if (project.id !== selected.id && draftChanged() && !confirm("Discard unsaved changes and switch projects?")) return;
+    // Opening a project always lands on its overview. Only a deliberate
+    // click on a project conversation should reopen the transcript.
+    const previous = current.get(key(project.id));
     if (chat) current.set(key(project.id), chat);
+    else if (previous?.turns.length || previous?.pending) current.delete(key(project.id));
     if (project.id !== selected.id) chooseMandate(project);
     else refresh();
-    location.hash = "/projects";
+    location.hash = "/project";
     menu(false);
-    requestAnimationFrame(() => input.focus());
+    requestAnimationFrame(() => {
+      if (chat) input.focus();
+      else window.scrollTo(0, 0);
+    });
   }
-  $("new-chat").onclick = () => {
-    if (selected) open(selected, {id: selected.id, turns: [], draft: ""});
-  };
+  $("project-overview").onclick = () => open(selected);
+  function library() {
+    const list = $("project-list");
+    const focus = list.contains(document.activeElement) && document.activeElement.dataset.id;
+    list.replaceChildren();
+    for (const m of roster) {
+      const button = item("folder", m.name);
+      button.dataset.id = m.id;
+      const label = button.querySelector("span");
+      const summary = document.createElement("small");
+      summary.textContent = m.question || "Add instructions to guide your research";
+      label.append(summary);
+      const meta = document.createElement("div"), timing = document.createElement("strong");
+      timing.textContent = m.enabled ? scheduleLabel(m.settings) : "Paused";
+      if (m.enabled) timing.className = "enabled";
+      const result = document.createElement("small");
+      result.textContent = activityResult(runHealth[m.id], lastChecks[m.id]).label;
+      meta.append(timing, result);
+      button.append(meta);
+      button.onclick = () => open(m);
+      list.append(button);
+      if (focus === m.id) button.focus({preventScroll:true});
+    }
+  }
   $("project-findings").onclick = () => { if (selected) findingMandate.value = selected.id; };
   $("schedule-question").onclick = () => submit(input.value.trim(), true);
   function status(state, jobs) {
@@ -81,7 +110,8 @@ function projectWorkspace() {
       state.mode === "stopped" ? "Research stopped" : !active ? "Research idle" :
       !state.hours.open ? "Outside working hours" : "Scheduled";
     workflow.status(label, jobs);
-    $("project-frequency").textContent = frequency + " · " + label;
+    $("project-frequency").textContent = !selected.settings.markets.length && !selected.settings.plugins?.length ?
+      "Not scheduled" : frequency + " · " + label;
     $("schedule-status").textContent = label + " · " + frequency;
     start.hidden = !state || !selected.enabled || controls.hidden || controls.value === "pause";
     start.disabled = controls.disabled;
@@ -100,9 +130,13 @@ function projectWorkspace() {
 
   function chatPayload(question, schedule, previous) {
     const payload = {id:thread.id, revision:selected.revision, model:currentModel, question, history:[], schedule};
+    const last = previous.at(-1);
+    if (last?.plan?.settings && !last.project && !last.cancelled && last.plan.existing.revision === selected.revision) {
+      payload.draft = pendingChanges(last.plan);
+    }
     // Keep complete exchanges, newest first when allocating the body budget.
-    for (const turn of previous.filter(t => !t.edit).slice(-6).reverse()) {
-      payload.history.unshift({question:turn.question, answer:schedule ? "" : turn.answer});
+    for (const turn of previous.filter(t => !t.cancelled).slice(-6).reverse()) {
+      payload.history.unshift({question:turn.question, answer:turn.answer});
       if (new TextEncoder().encode(JSON.stringify(payload)).length > 30000) {
         payload.history.shift();
         break;
@@ -113,18 +147,18 @@ function projectWorkspace() {
 
   function compose() {
     const hosted = model?.backend === "bedrock";
-    const editing = !!scheduleEditContext(input.value.trim(), thread?.turns.at(-1));
-    const unavailable = !hasProfile || !editing && (!model || (model.backend === "llama-server" && !model.installed));
+    const unavailable = !hasProfile || !model || (model.backend === "llama-server" && !model.installed);
     input.disabled = !hasProfile;
-    input.placeholder = thread?.turns.length ? "Ask a follow-up or say “Schedule this every 10 minutes”…" : "Ask a question or describe a recurring check…";
-    $("chat-model").textContent = model?.name || "No chat model";
-    $("chat-aws").hidden = !hosted || editing;
-    $("chat-region").required = hosted && !editing;
+    input.placeholder = thread?.turns.length ? "Ask a follow-up or describe a change…" : selected?.built_in || selected?.agent ?
+      "Ask about this project or test a rule on the latest data…" : "Ask a question, test an idea, or tell Mo what to change…";
+    $("chat-model").textContent = model ? "OpenClaw · " + model.name : "No chat model";
+    $("chat-aws").hidden = !hosted;
+    $("chat-region").required = hosted;
     $("chat-hint").hidden = !unavailable;
     $("chat-hint").textContent = unavailable ? "Run " + document.body.dataset.cli +
       " setup to choose an available chat model." : "";
     $("send").disabled = unavailable || !input.value.trim() || !!thread?.pending;
-    $("schedule-question").hidden = !hasProfile || editing || !input.value.trim() || scheduleRequest(input.value.trim());
+    $("schedule-question").hidden = selected?.built_in || !!selected?.agent || !hasProfile || !input.value.trim();
     $("schedule-question").disabled = $("send").disabled;
     $("chat-error").hidden = !thread?.error;
     $("chat-error").textContent = thread?.error || "";
@@ -141,15 +175,21 @@ function projectWorkspace() {
 
   function render() {
     const started = thread.turns.length || thread.pending;
-    $("chat-intro").hidden = $("project-info").hidden = !!started;
-    $("projects").classList.toggle("started", !!started);
+    $("project-overview").hidden = !started;
+    $("chat-heading").hidden = $("chat-intro").hidden = $("project-info").hidden = !!started;
+    $("project").classList.toggle("started", !!started);
     log.replaceChildren();
     const chat = thread;
     for (const [i, turn] of chat.turns.entries()) {
       const {question, answer, sources} = turn;
       row(log, "You", question, "div");
-      row(log, "Mo", turn.cancelled ? (turn.edit ? "Changes discarded. The saved schedule is unchanged." : "Schedule cancelled. Nothing changed.") : answer, "div");
+      row(log, turn.trial ? "Mo · One-time test" : "Mo", turn.cancelled ? "Draft discarded. Nothing changed." : answer, "div");
       const reply = log.lastElementChild;
+      if (turn.warning || turn.tools?.length) {
+        const detail = document.createElement("small");
+        detail.textContent = turn.warning || "OpenClaw · " + (turn.tools.includes("exec") ? "Used the sandbox" : "Read project context") + (turn.trial ? " · No changes saved" : "");
+        reply.append(detail);
+      }
       if (sources?.length) {
         let container = reply;
         if (sources.length > 3) {
@@ -165,19 +205,7 @@ function projectWorkspace() {
           container.append(source);
         }
       }
-      if (turn.choices?.length && i === chat.turns.length-1 && !chat.pending) {
-        for (const m of turn.choices) {
-          const choice = document.createElement("button");
-          choice.className = "schedule-choice";
-          choice.textContent = m.name;
-          const label = document.createElement("small");
-          label.textContent = scheduleLabel(m.settings) + (m.enabled ? "" : " · Paused");
-          choice.append(label);
-          choice.onclick = () => submit(m.name, true, chat.turns, true,
-            {id:m.id, revision:m.revision, request:question});
-          reply.append(choice);
-        }
-      } else if (turn.project) {
+      if (turn.project) {
         const button = item("clock", "View schedule");
         button.className = "chat-schedule";
         button.onclick = () => {
@@ -194,7 +222,7 @@ function projectWorkspace() {
         } else {
           reply.querySelector("p").textContent = "Previous draft · " + turn.plan.name;
         }
-      } else if (!turn.schedule) {
+      } else if (!turn.cancelled && !selected.built_in && !selected.agent) {
         const button = item("clock", "Schedule this");
         button.className = "chat-schedule";
         button.disabled = !!chat.pending;
@@ -204,12 +232,12 @@ function projectWorkspace() {
     }
     if (thread.pending) {
       row(log, "You", thread.pending, "div");
-      row(log, "Mo", thread.editing ? "Looking up your saved schedule…" : thread.planning ? "Writing the task and choosing feeds and a frequency…" : "Checking the project snapshot and preparing your answer…", "div");
+      row(log, "Mo", "OpenClaw is checking this project in an isolated workspace…", "div");
     }
     input.value = thread.draft;
     compose();
-    if (started && !$("projects").hidden) log.lastElementChild.scrollIntoView({block: "nearest"});
-    if (!started && !$("projects").hidden) window.scrollTo(0, 0);
+    if (started && !$("project").hidden) log.lastElementChild.scrollIntoView({block: "nearest"});
+    if (!started && !$("project").hidden) window.scrollTo(0, 0);
   }
 
   function recent() {
@@ -218,14 +246,14 @@ function projectWorkspace() {
     for (const t of threads) {
       const project = roster.find(m => m.id === t.id);
       const title = t.turns[0]?.question || t.pending;
-      if (!project || !title || t.key !== key(t.id)) continue;
+      if (!project || project.id !== selected?.id || !title || t.key !== key(t.id)) continue;
       const button = item("chat", title);
       button.title = project.name + " · " + title;
       button.onclick = () => open(project, t);
       button.setAttribute("aria-pressed", String(thread === t));
       list.append(button);
     }
-    $("recents").hidden = !list.childElementCount;
+    $("recents").hidden = document.body.dataset.page !== "project" || !list.childElementCount;
   }
 
   function refresh() {
@@ -237,10 +265,16 @@ function projectWorkspace() {
       thread.key = scope;
       render();
     } else compose();
-    if (document.body.dataset.page === "projects") $("page-title").textContent = m.name;
+    library();
+    if (document.body.dataset.page === "project") $("page-title").textContent = m.name;
+    const empty = !m.settings.markets.length && !m.settings.plugins?.length;
+    $("project").classList.toggle("empty-project", empty);
+    $("project").classList.toggle("needs-instructions", !m.question);
+    $("project").classList.toggle("fixed-project", !!(m.built_in || m.agent));
+    $("chat-heading").textContent = m.built_in ? "Ask about this project" : "Ask in this project";
     $("project-name").textContent = m.name;
-    $("project-question").textContent = m.question || "Set instructions";
-    $("project-feeds").textContent = marketNames(m) || "Choose feeds";
+    $("project-question").textContent = m.question || "Add instructions";
+    $("project-feeds").textContent = marketNames(m) || "Add data feeds";
     $("project-result").textContent = m.settings.briefing && runHealth[m.id]?.status === "Completed" ?
       "Read latest briefing" : activityResult(runHealth[m.id], lastChecks[m.id]).label;
     workflow.refresh(m);
@@ -250,37 +284,19 @@ function projectWorkspace() {
 
   form.onsubmit = async e => {
     e.preventDefault();
-    const question = input.value.trim();
-    const last = thread?.turns.at(-1);
-    const followUp = last?.schedule && !last.cancelled && !last.project &&
-      (last.clarification || /^(?:instead|change|make it|use|actually|try|switch|add|at|only on)\b/i.test(question));
-    return submit(question, scheduleRequest(question) || !!followUp);
+    return submit(input.value.trim(), false);
   };
-  async function submit(question, schedule, previous = thread.turns, keepDraft = false, choice = null) {
-    if (!question || !thread || thread.pending || thread.key !== key(selected.id) || !hasProfile) return;
-    const chat = thread, last = previous.at(-1);
-    const edit = choice || scheduleEditContext(question, last);
-    if (!edit && !model) return;
-    if (!edit && model.backend === "bedrock" && !$("chat-region").reportValidity()) return;
-    if (edit) schedule = true;
-    // Resolve saved schedules locally, without sending any history to a model.
-    const payload = edit ? {id:thread.id, question:edit.request || question, schedule, edit} :
-      chatPayload(question, schedule, previous);
-    if (!edit && schedule && previous.some(t => !t.edit) && !payload.history.length) {
-      chat.error = "Please restate the question and frequency in a shorter message.";
-      compose();
-      return;
-    }
-    if (!edit && model.backend === "bedrock") {
+  async function submit(question, schedule, previous = thread.turns, keepDraft = false) {
+    if (!question || !thread || thread.pending || thread.key !== key(selected.id) || !hasProfile || !model) return;
+    const chat = thread;
+    const payload = chatPayload(question, schedule, previous);
+    if (model.backend === "bedrock") {
+      if (!$("chat-region").reportValidity()) return;
       payload.region = $("chat-region").value.trim();
-      const scope = schedule ? "this scheduling request and recent user questions" :
-        "this question, recent messages, project instructions, run status and the public snapshot";
-      if (!confirm("Send " + scope + " to Amazon Bedrock in " +
+      if (!confirm("Send this question, recent messages, pending changes, project instructions, run status and public snapshot to Amazon Bedrock in " +
         payload.region + "? AWS charges may apply. Cross-region models can process data in other regions.")) return;
     }
     chat.pending = question;
-    chat.planning = schedule;
-    chat.editing = !!edit;
     chat.error = "";
     if (!keepDraft) chat.draft = "";
     if (threads.includes(chat)) threads.splice(threads.indexOf(chat), 1);
@@ -289,29 +305,14 @@ function projectWorkspace() {
     recent();
     try {
       const response = await request("/api/chat", payload, 600000);
+      const turn = {question, answer:response.answer, tools:response.tools, trial:response.trial,
+        warning:response.warning, sources:response.sources};
       if (response.existing) {
-        const plan = {...response, minutes:response.settings.calendar ? 15 : response.settings.interval/60};
-        if (edit?.follow && last.plan && !last.project) {
-          const {calendar, interval, news_interval} = plan.settings;
-          plan.settings = {...last.plan.settings, calendar, interval, news_interval};
-          plan.question = last.plan.question;
-          plan.name = last.plan.name;
-        }
-        chat.turns.push({question, schedule:true, edit:true, plan, answer:response.answer});
-      } else if (edit) {
-        chat.turns.push({question, schedule:true, edit:true, answer:response.answer, choices:response.choices});
-      } else if (schedule && response.settings) {
-        let name = response.name;
-        for (let i = 2; roster.some(m => m.name.toLowerCase() === name.toLowerCase()); i++) {
-          name = response.name.slice(0, 72) + " (" + i + ")";
-        }
-        const plan = {...response, name, minutes:response.settings.calendar ? 15 : response.settings.interval/60,
-          from:payload.id, revision:payload.revision, model:payload.model};
-        chat.turns.push({question, schedule, plan, answer:"Here’s the schedule I suggest."});
-      } else {
-        chat.turns.push({question, schedule, answer:response.clarification || response.answer,
-          clarification:response.clarification, sources:response.sources});
+        if (response.existing.id !== payload.id || response.existing.revision !== payload.revision) throw Error("Project changed. Ask again.");
+        turn.plan = {...response, model:payload.model};
+        if (response.settings) turn.plan.minutes = response.settings.calendar ? 15 : response.settings.interval/60;
       }
+      chat.turns.push(turn);
     } catch (err) {
       chat.error = err.message;
       if (!keepDraft && !chat.draft) chat.draft = question;

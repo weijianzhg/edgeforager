@@ -31,7 +31,7 @@ impl Mandate {
         !self.built_in
             && self.agent.is_none()
             && !self.settings.briefing
-            && !self.model_free()
+            && (!self.model_free() || (!self.enabled && self.settings.unconfigured()))
             && !self.settings.market_insights()
     }
     pub fn revision(&self) -> String {
@@ -76,7 +76,7 @@ impl Mandate {
         self.settings.retention_days = main.retention_days;
     }
 }
-fn lock() -> Result<File> {
+pub(crate) fn lock() -> Result<File> {
     let file = File::options()
         .create(true)
         .append(true)
@@ -120,7 +120,7 @@ pub(crate) fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
             m.question = crate::templates::market_instructions()?;
         }
         m.shared_retention(&main);
-        m.settings.validate()?;
+        m.settings.validate_project(!m.enabled)?;
     }
     extra.insert(
         0,
@@ -210,20 +210,25 @@ pub(crate) fn install_bound(
 }
 
 pub fn save(data: &V) -> Result<V> {
+    if data["action"] == "configure" {
+        let settings: Settings = serde_json::from_value(data["settings"].clone())?;
+        ensure!(!settings.unconfigured(), "Choose project feeds first.");
+        crate::sources::scheduled::check_access(&settings.plugins)?;
+        return save_with_template(data, Some((settings, None)), false);
+    }
     save_with_template(data, None, false)
 }
 
-/// One explicit approval creates one independent, enabled project. No
-/// intermediate copy with inherited public requests can be picked up.
+/// Approve a schedule on an existing, paused project in one roster write.
+/// Never create a second project from a chat turn.
 pub(crate) fn schedule(data: &V) -> Result<V> {
     ensure!(
-        data["action"] == "create",
-        "Only new schedules can be confirmed."
+        data["action"] == "activate",
+        "Choose a project before scheduling."
     );
     let settings: Settings = serde_json::from_value(data["settings"].clone())?;
     ensure!(
         (60..=86400).contains(&settings.interval)
-            && settings.news_interval == settings.interval
             && !settings.model_free()
             && !settings.market_insights(),
         "Choose a regular research interval of one minute to 24 hours."
@@ -231,7 +236,10 @@ pub(crate) fn schedule(data: &V) -> Result<V> {
     if let Some(c) = &settings.calendar {
         c.check_hours()?;
     }
-    save_with_template(data, Some((settings, None)), true)
+    crate::sources::scheduled::check_access(&settings.plugins)?;
+    let mut edit = data.clone();
+    edit["action"] = json!("edit");
+    save_with_template(&edit, Some((settings, None)), true)
 }
 
 /// Keep identity, enabled state and attachments. The revision and write
@@ -257,7 +265,7 @@ fn save_with_template(
     let mut list = entries(&p, Settings::load()?)?;
     if approved_schedule {
         ensure!(
-            p["active_chat_model"].is_string() && p["active_chat_model"] == data["model"],
+            data["model"] == crate::team::chat(&p)?,
             "Model changed. Review the schedule again."
         );
         let active: Vec<_> = list
@@ -286,7 +294,18 @@ fn save_with_template(
         m.built_in = false;
         m.agent = None;
         m.id = uuid::Uuid::new_v4().simple().to_string();
-        m.enabled = approved_schedule;
+        m.enabled = false;
+        if data["blank"] == true {
+            let mut s = Settings::defaults()?;
+            s.markets.clear();
+            s.stocks.clear();
+            s.commodities.clear();
+            s.base_status = false;
+            s.hacker_news = false;
+            s.retention_days = list[0].settings.retention_days;
+            s.validate_project(true)?;
+            m.settings = s;
+        }
         list.push(m);
         list.len() - 1
     } else {
@@ -308,8 +327,21 @@ fn save_with_template(
         );
         i
     };
+    if approved_schedule {
+        ensure!(
+            index > 0 && !list[index].enabled,
+            "Select a paused project to enable."
+        );
+        list[index].enabled = true;
+    }
     match action {
-        "create" | "edit" => {
+        "create" | "edit" | "configure" => {
+            if action == "configure" {
+                ensure!(
+                    index > 0 && !list[index].enabled && list[index].settings.unconfigured(),
+                    "This project already has feeds. Review changes in Data feeds."
+                );
+            }
             let name = data["name"].as_str().unwrap_or("").trim();
             let q = data["question"]
                 .as_str()
@@ -326,7 +358,7 @@ fn save_with_template(
                     .iter()
                     .enumerate()
                     .any(|(i, m)| i != index && m.name.to_lowercase() == name.to_lowercase()),
-                "Choose a unique mandate name."
+                "A project already has this name. Choose a different name."
             );
             ensure!(
                 (!list[index].enabled || !q.is_empty()) && q.len() <= 4096,
@@ -341,8 +373,18 @@ fn save_with_template(
             }
             if let Some((mut settings, binding)) = template {
                 list[index].agent = binding;
+                if action == "configure" {
+                    settings.interval = list[index].settings.interval;
+                    settings.news_interval = list[index].settings.news_interval;
+                    settings.calendar.clone_from(&list[index].settings.calendar);
+                    settings.briefing = list[index].settings.briefing;
+                }
                 settings.retention_days = list[0].settings.retention_days;
-                settings.plan("", true)?;
+                if settings.unconfigured() && !list[index].enabled && updating_schedule {
+                    settings.validate_project(true)?;
+                } else {
+                    settings.plan("", true)?;
+                }
                 list[index].settings = settings;
             } else if action == "create"
                 && data.get("plugins").is_some()
@@ -399,6 +441,7 @@ fn save_with_template(
                     !list[index].question.trim().is_empty(),
                     "Add instructions before enabling this schedule."
                 );
+                list[index].settings.plan("", true)?;
                 crate::sources::scheduled::check_access(&list[index].settings.plugins)?;
             }
             list[index].enabled = data["enabled"]

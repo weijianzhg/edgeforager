@@ -7,6 +7,10 @@ use crate::{
     collection, decisions, now,
     plan::{Plan, Settings},
     profile, research, save_json, state,
+    team::{
+        Role::{Planner, Research, Verifier},
+        Session,
+    },
 };
 use anyhow::{Context, Result, ensure};
 use clap::Args;
@@ -67,9 +71,7 @@ impl Watch {
     }
 }
 fn model(p: &V) -> Result<&str> {
-    p["active_chat_model"]
-        .as_str()
-        .context("Choose a model with edgeforager setup before running research.")
+    Research.model(p)
 }
 fn checks(p: &V, plan: &Plan, strategy: &str) -> Result<()> {
     static STRATEGY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
@@ -166,6 +168,24 @@ pub fn examine(
     live_decision: bool,
     probe: bool,
 ) -> Result<V> {
+    examine_team(
+        bundle,
+        scan,
+        strategy,
+        &mut Session::Fixed(manager),
+        live_decision,
+        probe,
+    )
+}
+
+fn examine_team(
+    bundle: &V,
+    scan: &mut Scan,
+    strategy: &str,
+    manager: &mut Session<'_>,
+    live_decision: bool,
+    probe: bool,
+) -> Result<V> {
     let p = scan.profile;
     let verify = !decisions::production(strategy);
     let rules = if verify {
@@ -179,6 +199,10 @@ pub fn examine(
         decisions::oms()?
     };
     let mut private = p.clone();
+    private
+        .as_object_mut()
+        .context("Missing profile")?
+        .remove("team_models");
     // Don't give the analyst conflicting venue hints from a pre-migration profile.
     if let Some(symbols) = bundle["instruments"].as_array() {
         let mut venues = std::collections::BTreeSet::new();
@@ -212,7 +236,9 @@ pub fn examine(
             && plan["commodities"] == json!([])
             && plan["base"] == false
             && plan["events"] == false
-            && let Ok(hints) = manager.scan_hints(q, scan.files.is_some())
+            && let Ok(hints) = manager
+                .analyst(Planner)?
+                .scan_hints(q, scan.files.is_some())
         {
             plan = crate::evidence::audit(q, bundle, &hints);
             plan["semantic"] = json!(true);
@@ -263,14 +289,16 @@ pub fn examine(
     let verification = if !verify && !crate::evidence::generic(q) {
         scan.phase(ScanPhase::Planning);
         Some(research::validation::mandate_checks::prepare(
-            manager, q, &input,
+            manager.analyst(Planner)?,
+            q,
+            &input,
         )?)
     } else {
         None
     };
     let scored = chrono::Utc::now();
     scan.phase(ScanPhase::Analyst);
-    let (mut turn, workbook) = manager.analyze(
+    let (mut turn, workbook) = manager.analyst(Research)?.analyze(
         &input,
         live_decision,
         probe,
@@ -286,10 +314,14 @@ pub fn examine(
     research::validation::check_scan(&input, &mut turn, verification, workbook.as_ref())?;
     turn["checks_utc"] = json!(chrono::Utc::now().to_rfc3339());
     if !verify {
-        let (agents, assignments) =
-            decisions::verification::review(manager, &input, &turn, |agent, agents| {
+        let (agents, assignments) = decisions::verification::review(
+            manager.analyst(Verifier)?,
+            &input,
+            &turn,
+            |agent, agents| {
                 scan.phase(ScanPhase::Reviewing { agent, agents });
-            })?;
+            },
+        )?;
         turn["agents"] = agents;
         // Keep task text in local report evidence, outside decision and alert payloads.
         turn["trace"]["private_file_count"] =
@@ -305,7 +337,7 @@ fn cycle(
     scan: &mut Scan,
     plan: &Plan,
     strategy: &str,
-    manager: &Analyst,
+    manager: &mut Session<'_>,
     live_decision: bool,
     mut b: V,
     feed: Option<&Feed>,
@@ -336,7 +368,7 @@ fn cycle(
             .remove("content_sha256")
             .unwrap_or_default();
     }
-    let result = examine(&b, scan, strategy, manager, live_decision, false)?;
+    let result = examine_team(&b, scan, strategy, manager, live_decision, false)?;
     let later = if dex {
         feed.and_then(|f| f.confirmation(&result["card"]))
     } else {
@@ -409,6 +441,9 @@ fn cycle(
 pub fn run(a: Run) -> Result<()> {
     let mut p = profile()?;
     if let Some(name) = a.model {
+        p.as_object_mut()
+            .context("Invalid profile")?
+            .remove("team_models");
         p["active_chat_model"] = json!(name)
     }
     if let Some(size) = a.size_weth {
@@ -429,12 +464,16 @@ pub fn run(a: Run) -> Result<()> {
     }
     if archived {
         let mut scan = Scan::start(&p)?;
-        let manager = Analyst::new(model(&p)?, region)?;
+        let mut slot = None;
         cycle(
             &mut scan,
             &plan,
             &a.strategy,
-            &manager,
+            &mut Session::Routed {
+                profile: &p,
+                region,
+                slot: &mut slot,
+            },
             a.live_decision,
             collection::replay(a.block, a.status_note.as_deref())?,
             None,
@@ -534,22 +573,29 @@ fn live(p: &V, a: &Watch, watch: bool) -> Result<()> {
     // A running watch can gain a model-backed mandate after startup.
     // Check the route and memory before its first collection, even if the
     // watcher started with just a price mandate and no model installed.
+    let mut previous = None;
     let mut reserve = None;
     let admission = |persist| -> Result<V> {
         if !watch {
             return Ok(V::Null);
         }
-        if reserve.is_none() {
-            analyst::validate_route(model(p)?, a.bedrock_region.as_deref())?;
+        let current = crate::team::refresh(p)?;
+        let route = json!([current["active_chat_model"], current["team_models"]]);
+        if previous.as_ref() != Some(&route) {
             let specs = analyst::models()?;
-            let spec = &specs[model(p)?];
-            reserve = Some(
-                (spec["backend"] == "llama-server")
-                    .then(|| analyst::model_reserve_bytes(spec))
-                    .transpose()?,
-            );
+            let mut peak = None;
+            for role in [Research, Planner, Verifier] {
+                let id = role.model(&current)?;
+                analyst::validate_route(id, a.bedrock_region.as_deref())?;
+                let spec = &specs[id];
+                if spec["backend"] == "llama-server" {
+                    peak = peak.max(Some(analyst::model_reserve_bytes(spec)?));
+                }
+            }
+            reserve = peak;
+            previous = Some(route);
         }
-        match reserve.flatten() {
+        match reserve {
             Some(bytes) => admission::check(bytes, specialist, persist),
             None => Ok(V::Null),
         }
@@ -804,6 +850,8 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
         let mut succeeded = false;
         let mut failed = false;
         let multi = sample.observations.len() > 1;
+        let refreshed = watch.then(|| crate::team::refresh(p)).transpose()?;
+        let p = refreshed.as_deref().unwrap_or(p);
         for mut observation in sample.observations {
             observation.finish();
             let plan = &observation.plan;
@@ -839,17 +887,19 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                     {
                         return crate::templates::agent::compare(plan, bundle, bps, now());
                     }
+                    let mut session = Session::Routed {
+                        profile: scoped,
+                        region: a.bedrock_region.as_deref(),
+                        slot: &mut manager,
+                    };
                     if plan.market_insights() {
                         let m = mandate
                             .as_ref()
                             .context("Run Market Insights with the saved mandate schedule")?;
                         let snapshot = &bundle["snapshot"];
                         let notify = watch && decisions::production(&a.strategy);
-                        let analyst = if notify && let Ok(id) = model(scoped) {
-                            if manager.is_none() {
-                                manager = Analyst::new(id, a.bedrock_region.as_deref()).ok();
-                            }
-                            manager.as_ref().ok_or("Review unavailable")
+                        let analyst = if notify && model(scoped).is_ok() {
+                            Ok(&mut session)
                         } else {
                             Err("Model required")
                         };
@@ -912,13 +962,9 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         if specialist {
                             cool_before_turn()?;
                         }
-                        if manager.is_none() {
-                            manager =
-                                Some(Analyst::new(model(scoped)?, a.bedrock_region.as_deref())?);
-                        }
                         let _active = Marker::start(scan_work(scoped, ScanPhase::Briefing)).ok();
                         crate::dashboard::save_briefing(
-                            manager.as_ref().unwrap(),
+                            session.analyst(Research)?,
                             m,
                             plan,
                             &bundle,
@@ -972,16 +1018,11 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                     {
                         scan.files = crate::files::for_scan(m)?;
                     }
-                    let analyst = match &manager {
-                        Some(existing) => existing,
-                        None => manager
-                            .insert(Analyst::new(model(scoped)?, a.bedrock_region.as_deref())?),
-                    };
                     let mut row = cycle(
                         &mut scan,
                         plan,
                         &a.strategy,
-                        analyst,
+                        &mut session,
                         specialist,
                         bundle,
                         Some(feed),

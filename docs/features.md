@@ -14,7 +14,7 @@ Run `./edgeforager dashboard` if the dashboard is not already running. Open [the
 
 ## Ask a question or schedule a project
 
-Open **Projects** in the sidebar. Each existing mandate appears as a project. Choose **New project** to create one with just a name. The command line and saved files still use `mandate`.
+Open **Projects** in the sidebar. Each existing mandate appears as a project. Choose **New project**, enter a title and select **Create project**. It starts paused with no inherited feeds. Open it to work with Mo or add instructions, feeds and files yourself. The command line and saved files still use `mandate`.
 
 ![Project chat with links to instructions, feeds, schedule and findings](screenshots/project-chat.png)
 
@@ -30,21 +30,28 @@ Choose **Latest run** to see the recorded questions, answer, rule checks, each r
 
 [Example plan](screenshots/project-workflow.png) · [Example run with two reviewers](screenshots/project-review.png) · [Mobile run](screenshots/project-review-mobile.png). The examples use a synthetic AMD project and sample data.
 
-### Ask or schedule in chat
+### Work with Mo inside a project
 
-- **Ask now.** In a project that tracks NVDA, type “What’s happening with NVIDIA right now?” and press Enter. Shift+Enter adds a line. Chat checks the latest snapshot of all saved project feeds, even with the schedule paused. It reuses a matching snapshot from chat or a scheduled run for up to 30 seconds. If none is fresh, it refreshes the full set through NVIDIA OpenShell. Change **Data feeds** to add a symbol.
-- **Check the answer.** The snapshot time tells you when EdgeForager collected the data. Individual quotes can be older. Check the observation times and warnings about delayed, stale or missing prices below the answer. Chat leaves schedules and alert baselines unchanged and sends no alerts.
-- **Follow up.** Choose **New chat** for a clean conversation or reopen a thread under **Recent chats**. The dashboard keeps conversations in the open page's memory. Reloading or closing it clears them. A managed local model may need time to load on the first question and stays warm for about two idle minutes. Bedrock asks for a region and confirmation before each message. AWS receives the question and context and may charge for inference.
-- **Schedule in chat.** Ask “Check NVIDIA every ten minutes and flag moves over 3%” or say “Can you schedule this for me?” after an answer. You can also choose **Schedule this** below an answer. Mo drafts the recurring task, suggests feeds and picks an interval if you omit it. Review the proposed public inputs, interval and shared hours in chat. The draft does not collect data or start any jobs.
-- **Pick days and times.** Try “Give me a market briefing every weekday at 8 am.” Mo selects Monday through Friday and 08:00 on the research machine’s clock. The draft shows its UTC offset and shared working hours. To change it, edit the name or instructions, toggle individual days, adjust a time, or choose **+ Time** for another run on the same days. Choose **Edit feeds** to change symbols, futures or market headlines. Check that these match the instructions you edited.
-- **Read a briefing.** With **Write a market briefing** checked, the model summarizes each scheduled snapshot using the same evidence as chat, including dated closes when markets are shut. **Findings** keeps the latest local summary and its sources. Briefings use public feeds only and send no alerts. Clear the checkbox for the usual alert checks.
-- **Confirm once.** **Schedule** adds an independent project without changing the original. If research is idle, the confirmation also identifies the other enabled projects that will start. Cancel to discard the draft. A manual pause or stop requires explicit approval to resume or restart. Choose a fixed interval of 1 to 1,440 minutes or up to 12 clock times on selected days. Times must fall inside shared hours. The start is included and the end is excluded. The clock follows the host’s local time through daylight saving changes. A skipped minute has no run and a repeated minute runs once.
-- **Edit through chat.** Say “Move my morning briefing to 9 am” or “Change my AMD watch to every five minutes.” Chat looks up the saved project locally, shows its current schedule and fills the card with the proposed change. If several projects match, pick one by name. **Save changes** updates that project in place and preserves its enabled or paused state. **Cancel** discards the draft. To move just one of several times, specify both times, as in “Move my briefing from 8 am to 9 am.”
-- **Adjust later.** Choose **View schedule** to pause the new project or change its frequency. **New project** creates a paused project. Built-in projects keep their fixed settings. Choose **Make a copy** to customize one.
+- **Describe the idea.** Try “Compare NVDA and QQQ. Flag a difference of two percentage points. Add the feeds and keep this paused.” Check the proposed instructions and symbols and choose **Save changes**. You can also write instructions yourself and accept the suggested feeds.
+- **Ask now.** Ask “What’s happening with NVIDIA right now?” Enter sends a message. Shift+Enter adds a line. For configured projects the host reuses a full matching public snapshot up to 30 seconds old, or refreshes it through OpenShell. A recent collection can still contain a dated close. Check the provider’s observation times below each answer.
+- **Try it once.** Ask “Test this rule once. Show the math. Would weekly checks make sense?” Mo can calculate on the current snapshot and point out missing evidence. This doesn’t run the scheduled review team, send alerts, access private files or establish historical performance.
+- **Schedule it.** Choose **Schedule this** after an answer or ask “Give me a market briefing every weekday at 8 am.” Mo drafts settings for the open project. Edit instructions, feeds, days and times before approval. The clock follows the research machine. The shared working window applies.
+- **Read a briefing.** With **Write a market briefing** selected, OpenClaw summarizes public readings in **Findings**. This mode skips independent review, private files and alerts.
+- **Review the impact.** Scheduling keeps the same project and its attachments. If the shared service needs to start, the card lists the other enabled projects affected. **Cancel** discards the proposal.
+- **Change a schedule.** Open the project and ask “Move the morning briefing to 9 am.” Check the revised card and save. Editing a paused project leaves it paused. To customize a fixed built-in plan, use **Make a copy**.
+- **Return to a conversation.** Use **Project overview** for a fresh question or choose a thread under **Project chats**. Threads stay in this tab’s memory. Reloading clears them.
 
-![Editable market briefing with Monday through Friday selected at 08:00](screenshots/chat-schedule.png)
+![Editable project schedule with weekdays selected](screenshots/chat-schedule.png)
 
-[See an existing schedule open for editing in chat](screenshots/chat-edit-schedule.png)
+[Edit a schedule in chat](screenshots/chat-edit-schedule.png) · [One-time test](screenshots/project-trial.png)
+
+### Choose the team’s models
+
+Open **Team** from the sidebar or click the model below the composer. The four OpenClaw roles share one model by default. Change the team default, or select an installed local model for project chat, planning, research or independent review. **Use default for all** removes overrides when you save. These settings apply across projects. A running check keeps its model choices through completion. The next check picks up the new choices.
+
+The host keeps model routing separate from agent instructions. With a shared model the worker can reuse the loaded server while isolating each agent’s inputs. Changing models between roles can increase run time. Bedrock remains an explicit setup choice with regional approval. Chat asks for confirmation before sending project context to AWS.
+
+![Shared team model and optional role overrides](screenshots/project-team.png)
 
 The watcher runs saved project settings during working hours while the host is awake. Closing the browser leaves the watcher running. Price alerts use fixed rules and provider-only projects save readings. Choose market feeds for analyst review. Check **Activity** for run status and **Findings** for results.
 
@@ -57,13 +64,13 @@ Select a project and open its settings.
 | [Instructions](screenshots/mandate-instructions.png) | Name the project and describe what the analyst should investigate. Review [suggested feeds](operations.md#plan-from-a-private-question) before saving any public terms. |
 | [Data feeds](collection.png) | Search the catalog, browse by topic or filter to **Data providers**. Open **Selected** to review your choices. Check the public request preview, then select **Save feeds**. |
 | [Private files](private-files.md) | Attach files to an eligible project for its scheduled analyst. Chat cannot open uploads. Only a managed local model can receive the saved finding summary in chat. |
-| Scan schedule | Switching projects highlights the saved preset, such as [10 minutes](screenshots/project-schedule.png). You can also enter exact intervals in seconds. **Save schedule** leaves pending feed edits untouched. |
+| Scan schedule | Switching projects highlights the saved preset, such as [weekdays at 09:00](screenshots/project-schedule.png). You can also enter exact intervals in seconds. **Save schedule** leaves pending feed edits untouched. |
 
 For the AMD example, choose **Stocks & ETFs**, enter `AMD` and add **Market benchmark**. Select QQQ, SPY, DIA or IWM. To include economic data, open **FRED** and [configure an action](screenshots/mandate-provider.png). Providers see public inputs, IP address and timing.
 
 For prediction markets, **Event prices** tracks Polymarket events alongside other feeds. **Price alerts** uses a dedicated Polymarket and Kalshi mandate. Open **How alerts work** to see the fixed thresholds. **Switch feeds** lets you edit a regular watch. Use **Reset** before saving to undo the switch.
 
-New projects start paused. You can [choose data providers](sources.md#schedule-a-provider) during creation. Check the schedule and feeds before choosing **Enable schedule**. Pausing or deleting a mandate preserves its saved findings.
+New projects start paused. Open **Data feeds** to [choose data providers](sources.md#schedule-a-provider). Check the schedule and feeds before choosing **Enable schedule**. Pausing or deleting a mandate preserves its saved findings.
 
 **Profile settings** contains working hours, alerts and [provider access](sources.md#choose-data-providers). These apply across mandates, as do the portfolio, model and history retention.
 

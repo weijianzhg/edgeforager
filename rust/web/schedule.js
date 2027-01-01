@@ -1,59 +1,17 @@
 "use strict";
 
-// The edit path is local and read-only until the user confirms a specific
-// revision. Never interpret a negated command as a new schedule.
-function scheduleEditRequest(text) {
-  const line = text.trim().replace(/\s+/g," ");
-  const command = /^(?:(?:can|could|would|will) you |please |i(?:'d| would) like to |i want to )*(move|reschedule|re-schedule|change|edit|modify|adjust|shift|update|switch|set|push|make)\b(?! up\b)/i.exec(line);
-  if (!command || /\b(?:another|create|copy|new (?:schedule|project|watch|briefing))\b/i.test(line)) return false;
-  if (/^(?:set|make|update)$/i.test(command[1]) && /^\s+(?:me|a|an)\b/i.test(line.slice(command[0].length))) return false;
-  if (/^(?:reschedule|re-schedule)$/i.test(command[1])) return true;
-  const rest = line.slice(command[0].length);
-  return /\b(?:schedule|briefing|digest|watch|reminder|frequency|interval|automation|recurring check)\b/i.test(rest) ||
-    /\b(?:to|for|at|every|each|on|instead)\b/i.test(rest) &&
-      /\b(?:\d{1,2}(?::\d\d|\s*[ap]\.?m\.?)|noon|midnight|minutes?|mins?|hours?|hourly|daily|weekdays?|weekends?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|\d+\s*[hm])\b/i.test(rest);
-}
-
-function scheduleEditContext(question, last) {
-  if (last?.choices?.length) {
-    const answer = question.toLowerCase().trim();
-    const ordinal = /^(?:the )?(first|second|third|fourth|fifth|\d+)(?: one)?[.!]?$/.exec(answer);
-    const position = ordinal && (/^\d+$/.test(ordinal[1]) ? Number(ordinal[1]) - 1 :
-      ["first","second","third","fourth","fifth"].indexOf(ordinal[1]));
-    const match = last.choices.find(m => m.name.toLowerCase() === answer) ||
-      (ordinal && last.choices[position]);
-    if (match) return {id:match.id,revision:match.revision,request:last.question};
-  }
-  const follow = /^(?:actually[, ]+)?(?:make it|move it|change it|use|instead|at|only on|every|weekdays|weekends|\d{1,2}(?::\d\d|\s*[ap]m))\b/i.test(question);
-  if (last?.plan && !last.project && !last.cancelled && follow && !last.plan.existing) return null;
-  if (last?.plan?.existing && !last.project && !last.cancelled && follow) {
-    const m = last.plan.existing;
-    return {id:m.id, revision:m.revision, follow:true, calendar:last.plan.settings.calendar};
-  }
-  if (last?.project && follow && !/^use\b/i.test(question)) return {id:last.project.id, revision:last.project.revision, follow:true};
-  if (!scheduleEditRequest(question)) return null;
-  return {context:last?.project?.id};
-}
-
-// Only the user's own words or a deliberate shortcut open a draft. Model
-// replies, findings and headlines cannot authorize recurring work.
-function scheduleRequest(text) {
-  const line = text.trim().replace(/\s+/g," ");
-  const blocked = /\b(?:do not|don't|don’t|never|stop|cancel|pause|delete|disable|unschedule|without)\b.{0,36}\b(?:move|reschedule|change|edit|update|schedul|monitor|watch|run|check|every)/i;
-  if (blocked.test(line)) return false;
-  if (scheduleEditRequest(line)) return true;
-  const command = /^(?:schedule|(?:please )?(?:monitor|track|watch|repeat|keep an eye on|alert me|notify me|remind me))\b/i;
-  const request = /\b(?:please|can you|could you|would you|i want (?:you )?to|let's|also) (?:please )?(?:schedule|monitor|track|watch|repeat|keep an eye on|alert me|notify me|remind me)\b/i;
-  if (command.test(line) || request.test(line)) return true;
-  if (/^(?:how (?:often|do|can)|why|does|do|is|are|when|explain|list)\b/i.test(line)) return false;
-  if (/^(?:what|who|where|which|how|did|has|was|were)\b/i.test(line) && !/\b(?:every|each|daily|weekly)\b/i.test(line)) return false;
-  const calendar = /\b(?:every|each|on)\s+(?:weekdays?|weekends?|mornings?|evenings?|nights?|mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu(?:rsday)?s?|fri(?:day)?s?|sat(?:urday)?s?|sun(?:day)?s?)\b|\b(?:weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|daily|weekly)\b.*\b(?:at|noon|midnight|\d{1,2}(?::\d\d|\s*[ap]m))\b/i;
-  const interval = /\b(?:every|each)\s+(?:(?:\d+|[a-z]+)\s*)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|seconds?|secs?)\b|\bevery\s+\d+\s*[mhd]\b|\bonce (?:a|an|per) (?:minute|hour|day)\b/i;
-  const recurring = /\b(?:check|run|track|watch|send|monitor|repeat|report|update|alert)\b.*\b(?:hourly|daily|weekly|regularly|periodically|automatically|on a recurring basis)\b/i;
-  const atTime = /\b(?:at\s+)?(?:\d{1,2}(?::\d\d)?\s*[ap]\.?m\.?|\d{1,2}:\d\d|noon|midnight)\b/i;
-  return calendar.test(line) || (atTime.test(line) && /\b(?:briefing|digest|reminder|send|give me|check|report|summary|weekdays?|weekends?|mon|tue|wed|thu|fri|sat|sun)\b/i.test(line)) || interval.test(line) || recurring.test(line)
-    || /\b(?:schedule (?:it|this|that|these)|on a schedule|keep (?:checking|watching|monitoring))\b/i.test(line)
-    || /\b(?:set up|create|start) (?:a |an )?(?:daily|hourly|recurring|schedule|automation|watch|monitor)\b/i.test(line);
+// Carry the editable card into a follow-up. Never forward provider
+// configuration, internal IDs, credentials, or a second project's state.
+function pendingChanges(plan) {
+  const s = plan.settings;
+  return {
+    name:plan.name, instructions:plan.question,
+    stocks:s.markets.includes("stocks") ? s.stocks : [],
+    commodities:s.markets.includes("commodities") ? s.commodities : [],
+    news:s.rss.includes("markets"), crypto:s.markets.includes("crypto"),
+    events:s.markets.includes("prediction-markets"), briefing:!!s.briefing,
+    ...(s.calendar ? {calendar:s.calendar} : s.interval % 60 ? {} : {minutes:s.interval/60})
+  };
 }
 
 function dayLabel(days) {
@@ -158,7 +116,38 @@ function repeatEditor(form, initial, hours, changed) {
   return {value, validate};
 }
 
+function scheduleToggleCard(turn, done) {
+  const {existing, toggle} = turn.plan;
+  const card = $("schedule-card").content.firstElementChild.cloneNode(true);
+  const header = card.querySelector("header"), impact = card.querySelector(".plan-impact");
+  const error = card.querySelector(".plan-error"), footer = card.querySelector("footer");
+  card.replaceChildren(header, impact, error, footer);
+  const action = toggle ? "Enable schedule" : "Pause schedule";
+  header.querySelector("strong").textContent = existing.name + " · " + scheduleLabel(existing.settings);
+  impact.textContent = toggle ? "Use the saved feeds when research is running during working hours. " + marketNames(existing) :
+    "Only this project will pause. A running check may finish.";
+  error.textContent = turn.error || "";
+  const save = footer.querySelector(".primary"), cancel = footer.querySelector("[type=button]");
+  save.textContent = turn.saving ? "Saving…" : action;
+  save.disabled = cancel.disabled = !!turn.saving;
+  cancel.onclick = () => { turn.cancelled = true; done(); };
+  card.onsubmit = async event => {
+    event.preventDefault();
+    if (turn.saving || turn.project || turn.cancelled) return;
+    turn.saving = save.disabled = cancel.disabled = true;
+    try {
+      turn.project = await request("/api/mandates", {action:"enable", id:existing.id, revision:existing.revision, enabled:toggle});
+      turn.answer = existing.name + (toggle ? " is enabled." : " is paused.");
+      turn.error = "";
+      try { showActivity(await update()); } catch { turn.error = "Refresh to see the saved change."; }
+    } catch (e) { turn.error = e.message; }
+    finally { turn.saving = false; done(); }
+  };
+  return card;
+}
+
 function scheduleDraftCard(turn, state, alerts, done) {
+  if (typeof turn.plan.toggle === "boolean") return scheduleToggleCard(turn, done);
   const plan = turn.plan;
   const card = $("schedule-card").content.firstElementChild.cloneNode(true);
   const find = selector => card.querySelector(selector);
@@ -167,14 +156,13 @@ function scheduleDraftCard(turn, state, alerts, done) {
   title.oninput = () => { plan.name = title.value; };
   minutes.value = plan.minutes;
   minutes.oninput = () => { plan.minutes = minutes.value; };
-  const s = plan.settings, existing = plan.existing;
+  const s = plan.settings, existing = plan.existing, activate = !!plan.activate;
   if (existing) {
-    find("header strong").textContent = "Edit schedule";
+    find("header strong").textContent = activate ? "Schedule this project" : "Review project changes";
+    title.readOnly = existing.id === "default";
     find(".plan-current").hidden = false;
-    find(".plan-current").textContent = "Currently · " + scheduleLabel(existing.settings) +
-      (existing.enabled ? "" : " · Paused");
+    find(".plan-current").textContent = existing.enabled ? "Currently · " + scheduleLabel(existing.settings) : "Currently paused";
     if (existing.id === "default") {
-      title.readOnly = true;
       find(".plan-task").readOnly = true;
     }
     // Legacy projects can have a custom interval in seconds.
@@ -187,9 +175,9 @@ function scheduleDraftCard(turn, state, alerts, done) {
   futures.value = s.markets.includes("commodities") ? s.commodities.join(", ") : "";
   news.checked = s.rss.includes("markets");
   briefing.checked = !!s.briefing;
-  if (existing && !existing.enabled) task.required = false;
+  if (!activate && !existing.enabled) task.required = false;
   const enabled = roster.filter(m => m.enabled);
-  const action = existing ? "update" : state?.mode === "paused" ? "resume" : state?.mode === "stopped" ? "restart" :
+  const action = !activate ? "update" : state?.mode === "paused" ? "resume" : state?.mode === "stopped" ? "restart" :
     state?.watching || state?.scheduled ? "add" : "start";
   const window = state?.hours.window || null;
   const submit = find(".primary"), cancel = find("footer button[type=button]");
@@ -212,17 +200,18 @@ function scheduleDraftCard(turn, state, alerts, done) {
       ...(s.hacker_news ? ["Hacker News"] : []), ...s.topics].filter(Boolean);
     find(".plan-feeds").textContent = feeds.join(" · ") || "No feeds";
     find(".plan-hours").textContent = "Working hours · " + scheduleHours(state?.hours);
-    const impact = [s.briefing ? "Findings keeps the latest briefing. No alerts are sent." :
+    const impact = [s.briefing ? "Public feeds only. Briefings skip private files and alerts." :
       alerts === "local" ? "Results stay local." : "Uses your profile’s alert settings."];
     if (existing) {
-      if (!existing.enabled) impact.push("This project will stay paused.");
+      if (activate) impact.push("Enables this project.");
+      else if (!existing.enabled) impact.push("This project will stay paused.");
       else if (state?.mode === "paused" || state?.mode === "stopped") impact.push("Research will stay " + state.mode + ".");
       if (existing.id === "default") impact.push("Edit the main project’s name and task in Instructions.");
     }
-    if (!existing && !s.calendar && window && !state.hours.open) impact.push("Checks resume at " + window.start + ".");
-    if (!existing && action !== "add" && enabled.length) impact.push("Also starts " + enabled.map(m => m.built_in ? m.alert_label : m.name).join(", ") + ".");
+    if (activate && !s.calendar && window && !state.hours.open) impact.push("Checks resume at " + window.start + ".");
+    if (activate && action !== "add" && enabled.length) impact.push("Also starts " + enabled.map(m => m.built_in ? m.alert_label : m.name).join(", ") + ".");
     find(".plan-impact").textContent = impact.join(" ");
-    const hasFeeds = s.markets.length || existing && s.plugins?.length;
+    const hasFeeds = s.markets.length || s.plugins?.length || (!activate && !existing.enabled && !s.rss.length);
     submit.disabled = !state || !!turn.saving || !editor.validate() || !hasFeeds;
     find(".plan-error").textContent = hasFeeds ? turn.error || "" : "Add a symbol or a futures contract.";
   }
@@ -241,8 +230,8 @@ function scheduleDraftCard(turn, state, alerts, done) {
       Math.round(minutes.valueAsNumber * 60);
     const news_interval = existing && existing.settings.news_interval !== existing.settings.interval ?
       existing.settings.news_interval : interval;
-    const operation = existing ? {action:"update", id:existing.id, revision:existing.revision} :
-      {action:"create", from:plan.from, revision:plan.revision, active:enabled.map(m => m.revision)};
+    const operation = {action:activate ? "activate" : "update", id:existing.id, revision:existing.revision};
+    if (activate) operation.active = enabled.map(m => m.revision);
     turn.saving = true;
     for (const el of card.elements) el.disabled = true;
     submit.textContent = "Saving…";
@@ -253,9 +242,9 @@ function scheduleDraftCard(turn, state, alerts, done) {
       }, 30000);
       turn.project = result.project;
       turn.error = result.error;
-      turn.answer = result.error || ((existing ? "Updated “" : "Scheduled “") + result.project.name +
-        "” · " + scheduleLabel(result.project.settings) + " · " + scheduleHours(state.hours) +
-        (result.project.enabled ? "." : ". This project is still paused."));
+      turn.answer = result.error || ((activate ? "Scheduled “" : "Updated “") + result.project.name +
+        (result.project.enabled ? "” · " + scheduleLabel(result.project.settings) + " · " + scheduleHours(state.hours) + "." :
+          "”. This project is still paused."));
       // The write already succeeded. A refresh failure must not offer a second submit.
       try { showActivity(await update()); } catch { turn.error = "Refresh to see this project."; }
     } catch (e) {

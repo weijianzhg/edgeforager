@@ -1,6 +1,6 @@
 "use strict";
 
-// Both the new-mandate dialog and Settings use the same connector catalogue.
+// Data providers are configured inside a project.
 // Edits stay local until the enclosing mandate is explicitly saved.
 function feedCatalog({ $, request, preset, changed }) {
   const paths = {
@@ -55,7 +55,7 @@ function feedCatalog({ $, request, preset, changed }) {
       group: id === "commodities" || id === "reference" ? "Commodities" : feed.parentNode.dataset.category,
       hint: feed.querySelector("small")?.textContent || (box.name === "rss" ? "News feed" : "Public topics")};
   });
-  let providers = [], plugins = [], draft = [], limit, issue = "";
+  let providers = [], plugins = [], limit, issue = "";
   const providerName = id => providers.find(p => p.id === id)?.name || id;
   const describe = p => [human(p.action), ...Object.entries(p.params).map(([k,v]) =>
     human(k) + " = " + (Array.isArray(v) ? v.join(", ") : v))].join(" · ");
@@ -126,9 +126,9 @@ function feedCatalog({ $, request, preset, changed }) {
     const value = match?.[1].replace(/[()']/g,"");
     return value && value !== "None" ? value : "";
   }
-  function editAction(provider, creating, existing) {
-    const list = creating ? draft : plugins;
-    const done = creating ? drawNew : changed;
+  function editAction(provider, existing) {
+    const list = plugins;
+
     let action, params;
     edit(provider.name, existing, () => {
       const values = {};
@@ -154,12 +154,12 @@ function feedCatalog({ $, request, preset, changed }) {
         error.textContent = "Choose up to " + limit + " actions per project.";
         return false;
       }
-      if (!creating && !standard()) return false;
+      if (!standard()) return false;
       if (existing) list[list.indexOf(existing)] = result;
       else list.push(result);
-      done();
+      changed();
       return true;
-    }, () => { list.splice(list.indexOf(existing), 1); done(); });
+    }, () => { list.splice(list.indexOf(existing), 1); changed(); });
     const actions = node("div", "", "action-options");
     params = node("div");
     const note = node("p");
@@ -169,12 +169,12 @@ function feedCatalog({ $, request, preset, changed }) {
       const links = node("div","","action-options");
       for (const p of saved) {
         const b = button(describe(p), () => {
-          if (p !== existing) editAction(provider, creating, p);
+          if (p !== existing) editAction(provider, p);
         });
         b.setAttribute("aria-pressed",String(p === existing));
         links.append(b);
       }
-      if (existing) links.append(button("+ Add another", () => editAction(provider,creating)));
+      if (existing) links.append(button("+ Add another", () => editAction(provider)));
       fields.append(links);
     }
     fields.append(node("p",existing ? "Edit this action or remove it from the project." :
@@ -233,37 +233,37 @@ function feedCatalog({ $, request, preset, changed }) {
     select(provider.actions.find(a => a.id === existing?.action) || provider.actions[0]);
     if (!dialog.open) dialog.showModal();
   }
-  function picked(container, list, creating) {
+  function picked(container, list) {
     container.replaceChildren();
     function row(item, description, click) {
       const b = button("", click, "chosen");
       b.append(icon(item.group),node("span", item.name),node("small",description));
       container.append(b);
     }
-    if (!creating) for (const item of native) {
+    for (const item of native) {
       if (item.box.checked && !item.box.disabled) row(item, item.hint, () => editNative(item));
     }
     for (const p of list) {
       const provider = providers.find(item => item.id === p.provider);
-      if (provider) row(provider, describe(p), () => editAction(provider, creating, p));
+      if (provider) row(provider, describe(p), () => editAction(provider, p));
       else container.append(button("Remove " + p.provider + " · " + describe(p), () => {
         list.splice(list.indexOf(p),1);
-        if (creating) drawNew(); else changed();
+        changed();
       }));
     }
     return container.childElementCount;
   }
-  function gallery(host, creating) {
+  function gallery(host) {
     const search = node("input"), bar = node("div","","catalog-bar"), filters = node("div","","catalog-tabs"),
       chips = node("div","","catalog-categories"), cards = node("div","","catalog-grid"), info = node("small","","catalog-info");
-    let mode = creating ? "MCP" : "All", category = "All topics", max = 12;
+    let mode = "All", category = "All topics", max = 12;
     search.type = "search";
     search.placeholder = "Search feeds and actions";
     search.setAttribute("aria-label",search.placeholder);
     search.onkeydown = e => { if (e.key === "Enter") e.preventDefault(); };
     search.oninput = () => { max = 12; draw(); };
     const more = button("Show more", () => { max += 12; draw(); }, "show-more");
-    for (const key of creating ? ["MCP","Selected"] : ["All","MCP","Selected"]) {
+    for (const key of ["All","MCP","Selected"]) {
       const b = button(key, () => { mode = key; reset(); });
       b.value = key;
       filters.append(b);
@@ -279,18 +279,16 @@ function feedCatalog({ $, request, preset, changed }) {
       category = "All topics"; search.value = ""; max = 12; draw();
     }
     function draw() {
-      const list = creating ? draft : preset.checked ? [] : plugins;
-      const count = picked(creating ? $("new-actions") : $("chosen-feeds"),list,creating);
-      if (!creating) {
-        $("selected-count").textContent = count;
-        if (!count) $("chosen-feeds").append(node("small","Select a feed to get started."));
-      }
+      const list = preset.checked ? [] : plugins;
+      const count = picked($("chosen-feeds"), list);
+      $("selected-count").textContent = count;
+      if (!count) $("chosen-feeds").append(node("small","Select a feed to get started."));
       for (const b of filters.children) {
         b.setAttribute("aria-pressed", String(mode === b.value));
         b.textContent = {All:"All feeds", MCP:"Data providers", Selected:"Selected (" + count + ")"}[b.value];
       }
       for (const b of chips.children) b.setAttribute("aria-pressed", String(category === b.value));
-      const items = (creating || mode === "MCP" ? [] : native).concat(providers);
+      const items = (mode === "MCP" ? [] : native).concat(providers);
       const rank = item => highlights.includes(item.id) ? highlights.indexOf(item.id) : highlights.length;
       const term = search.value.trim().toLowerCase();
       const prev = cards.contains(document.activeElement) ? document.activeElement.value : null;
@@ -306,7 +304,7 @@ function feedCatalog({ $, request, preset, changed }) {
           [...item.feed.querySelectorAll("input")].map(el => el.value).join(" ");
         if (![item.name,item.id,item.group,item.hint,detail].join(" ").toLowerCase().includes(term)) continue;
         if (++total > max) continue;
-        const b = button("", () => mcp ? editAction(item,creating,selected[0]) :
+        const b = button("", () => mcp ? editAction(item,selected[0]) :
           editNative(item),"catalog-card");
         b.value = item.id;
         b.setAttribute("aria-pressed",String(!!active));
@@ -326,20 +324,9 @@ function feedCatalog({ $, request, preset, changed }) {
         "No matching feeds. Try another search or category.");
       info.hidden = !info.textContent;
     }
-    return {draw, reset() { mode = creating ? "MCP" : "All"; reset(); }};
+    return {draw, reset() { mode = "All"; reset(); }};
   }
-  const main = gallery($("gallery"),false), chooser = gallery($("choose-gallery"),true);
-  function drawNew() {
-    chooser.draw();
-    const suggest = $("mandate-create").elements.suggest;
-    suggest.disabled = draft.length > 0;
-    suggest.closest("label").hidden = suggest.disabled;
-    if (draft.length) $("copy-source").textContent = "Starts paused with these providers only. Add markets or adjust the schedule before enabling.";
-    else $("copy-source").textContent = copyNote;
-  }
-  let copyNote;
-  $("choose-providers").onclick = () => { chooser.reset(); $("choose-dialog").showModal(); };
-  $("choose-done").onclick = () => $("choose-dialog").close();
+  const main = gallery($("gallery"));
   let refreshVersion = 0;
   async function refresh() {
     const version = ++refreshVersion;
@@ -356,11 +343,10 @@ function feedCatalog({ $, request, preset, changed }) {
       issue = "Data providers unavailable. " + e.message;
     }
     main.draw();
-    chooser.draw();
   }
   refresh();
   window.addEventListener("focus", refresh);
-  return { render:main.draw, actions:() => plugins, newActions:() => draft, providerName, publicInputs,
+  return { render:main.draw, actions:() => plugins, providerName, publicInputs,
     load(saved) { plugins = structuredClone(saved); main.reset(); },
-    resetNew() { draft = []; copyNote = $("copy-source").textContent; drawNew(); } };
+  };
 }

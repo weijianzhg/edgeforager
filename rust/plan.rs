@@ -260,13 +260,23 @@ impl Settings {
         s.validate()?;
         Ok(s)
     }
+    pub(crate) fn unconfigured(&self) -> bool {
+        self.markets.is_empty() && self.plugins.is_empty()
+    }
+
     pub fn validate(&self) -> Result<()> {
+        self.validate_project(false)
+    }
+
+    // A paused project may be saved before the user chooses any data.
+    // Executable plans always go through strict validation.
+    pub(crate) fn validate_project(&self, paused: bool) -> Result<()> {
         if let Some(calendar) = &self.calendar {
             calendar.validate()?;
         }
         ensure!(
             list(&self.markets, 4, |s| MARKETS.iter().any(|m| s == m.0))
-                && (!self.markets.is_empty() || !self.plugins.is_empty()),
+                && (paused || !self.unconfigured()),
             "Choose at least one distinct market or provider"
         );
         ensure!(

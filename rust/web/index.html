@@ -21,6 +21,7 @@
     <script defer src="/schedule.js"></script>
     <script defer src="/workflow.js"></script>
     <script defer src="/projects.js"></script>
+    <script defer src="/team.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body data-cli="{{CLI}}">
@@ -37,22 +38,25 @@
       <symbol id="i-doc" viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10zM13 3v7h7M8 13h8M8 17h5"/></symbol>
       <symbol id="i-data" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 1 16 0 8 3 0 1 1-16 0M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></symbol>
       <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M15 5a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></symbol>
       <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"/></symbol>
     </svg>
     <button id="menu-shade" hidden aria-label="Close navigation"></button>
     <aside id="sidebar" aria-label="Workspace">
       <a class="brand" href="#/projects"><img src="/logo.svg" alt="EdgeForager" width="168" /></a>
-      <button id="new-chat"><svg class="icon" aria-hidden="true"><use href="#i-compose"/></svg>New chat</button>
       <nav aria-label="Main">
+        <button data-view="projects"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Projects</button>
         <button data-view="findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="count"></span></button>
         <button data-view="system"><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>Activity</button>
+        <button data-view="team"><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg>Team</button>
       </nav>
       <div id="sidebar-scroll">
-        <div class="side-heading">Projects <button id="mandate-new" disabled title="New project" aria-label="New project"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New project</button></div>
+        <div class="side-heading">My projects <button id="mandate-new" disabled aria-label="New project"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New project</button></div>
         <input type="search" id="mandate-search" hidden aria-label="Find a project" placeholder="Find a project" />
         <div id="mandate-list" role="group" aria-label="Select a project"></div>
         <div id="recents" hidden>
-          <div class="side-heading">Recent chats <small>This tab</small></div>
+          <div class="side-heading">Project chats <small>This tab</small></div>
           <div id="chat-list"></div>
         </div>
       </div>
@@ -68,6 +72,7 @@
     <div id="workspace">
       <div id="workspace-bar">
         <button id="menu-open" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+        <a id="all-projects" href="#/projects" hidden>Projects</a>
         <span id="page-title"></span>
         <button id="workflow-open" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>Workflow</button>
         <a id="project-schedule" href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule</a>
@@ -115,16 +120,37 @@
           <a href="#/reports">Saved reports</a>
           <span id="markets"></span>
         </div>
-        <section id="projects" aria-label="Project chat" hidden>
+        <section id="projects" aria-label="Projects" hidden>
+          <div class="library-heading">
+            <div><h1>Projects</h1><p>Start with a title. Add instructions, files and a schedule when you’re ready.</p></div>
+            <button id="library-new" class="primary" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New project</button>
+          </div>
+          <div id="project-list"></div>
+        </section>
+        <section id="project" aria-label="Project workspace" hidden>
           <div id="chat-intro">
             <img src="/mo-solo.png" alt="" width="64" height="64" />
             <div><div id="project-type"></div><h1 id="project-name"></h1></div>
           </div>
+          <div id="project-info">
+            <a id="project-instructions" href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg><span id="project-question"></span></a>
+            <button id="workflow-preview" aria-haspopup="dialog">
+              <svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>
+              <span><strong id="workflow-path"></strong><small id="workflow-status"></small></span>
+              <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+            </button>
+            <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span id="project-file-count">For scheduled research</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-frequency"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/findings" id="project-findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="project-result"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+          </div>
+          <button id="project-overview" hidden>← Project overview</button>
           <div id="conversation" role="log" aria-label="Messages"></div>
+          <label for="question" id="chat-heading">Ask in this project</label>
           <form id="composer">
             <textarea id="question" rows="2" maxlength="4096" required aria-label="Ask a question" placeholder="Ask a question or describe a recurring check…" disabled></textarea>
             <div class="compose-actions">
-              <span id="chat-model">Checking model…</span>
+              <a id="chat-model" href="#/team" title="View team models">Checking model…</a>
               <button type="button" id="schedule-question" hidden><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule this</button>
               <button id="send" aria-label="Send message" title="Send (Enter)" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
             </div>
@@ -150,7 +176,7 @@
           </template>
           <template id="schedule-card">
             <form class="schedule-card">
-              <header><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><strong>New scheduled project</strong></header>
+              <header><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><strong>Project schedule</strong></header>
               <div class="plan-current" hidden></div>
               <label class="plan-field">Name<input name="title" aria-label="Schedule name" required maxlength="80"></label>
               <label class="plan-field">Instructions<textarea class="plan-task" name="task" rows="2" required maxlength="4096"></textarea></label>
@@ -169,21 +195,9 @@
               <footer><button type="button">Cancel</button><button class="primary">Schedule</button></footer>
             </form>
           </template>
-          <div id="project-info">
-            <a id="project-instructions" href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg><span id="project-question"></span></a>
-            <button id="workflow-preview" aria-haspopup="dialog">
-              <svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>
-              <span><strong id="workflow-path"></strong><small id="workflow-status"></small></span>
-              <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
-            </button>
-            <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span id="project-file-count">For scheduled research</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-            <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-frequency"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-            <a href="#/findings" id="project-findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="project-result"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-          </div>
         </section>
         <div id="mandate-panel" hidden>
-          <a href="#/projects" class="report-link">← Back to chat</a>
+          <a href="#/project" class="report-link">← Back to project</a>
           <h2 id="mandate-target"></h2>
           <p id="built-in-note" hidden>Built-in projects have fixed settings. Make a copy to customize them.</p>
         </div>
@@ -222,15 +236,8 @@
         <dialog id="new-mandate">
           <form id="mandate-create">
             <h2>New project</h2>
-            <label>Name<input name="title" maxlength="80" required placeholder="e.g. Energy and weather" /></label>
-            <label>Private instructions (optional)<textarea name="question" placeholder="What should Mo investigate? When should you be alerted?" rows="3" maxlength="4096"></textarea></label>
-            <details id="new-feeds"><summary>Data feeds for chat and scheduled runs</summary>
-            <label class="check"><input type="checkbox" name="suggest" checked />Start with feeds suggested by this question</label>
-            <button type="button" id="choose-providers">+ Choose data providers</button>
-            <div id="new-actions"></div>
+            <label>Project title<input name="title" maxlength="80" required autofocus placeholder="e.g. NVIDIA vs. the Nasdaq" /></label>
             <p id="copy-source"></p>
-            </details>
-            <p>You can add private files to research projects after creation. Schedules start paused.</p>
             <p role="alert" id="create-error"></p>
             <footer><button type="button" id="create-cancel">Cancel</button>
             <button class="primary">Create project</button></footer>
@@ -299,6 +306,48 @@
           <p id="file-status" role="status"></p>
           <p id="file-limits" hidden>CSV, TSV, Excel (.xlsx), JSON, JSONL, text, Markdown, PDF, PNG or JPEG · 10 MiB per file · 64 files and 40 MiB per mandate.
             Scans require a managed local model. PDFs and images also require the offline document image.</p>
+        </section>
+        <section id="team" hidden aria-labelledby="team-title">
+          <h1 id="team-title">Your OpenClaw team</h1>
+          <p>Choose one model for all projects. You can give individual roles a different model below.</p>
+          <form id="team-form" autocomplete="off" hidden>
+            <label class="team-default">
+              <span>Team default<small id="team-route"></small></span>
+              <select id="team-default" aria-label="Team default" required></select>
+            </label>
+            <div class="line">
+              <h2>How the team works</h2>
+              <button type="button" id="team-inherit" hidden>Use default for all</button>
+            </div>
+            <label>
+              <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>
+              <span>Project chat<small>Mo helps you test an idea and drafts changes for your approval.</small></span>
+              <select id="team-chat" aria-label="Project chat model"></select>
+            </label>
+            <label>
+              <svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>
+              <span>Planner<small>Turns your instructions into questions for independent review.</small></span>
+              <select id="team-planner" aria-label="Planner model"></select>
+            </label>
+            <label>
+              <svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>
+              <span>Researcher<small>Investigates the evidence and explains what could challenge the conclusion.</small></span>
+              <select id="team-research" aria-label="Research model"></select>
+            </label>
+            <label>
+              <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>
+              <span>Reviewers<small>Check the research against the evidence and flag unsupported claims.</small></span>
+              <select id="team-verifier" aria-label="Reviewer model"></select>
+            </label>
+            <small>Each project’s Workflow shows which roles it uses. Rule-based checks run without a model.</small>
+            <footer>
+              <small id="team-dirty"></small>
+              <button type="button" id="team-discard" hidden>Discard</button>
+              <button id="team-save" class="primary" disabled>Save changes</button>
+            </footer>
+          </form>
+          <p id="team-status" role="status"></p>
+          <button id="team-retry" hidden>Reload team</button>
         </section>
         <section id="hours" hidden>
           <h2>Working hours</h2>
@@ -545,11 +594,6 @@
             <div id="v-result" aria-live="polite"></div>
           </details>
         </dialog>
-        <dialog id="choose-dialog" aria-labelledby="choose-title">
-          <div class="line"><h2 id="choose-title">Data providers</h2><button type="button" id="choose-done">Done</button></div>
-          <p>Choose public data to collect each scan. You can also add market feeds after creating the project.</p>
-          <div id="choose-gallery"></div>
-        </dialog>
         <dialog id="feed-dialog" aria-labelledby="feed-title">
           <form id="feed-editor">
             <div class="line"><h2 id="feed-title"></h2><button type="button" aria-label="Close" id="feed-close">×</button></div>
@@ -746,6 +790,10 @@
               </label>
               <div class="line">
                 <small id="private-hint"></small><button class="primary">Save instructions</button>
+              </div>
+              <div id="first-feeds" hidden>
+                <div><b>Suggested public data</b><p id="first-sources"></p></div>
+                <button type="button" class="primary" id="save-first-feeds">Save instructions and feeds</button>
               </div>
             </fieldset>
           </form>

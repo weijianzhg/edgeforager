@@ -201,7 +201,7 @@ function alertPanel() {
     }
   };
 }
-let runHealth = {}, roster = [], lastChecks = {}, selected, currentModel, hasProfile, needsModel, telegramState, savingMandate = false;
+let runHealth = {}, roster = [], lastChecks = {}, selected, currentModel, researchModel, hasProfile, needsModel, telegramState, savingMandate = false;
 const showAlerts = alertPanel();
 document.addEventListener("click", async (event) => {
   const copy = event.target.closest(".copy-command");
@@ -229,14 +229,14 @@ function hostedCommands() {
   const out = $("aws-commands");
   out.replaceChildren();
   const region = $("aws-region").value.trim();
-  if (!hosted || !/^[a-z0-9-]+$/.test(currentModel)) return;
+  if (!hosted || !/^[a-z0-9-]+$/.test(researchModel)) return;
   if (!/^(?!cn-)[a-z]{2}-[a-z]+-[1-9][0-9]?$/.test(region)) {
     out.textContent = "Enter your AWS region to see the probe and scan commands.";
     return;
   }
   const scan = roster.some(m => m.enabled && m.settings.extras.includes("market-insights"))
-    ? "watch --cycles 1" : "run --live --model " + currentModel;
-  out.append(commandButton("Test model", "models probe " + currentModel + " --bedrock-region " + region),
+    ? "watch --cycles 1" : "run --live --model " + researchModel;
+  out.append(commandButton("Test model", "models probe " + researchModel + " --bedrock-region " + region),
     commandButton("Run one scan", scan + " --bedrock-region " + region));
 }
 $("aws-region").oninput = hostedCommands;
@@ -316,11 +316,11 @@ function firstRun(data) {
   cmds.replaceChildren();
   if (!preview) cmds.append(commandButton(quotes.length ? "Refresh quotes" : "Get quotes", "collect"));
   if (needsModel) cmds.append(commandButton("Choose model", "setup"));
-  if (currentModel && !hosted) cmds.append(commandButton("Run one scan", "run --live"));
-  $("command-note").hidden = Boolean(preview && !currentModel);
+  if (researchModel && !hosted) cmds.append(commandButton("Run one scan", "run --live"));
+  $("command-note").hidden = Boolean(preview && !researchModel);
   $("aws-guide").hidden = !hosted;
-  $("aws-model").textContent = data.models.find(m => m.id === currentModel)?.name || "";
-  $("global-warning").hidden = currentModel !== "bedrock-ergo";
+  $("aws-model").textContent = data.models.find(m => m.id === researchModel)?.name || "";
+  $("global-warning").hidden = researchModel !== "bedrock-ergo";
   hostedCommands();
 }
 function renderCards(cards, html) {
@@ -416,6 +416,7 @@ findingMandate.onchange = () => loadFindings();
 $("finding-prev").onclick = () => loadFindings(findingPage - 1);
 $("finding-next").onclick = () => loadFindings(findingPage + 1);
 const projects = projectWorkspace();
+const team = teamPanel();
 function showTab(name) {
   if (!name) name = hasProfile === false ? "findings" : "projects";
   const [page, reportId] = name.split("/");
@@ -432,6 +433,7 @@ function showTab(name) {
     history.replaceState(null, "", "#/findings");
     validation.open();
   } else if ($("validation").open) $("validation").close();
+  if (name === "team") team.load();
   showAlerts(name === "alerts");
   if (name === "files" || previousPage === "files") {
     showPrivateFiles(name === "files" && hasProfile ? selected : null);
@@ -483,7 +485,7 @@ function draftChanged() {
     privateForm.elements.mandate.value !== selected.question || $("dirty").textContent || $("schedule-dirty").textContent);
 }
 window.addEventListener("beforeunload", e => {
-  if (!draftChanged()) return;
+  if (!draftChanged() && !team.changed()) return;
   e.preventDefault();
   e.returnValue = true;
 });
@@ -546,7 +548,7 @@ function renderAlertMandates() {
       }
       const note = document.createElement("small");
       const stats = runHealth[m.id]?.market_insights;
-      note.textContent = m.enabled && !currentModel ? "Choose a chat model to review Market Insights." :
+      note.textContent = m.enabled && !researchModel ? "Choose a research model in Team to review Market Insights." :
         runHealth[m.id]?.attention?.unavailable ? "Model review unavailable · new alerts withheld" :
         marketTelegram && stats?.sent != null
         ? stats.received + " markets · " + stats.new + " new alerts · " + stats.sent + " messages sent"
@@ -621,9 +623,10 @@ function drawMandates() {
     if (focusId === m.id) button.focus({preventScroll:true});
   }
   projects.refresh();
-  $("mandate-new").disabled = !hasProfile;
+  $("library-new").disabled = $("mandate-new").disabled = !hasProfile;
   $("mandate-toggle").disabled = !hasProfile;
-  $("mandate-toggle").textContent = selected.enabled ? "Pause schedule" : selected.question.trim() ? "Enable schedule" : "Add instructions";
+  $("mandate-toggle").textContent = selected.enabled ? "Pause schedule" : !selected.question.trim() ? "Add instructions" :
+    !selected.settings.markets.length && !selected.settings.plugins?.length ? "Add data feeds" : "Enable schedule";
   $("mandate-delete").hidden = selected?.id === "default" || !!selected?.built_in;
   $("mandate-copy").hidden = !selected?.built_in;
   renderAlertMandates();
@@ -689,49 +692,46 @@ async function changeMandate(action, fields = {}, scheduleOnly = false) {
     return result;
   } finally { savingMandate = false; }
 }
-$("mandate-new").onclick = () => {
+function newProject(template) {
   if (draftChanged()) return message("Save or reset your changes before creating a project.", true);
-  $("mandate-create").reset();
-  // A new task should not inherit a built-in price alert's fixed rules.
-  const source = selected.built_in ? roster[0] : selected;
-  $("mandate-create").dataset.source = source.id;
-  $("mandate-create").dataset.revision = source.revision;
-  $("new-feeds").open = false;
-  $("mandate-create").dataset.next = "projects";
-  $("copy-source").textContent = "Starts paused. If no market is identified or suggestions are off, the draft copies feeds from " + source.name + ". Review before chatting or enabling the schedule.";
-  feeds.resetNew();
+  const form = $("mandate-create"), source = template || roster[0];
+  form.reset();
+  form.elements.namedItem("title").value = template ? (template.name.slice(0,75) + " copy") : "";
+  $("copy-source").textContent = template ?
+    "Start paused with the instructions and feeds from " + template.name + "." :
+    "You can add instructions and data feeds inside the project. Nothing runs until you enable a schedule.";
   $("create-error").textContent = "";
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const title = form.elements.namedItem("title").value.trim();
+    if (!title) { $("create-error").textContent = "Enter a project title."; return; }
+    const submit = form.querySelector(".primary");
+    submit.disabled = true;
+    try {
+      const project = await changeMandate("create", {from:source.id, revision:source.revision,
+        name:title, question:template?.question || "", blank:!template});
+      $("new-mandate").close();
+      projects.open(project);
+      await update();
+    } catch (err) {
+      if ($("new-mandate").open) $("create-error").textContent = err.message;
+      else message(err.message, true);
+    } finally { submit.disabled = false; }
+  };
   $("new-mandate").showModal();
-};
-$("mandate-copy").onclick = () => {
-  if (!selected.built_in) return;
-  $("mandate-new").click();
-  if (!$("new-mandate").open) return;
-  const fields = $("mandate-create").elements;
-  $("mandate-create").dataset.source = selected.id;
-  $("mandate-create").dataset.revision = selected.revision;
-  fields.namedItem("title").value = selected.name + " copy";
-  fields.question.value = selected.question;
-  fields.suggest.checked = false;
-  $("copy-source").textContent = "This copy starts paused with the same feeds and schedule. You can edit it independently.";
-};
+}
+$("library-new").onclick = $("mandate-new").onclick = () => newProject();
+$("mandate-copy").onclick = () => { if (selected.built_in) newProject(selected); };
 $("create-cancel").onclick = () => $("new-mandate").close();
-$("mandate-create").onsubmit = async (e) => {
-  e.preventDefault();
-  const data = new FormData(e.currentTarget);
-  const {source, revision, next} = e.currentTarget.dataset;
-  try {
-    await changeMandate("create", {from: source, revision, name: data.get("title"), question: data.get("question"), suggest_feeds: data.has("suggest"), plugins: feeds.newActions()});
-    $("new-mandate").close();
-    location.hash = "/" + next;
-  } catch (err) { $("create-error").textContent = err.message; return; }
-  try { await update(); } catch (err) { message(err.message, true); }
-};
 $("mandate-toggle").onclick = async () => {
   if (draftChanged()) return message("Save or reset your changes before changing the schedule status.", true);
   if (!selected.enabled && !selected.question.trim()) {
     location.hash = "/private";
     requestAnimationFrame(() => privateForm.elements.mandate.focus());
+    return;
+  }
+  if (!selected.enabled && !selected.settings.markets.length && !selected.settings.plugins?.length) {
+    location.hash = "/collection";
     return;
   }
   if (!selected.enabled && !confirm("Enable " + selected.name + " with these public feeds?\n" + marketNames(selected) + "\nReview Data feeds first if you need to change the requests.")) return;
@@ -840,6 +840,10 @@ function preview() {
     JSON.stringify(original[k]) !== JSON.stringify(settings[k])));
   const out = $("preview");
   clearTimeout(previewTimer);
+  if (!settings.markets.length && !settings.plugins?.length) {
+    out.textContent = "Choose a market or a data provider for this project.";
+    return;
+  }
   previewTimer = setTimeout(async () => {
     try {
       const { plan: p } = await request("/api/preview", { settings });
@@ -928,6 +932,7 @@ function planEvidence(retry = false) {
     draft = JSON.stringify([selected?.id, question, settings]);
   if (draft === lastDraft && retry !== true) return;
   lastDraft = draft;
+  $("first-feeds").hidden = true;
   const version = ++evidenceVersion, out = $("evidence-plan"), apply = $("apply-evidence");
   apply.disabled = true;
   clearTimeout(evidenceTimer);
@@ -959,6 +964,25 @@ function planEvidence(retry = false) {
         out.append(again);
       }
       else if (result.semantic) row(out, "Local model", "Check suggested symbols and missing sources before use.", "div");
+      if (selected && !selected.enabled && !selected.settings.markets.length &&
+          !selected.settings.plugins?.length && result.changed && result.settings.markets.length &&
+          !result.pending && !result.settings.plugins?.length && !result.settings.topics.length) {
+        const proposed = result.settings;
+        const sources = [marketNames({settings:proposed}), ...proposed.rss.map(id => feedName(id) || id),
+          ...proposed.extras.filter(id => id !== "tech-index").map(id => feedName(id) || id),
+          proposed.hacker_news ? "Hacker News" : ""].filter(Boolean);
+        $("first-sources").textContent = sources.join(" · ");
+        $("first-feeds").hidden = false;
+        $("save-first-feeds").onclick = async () => {
+          if (!privateForm.reportValidity() || version !== evidenceVersion || savingMandate) return;
+          if (draft !== JSON.stringify([selected?.id, privateForm.elements.mandate.value.trim(), current()])) return planEvidence();
+          try {
+            const saved = await changeMandate("configure", {name:titleField.value, question, settings:proposed});
+            projects.open(saved);
+            await update();
+          } catch (err) { message(err.message, true); }
+        };
+      }
       apply.disabled = !result.changed;
       apply.onclick = () => {
         if (draft !== JSON.stringify([selected?.id, privateForm.elements.mandate.value.trim(), current()])) return planEvidence();
@@ -1069,13 +1093,14 @@ function motion(state) {
 async function update() {
   const data = await request("/api/summary");
   currentModel = data.model;
+  researchModel = data.research_model;
   hasProfile = data.activity.research.configured;
   if (!location.hash && (!hasProfile || data.activity.preview) && document.body.dataset.page !== "findings") showTab("findings");
   projects.model(data.models.find(m => m.id === currentModel), data.alerts);
   document.body.dataset.configured = String(hasProfile);
   // A missing Insights model must not block independent price checks.
   const independent = data.mandates.filter(m => !m.settings.extras.includes("market-insights"));
-  needsModel = hasProfile && !currentModel && !movesOnly({ ...data, mandates: independent });
+  needsModel = hasProfile && !researchModel && !movesOnly({ ...data, mandates: independent });
   if (!savingMandate) {
     marketTelegram = !!data.market_telegram;
     roster = data.mandates;
@@ -1086,12 +1111,12 @@ async function update() {
     if (!selected || (!draftChanged() && selected.revision !== match.revision)) chooseMandate(match);
     else drawMandates();
     const setup = document.body.dataset.cli + " setup";
-    $("private-hint").textContent = currentModel ? "Model · " + currentModel :
+    $("private-hint").textContent = researchModel ? "Research model · " + researchModel :
       hasProfile ? "Polymarket and Kalshi price alerts run without a model. Market Insights needs a model. Use " + setup + " to add one." :
       "Create a profile with " + setup + " first.";
   }
   revision = data.activity.revision;
-  hosted = !movesOnly(data) && data.models.some((m) => m.id === data.model && m.backend === "bedrock");
+  hosted = !movesOnly(data) && data.models.some((m) => m.id === researchModel && m.backend === "bedrock");
   if (lead !== undefined && data.lead && data.lead !== lead) {
     motion("found");
     clearTimeout(celebration);

@@ -11,13 +11,20 @@ pub(super) struct Review {
 
 impl Review {
     pub(super) fn new(packet: &V) -> Result<Self> {
+        Self::with_id(packet, packet["id"].as_str().context("Missing review ID")?)
+    }
+
+    pub(super) fn project(packet: &V) -> Result<Self> {
+        Self::with_id(packet, &hex::encode(rand::random::<[u8; 8]>()))
+    }
+
+    fn with_id(packet: &V, id: &str) -> Result<Self> {
         #[derive(serde::Serialize)]
         struct Input<'a> {
             id: &'a str,
             #[serde(flatten)]
             fields: std::collections::BTreeMap<&'a str, &'a V>,
         }
-        let id = packet["id"].as_str().context("Missing review ID")?;
         let fields = packet
             .as_object()
             .context("Expected review object")?
@@ -25,12 +32,17 @@ impl Review {
             .filter(|(k, _)| k.as_str() != "id")
             .map(|(k, v)| (k.as_str(), v))
             .collect();
-        let file = serde_json::to_string(&Input { id, fields })?;
-        let header = format!(r#"{{"id":{},"#, packet["id"]);
+        let mut file = serde_json::to_string(&Input { id, fields })?;
+        let header = format!(r#"{{"id":{},"#, json!(id));
+        // A tool can skip a long first line entirely. Keep the receipt
+        // readable even for a snapshot accompanied by a large chat history.
+        if file.len() > 8192 {
+            file.insert(header.len(), '\n');
+        }
         Ok(Self { header, file })
     }
 
-    // Only this session's read-only tool can supply the fresh header.
+    // Only a tool receipt from this session can supply the fresh header.
     // Use the exact staged bytes, never a path or a payload from the guest.
     // Check the final request afresh in case context pruning dropped a read.
     pub(super) fn bind(&self, chat: &mut V) -> &'static str {
@@ -97,6 +109,27 @@ mod tests {
             assert_eq!(review.bind(&mut chat), "complete");
             assert_eq!(chat, original);
         }
+    }
+
+    #[test]
+    fn project_read_is_restored_alongside_a_subsequent_calculation() -> Result<()> {
+        let packet = json!({"request":"Compare both quotes", "snapshot":{"prices":[1,2]}, "history":"x".repeat(9000)});
+        let staged = Review::project(&packet)?;
+        assert_eq!(staged.file.lines().next(), Some(staged.header.as_str()));
+        let mut contents: V = serde_json::from_str(&staged.file)?;
+        assert_eq!(contents["id"].as_str().unwrap().len(), 16);
+        assert_ne!(staged.header, Review::project(&packet)?.header);
+        contents.as_object_mut().unwrap().remove("id");
+        assert_eq!(contents, packet);
+        let mut chat = json!({"messages":[
+            {"role":"tool","content":format!("{}...",staged.header)},
+            {"role":"tool","content":"2 minus 1 equals 1"}
+        ]});
+        assert_eq!(staged.bind(&mut chat), "restored");
+        assert_eq!(chat["messages"][0]["content"], staged.file);
+        assert_eq!(chat["messages"][1]["content"], "2 minus 1 equals 1");
+        assert_eq!(staged.bind(&mut chat), "complete");
+        Ok(())
     }
 
     #[test]

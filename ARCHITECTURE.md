@@ -98,6 +98,12 @@ The [launcher](rust/analyst/sandbox.rs) verifies a [policy with no public networ
 
 Staged files start with read-only permissions, but B has a writable workspace and can run shell commands. The host treats its output as untrusted and checks the reported model, provider, session, fallback and tool use. It requests sandbox deletion after use. Deletion alone cannot establish secure erasure.
 
+### Project conversations and shared models
+
+The [project assistant](rust/dashboard/chat/agent.rs) uses a fresh OpenClaw session in OpenShell B. Its workspace contains the selected project packet, including recent messages, any pending draft and the public snapshot when available. Only the managed local route can include the selected revision’s saved finding. The assistant can read and calculate offline. A trial evaluates the supplied evidence once. The scheduler and roster are outside the sandbox.
+
+An editable proposal contains a limited set of instruction, feed and timing fields. The host supplies the project identity and revision. Only an authenticated confirmation from the dashboard can save it. The shared [team settings](rust/team.rs) resolve the default and optional local overrides for chat, planning, research and review. Model reuse does not share OpenClaw workspaces. The host retains authority over computed checks, provider access and delivery.
+
 ### Where OpenClaw sends questions
 
 Each agent calls a loopback adapter inside its sandbox. The adapter passes bounded text chat requests over the standard input and output of `openshell sandbox exec`. The [host transport](rust/analyst/model.rs) pins the model and destination, supplies credentials and checks response completion. It records request metadata separately from prompts.

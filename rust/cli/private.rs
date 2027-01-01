@@ -185,6 +185,19 @@ fn require_model(id: &str, switching: bool) -> Result<bool> {
     }
     Ok(m["backend"] == "bedrock")
 }
+// Local overrides stay pinned when the default changes. A move to a
+// hosted, operator-managed or disabled route applies to the entire team.
+fn reset_nonlocal_team(p: &mut V) -> Result<()> {
+    if p.get("team_models").is_some()
+        && analyst::models()?[p["active_chat_model"].as_str().unwrap_or_default()]["backend"]
+            != "llama-server"
+    {
+        p.as_object_mut()
+            .context("Invalid profile")?
+            .remove("team_models");
+    }
+    Ok(())
+}
 fn setup(mut a: Setup) -> Result<()> {
     let path = home().join("profile.json");
     let existing = path.try_exists()?;
@@ -293,6 +306,7 @@ fn setup(mut a: Setup) -> Result<()> {
             p[key] = json!(v)
         }
     }
+    reset_nonlocal_team(&mut p)?;
     let model = p["active_chat_model"].as_str().map(str::to_owned);
     let hosted = model
         .as_deref()
@@ -473,6 +487,7 @@ pub(super) fn run(command: Cmd) -> Result<()> {
             require_model(&model_id, true)?;
             let mut p = profile()?;
             p["active_chat_model"] = json!(model_id);
+            reset_nonlocal_team(&mut p)?;
             save_json(home().join("profile.json"), &p)?;
         }
         Cmd::Models(Models::Probe {
