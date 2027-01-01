@@ -410,6 +410,8 @@ async function loadFindings(page = 1) {
 }
 $("finding-prev").onclick = () => loadFindings(findingPage - 1);
 $("finding-next").onclick = () => loadFindings(findingPage + 1);
+$("run-prev").onclick = () => loadWorkflowRuns(runPage - 1, true);
+$("run-next").onclick = () => loadWorkflowRuns(runPage + 1, true);
 const projects = projectWorkspace();
 const team = teamPanel();
 const projectPages = ["project", "private", "collection", "schedule", "files"];
@@ -427,6 +429,8 @@ function showTab(name) {
   document.body.dataset.page = name;
   $("mandate-panel").hidden = !["private", "collection", "schedule", "files"].includes(name);
   projects.page(name);
+  if (name === "system" && hasProfile !== undefined)
+    loadWorkflowRuns(previousPage === "reports" ? runPage : 1);
   $("profile-heading").hidden = !["hours", "alerts", "defaults"].includes(name);
   // Preserve old validation bookmarks.
   if (page === "validation") {

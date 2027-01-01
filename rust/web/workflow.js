@@ -95,7 +95,11 @@ function decisionSummary(parent, {card, brief}, add) {
 
 function projectWorkflow() {
   const dialog = $("workflow"), body = $("workflow-body");
-  let scope, current, plan, view, latest, lastResult, files, jobs = [];
+  const picker = $("workflow-project");
+  let current, files, jobs = [];
+  // Activity has its own selection. Never follow a new "latest" check while
+  // the user is reading an earlier run.
+  let owner, run, view;
 
   function add(parent, tag, value) {
     const node = document.createElement(tag);
@@ -122,11 +126,15 @@ function projectWorkflow() {
     for (const text of items) add(ul, "li", text);
   }
 
+  function fileNames(m) {
+    return request("/api/files", {action:"list", mandate_id:m.id, revision:m.revision})
+      .then(data => data.files.map(file => file.name)).catch(() => null);
+  }
+
   function loadFiles() {
     const m = current;
     if (!m?.accepts_files || document.body.dataset.page !== "project") return;
-    const pending = files = request("/api/files", {action:"list", mandate_id:m.id, revision:m.revision})
-      .then(data => data.files.map(file => file.name)).catch(() => null);
+    const pending = files = fileNames(m);
     pending.then(names => {
       if (files !== pending) return;
       $("project-file-count").textContent = names?.length ?? "—";
@@ -134,24 +142,22 @@ function projectWorkflow() {
   }
 
   function preview(m, token) {
-    const instructions = step("Your instructions", m.question || "Add instructions to guide this project.");
-    add(instructions, "a", "Edit instructions").href = "#/private";
+    const plan = workflowPlan(m);
+    step("Your instructions", m.question || "Add instructions to guide this project.");
     const sources = [marketNames(m), ...[...(m.settings.rss || []), ...m.settings.extras]
       .filter(id => !["tech-index","event-moves","market-insights","event-news"].includes(id))
       .map(id => feedName(id, m.settings.benchmark))].filter(Boolean);
     const inputs = step("Project inputs", sources.join(" · ") || "No feeds selected");
-    add(inputs, "a", "View data feeds").href = "#/collection";
     if (m.accepts_files) {
       const info = add(inputs, "p", "Checking private files…");
       const namesList = add(inputs, "div");
-      files?.then(names => {
+      fileNames(m).then(names => {
         if (view !== token) return;
         info.textContent = !names ? "Private file list unavailable." : names.length ?
           (m.uses_private_files ? "Available for scheduled research only" : "Stored in this project. This workflow doesn’t read them.") :
           "No private files attached.";
         list(namesList, names);
       });
-      add(inputs, "a", "Manage private files").href = "#/files";
     }
     const rows = plan.steps.map(item => step(...item));
     if (plan.team || plan.insights || m.settings.briefing)
@@ -232,32 +238,49 @@ function projectWorkflow() {
     }
   }
 
-  async function recorded(m, token) {
-    const run = runHealth[m.id], check = lastChecks[m.id];
-    if (!run && !check) {
-      add(body, "p", "No run recorded for these instructions. The plan shows how scheduled runs work.");
-      return;
-    }
-    const result = activityResult(run, check);
+  async function recorded(run, project, token) {
+    const sameRevision = run.revision && project?.revision === run.revision;
+    const m = {id:run.mandate_id, revision:run.revision, question:sameRevision ? project.question : ""};
+    const result = activityResult(run, lastChecks[m.id]);
     const summary = add(body, "div");
     summary.className = "run-summary";
     add(summary, "strong", result.label);
-    if (result.detail) add(summary, "p", result.detail);
-    const time = run ? run.time : check.time;
-    if (time) add(summary, "small", activityTime(time));
-    if (m.settings.briefing && run?.status === "Completed") {
+    const prices = run.event_moves;
+    if (result.detail && !prices) add(summary, "p", result.detail);
+    if (run.captured) add(summary, "small", "Snapshot · " + activityTime(run.captured));
+    if (run.feed_errors) add(summary, "p", "Feed errors · " + run.feed_errors);
+    if (sameRevision && project.settings.briefing && run.status === "Completed" && runHealth[m.id]?.time === run.time) {
       const link = add(summary, "a", "Read briefing in Findings");
       link.href = findingsPath(m.id);
       link.onclick = () => { $("reading-panel").open = true; };
     }
-    if (run?.market_insights) {
+    if (prices) {
+      const metrics = (title, entries) => {
+        const stats = entries.filter(([key]) => prices[key] != null)
+          .map(([key, label]) => prices[key].toLocaleString() + " " + label);
+        if (stats.length) step(title, stats.join(" · "));
+      };
+      metrics("Market coverage", [["polymarket", "Polymarket"], ["kalshi", "Kalshi"]]);
+      const news = newsCoverageText(prices.news_coverage);
+      if (news) step("News coverage", news);
+      metrics("Compare prices", [["compared", "compared"], ["price_moves", "price moves"],
+        ["unverified_trades", "stale or unverified Kalshi trades"]]);
+      if (prices.partial_prices) add(body, "p", "Some prices were unavailable.");
+      metrics("Check liquidity", [["thin", "below minimum liquidity"], ["depth_unavailable", "missing order books"],
+        ["triggered", "qualified"]]);
+      if (prices.sent != null && run.status !== "Completed")
+        step("Alerts", prices.sent + (prices.sent === 1 ? " alert sent" : " alerts sent"));
+    }
+    if (run.market_insights) {
       const stats = run.market_insights;
-      add(summary, "p", stats.received + " markets" + (stats.new != null ? " · " + stats.new + " new alerts" : ""));
+      if (stats.received != null) step("Market data", stats.received +
+        (stats.requested != null ? " of " + stats.requested : "") + " markets received");
       const review = run.attention;
       if (review?.unavailable) step("Model review unavailable", "New alerts withheld.");
       else if (review) {
         const picks = review.alert?.map(group => group.join(" + "));
         const row = step("Signal review", picks?.length ? "Selected for alerts" : "No signals selected for alerts.");
+        if (review.reviewed != null) add(row, "small", "Signals reviewed · " + review.reviewed);
         list(row, picks);
         if (review.watch?.length) {
           add(row, "small", "On watch");
@@ -265,8 +288,14 @@ function projectWorkflow() {
         }
         if (review.invalid) add(row, "p", review.invalid + " invalid findings withheld.");
       }
+      if (stats.new != null) step("Alerts", stats.new + (stats.new === 1 ? " new alert" : " new alerts"));
     }
-    if (result.previous || !result.report || !plan.team) return;
+    const delivery = prices?.delivery || run.market_insights?.delivery;
+    if (delivery?.length) {
+      const messages = delivery.map(reason => reason === "local" ? "Saved locally." : alertOutcome({reason}));
+      list(step("Alert delivery"), [...new Set(messages)]);
+    }
+    if (result.previous || !result.report) return;
     try {
       const data = await request("/api/reports/" + encodeURIComponent(result.report));
       if (view !== token) return;
@@ -280,78 +309,85 @@ function projectWorkflow() {
     }
   }
 
-  function show(run) {
-    const token = view = {};
-    latest = run;
-    $("workflow-plan").setAttribute("aria-pressed", String(!run));
-    $("workflow-run").setAttribute("aria-pressed", String(run));
-    body.replaceChildren();
-    body.scrollTop = 0;
-    if (run) recorded(current, token);
-    else preview(current, token);
+  function planStatus() {
+    const phase = workflowPhase(jobs, owner.id);
+    $("workflow-live").textContent = [workflowPlan(owner).path, owner.enabled ? scheduleLabel(owner.settings) : "Paused", phase]
+      .filter(Boolean).join(" · ");
   }
 
-  function status(label, active = jobs) {
+  function show(history) {
+    const token = view = {history};
+    $("workflow-kind").textContent = history ? "Workflow run" : "Current workflow";
+    $("workflow-plan").setAttribute("aria-pressed", String(!history));
+    $("workflow-run").setAttribute("aria-pressed", String(history));
+    body.replaceChildren();
+    body.scrollTop = 0;
+    if (history) {
+      $("workflow-live").textContent = activityTime(run.time) + " · " + runType(run, owner);
+      recorded(run, owner, token);
+    } else {
+      planStatus();
+      preview(owner, token);
+    }
+  }
+
+  function showRun(saved, project) {
+    run = saved;
+    owner = project?.id === run.mandate_id ? project : null;
+    $("workflow-title").textContent = runProjectName(run, owner);
+    picker.hidden = true;
+    $("workflow-tabs").hidden = !owner;
+    show(true);
+    dialog.showModal();
+  }
+
+  function status(active = jobs) {
     jobs = active;
-    if (!current) return;
-    const phase = workflowPhase(jobs, current.id);
-    const state = phase ? "Running · " + phase : label;
-    $("workflow-status").textContent = phase || (label === "Scheduled" || label === "Paused" ? "" : label);
-    const live = scheduleLabel(current.settings) + " · " + state;
-    if ($("workflow-live").textContent !== live) $("workflow-live").textContent = live;
+    if (dialog.open && view && !view.history) planStatus();
   }
 
   function refresh(m) {
-    if (!m) {
-      dialog.close();
-      scope = current = view = files = null;
-      return;
-    }
-    const next = JSON.stringify([m.id, m.revision]);
-    const result = JSON.stringify([runHealth[m.id], lastChecks[m.id]]);
-    if (scope !== next) {
-      dialog.close();
-      view = files = null;
-      scope = next;
+    if (current?.id !== m?.id || current?.revision !== m?.revision) {
+      files = null;
       $("project-file-count").textContent = "";
     }
     current = m;
-    plan = workflowPlan(m);
-    $("project-type").textContent = plan.type;
-    $("workflow-path").textContent = plan.path;
+    if (m) $("project-type").textContent = workflowPlan(m).type;
     if (!files) loadFiles();
-    if (dialog.open && latest && result !== lastResult) show(true);
-    lastResult = result;
   }
+
   function page(name) {
-    if (name !== "project") {
-      dialog.close();
-      view = files = null;
-    } else if (!files) loadFiles();
+    if (name !== "system") dialog.close();
+    if (name !== "project") files = null;
+    else if (!files) loadFiles();
   }
-  $("workflow-preview").onclick = () => {
-    if (!current) return;
-    $("workflow-title").textContent = current.name;
-    const toggle = $("mandate-toggle");
-    $("workflow-toggle").disabled = toggle.disabled;
-    $("workflow-toggle").textContent = toggle.textContent;
-    show(false);
+
+  $("workflow-plans").onclick = () => {
+    if (!roster.length) return;
+    run = null;
+    $("workflow-title").textContent = "Project plans";
+    $("workflow-tabs").hidden = true;
+    picker.hidden = false;
+    picker.replaceChildren(...roster.map(m => new Option(m.name, m.id)));
+    picker.value = roster.find(m => m.id === current?.id)?.id || roster[0].id;
+    picker.onchange();
     dialog.showModal();
+  };
+  picker.onchange = () => {
+    owner = roster.find(m => m.id === picker.value);
+    if (owner) show(false);
+    else dialog.close();
   };
   $("workflow-plan").onclick = () => show(false);
   $("workflow-run").onclick = () => show(true);
-  $("workflow-toggle").onclick = () => {
-    dialog.close();
-    $("mandate-toggle").click();
-  };
   $("workflow-close").onclick = () => dialog.close();
   dialog.onclick = e => {
     if (e.target.closest("a") || (e.target === dialog && e.clientX < dialog.getBoundingClientRect().left)) dialog.close();
   };
   dialog.onclose = () => {
     if (dialog.open) return;
-    view = null;
+    view = owner = run = null;
     body.replaceChildren();
   };
-  return {page, refresh, status};
+  return {page, refresh, status, showRun};
 }

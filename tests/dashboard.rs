@@ -129,10 +129,11 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         .unwrap()
         .0;
     assert_eq!(overview.matches(r##"href="#/schedule""##).count(), 1);
-    assert_eq!(overview.matches(r#"id="workflow-preview""#).count(), 1);
-    let workflow = overview.find(r#"id="workflow-preview""#).unwrap();
-    let instructions = overview.find(r#"id="project-instructions""#).unwrap();
-    assert!(workflow < instructions);
+    assert!(!dash.html.contains("workflow-preview"));
+    assert!(dash.html.contains("Workflow run log"));
+    assert!(dash.html.contains(r#"id="workflow-plans""#));
+    assert!(!dash.html.contains("Latest checks"));
+    assert!(!dash.html.contains("activity-links"));
     assert!(overview.contains(r##"id="project-instructions" href="#/private""##));
     assert!(!overview.contains(r#"id="project-question""#));
     assert!(!overview.contains(r#"id="project-next""#));

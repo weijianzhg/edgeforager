@@ -111,13 +111,7 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
   margin: 0 0 10px; border-bottom: 1px solid var(--line); background: var(--bg);
 }
 #project.started #project-info a { font-size: var(--project-detail); padding: 10px 0; border: none; }
-#project.started #project-info a span, #project.started #project-info svg,
-#project.started #workflow-preview small { display: none; }
-#project.started #workflow-preview {
-  width: auto; padding: 10px 0; border: none; background: transparent; border-radius: 0;
-}
-#project.started #workflow-preview strong { font-size: var(--project-detail); font-weight: 500; }
-#workflow-preview:hover strong { color: var(--accent); }
+#project.started #project-info a span, #project.started #project-info svg { display: none; }
 #project.started #composer { position: sticky; bottom: 18px; box-shadow: 0 22px var(--bg); }
 #project.started:has(.schedule-card) #composer { position: static; }
 #project.started #conversation { flex: 1; }
@@ -234,15 +228,6 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
   color: var(--lilac); font-size: var(--project-caption); text-transform: uppercase; letter-spacing: .1em; font-weight: 600;
 }
 #project-instructions .icon:last-child { margin-left: auto; }
-#workflow-preview {
-  width: 100%; display: flex; align-items: center; gap: 13px; text-align: left; padding: 15px;
-  background: #8073ea12; border: 1px solid #afa1f433; border-radius: 14px;
-}
-#workflow-preview:hover { border-color: var(--lilac); }
-#project-info #workflow-preview span { margin: 0 auto 0 0; white-space: normal; max-width: none; }
-#workflow-preview strong { font-size: var(--project-text); color: var(--text); font-weight: 500; }
-#workflow-path { display: block; margin-top: 4px; font-size: var(--project-detail); }
-#workflow-status { margin-left: 10px; font-size: var(--project-caption); color: var(--accent); }
 #workflow {
   position: fixed; margin: 0 0 0 auto; padding: 24px clamp(18px, 4vw, 32px) 0;
   width: min(540px, 100vw); height: 100dvh; max-height: none; max-width: none; color: var(--text);
@@ -257,12 +242,10 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
 #workflow-tabs { display: flex; gap: 4px; background: #0a0b1c; padding: 4px; border-radius: 12px; }
 #workflow-tabs button { flex: 1; border: none; background: transparent; padding: 8px; font-size: var(--project-text); }
 #workflow-tabs button[aria-pressed=true] { background: #302f50; color: white; }
-#workflow footer {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  border-top: 1px solid var(--line); padding: 14px 0 max(14px, env(safe-area-inset-bottom));
+#workflow-project {
+  width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: var(--text); font: inherit; margin: 8px 0 12px;
 }
-#workflow footer a { color: var(--muted); font-size: var(--project-text); }
-#workflow-toggle { font-size: var(--project-text); }
 #workflow-body .run-summary { padding: 0 0 16px; font-size: var(--project-text); }
 #workflow-body .run-summary small { display: inline; margin-left: 10px; color: var(--muted); }
 #workflow-body { flex: 1; overflow-y: auto; padding: 22px 8px 32px 0; scrollbar-width: thin; counter-reset: steps; }
@@ -287,7 +270,6 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
   #workspace-bar { gap: 4px; }
   #project-delete span { display: none; }
   .subnav[data-parent=hours] { display: grid; grid-template-columns: 1fr 1fr; row-gap: 0; }
-  #workflow-preview { padding: 12px; gap: 9px; }
 }
 
 /* The library is the starting point. Conversations belong to a project. */

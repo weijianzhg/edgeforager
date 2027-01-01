@@ -114,11 +114,6 @@
             <div><div id="project-type"></div><h1 id="project-name"></h1></div>
           </div>
           <div id="project-info">
-            <button id="workflow-preview" aria-haspopup="dialog">
-              <svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>
-              <span><strong>Workflow</strong><small id="workflow-status"></small><small id="workflow-path"></small></span>
-              <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
-            </button>
             <a id="project-instructions" href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-frequency"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
@@ -211,14 +206,14 @@
           <a href="/providers" target="_blank" rel="noopener" title="Opens in a new tab">Provider access ↗</a>
         </div>
         <dialog id="workflow" aria-labelledby="workflow-title">
-          <header><div><small>Scheduled workflow</small><h2 id="workflow-title"></h2></div>
+          <header><div><small id="workflow-kind">Workflow run</small><h2 id="workflow-title"></h2></div>
             <button id="workflow-close" aria-label="Close workflow" autofocus>×</button></header>
+          <select id="workflow-project" aria-label="Project plan" hidden></select>
           <p id="workflow-live" role="status"></p>
           <div id="workflow-tabs" role="group" aria-label="Workflow view">
-            <button id="workflow-plan">Plan</button><button id="workflow-run">Latest run</button>
+            <button id="workflow-run">Run details</button><button id="workflow-plan">Current plan</button>
           </div>
           <div id="workflow-body"></div>
-          <footer><a href="#/schedule">Schedule settings</a><button id="workflow-toggle"></button></footer>
         </dialog>
         <dialog id="new-mandate">
           <form id="mandate-create">
@@ -786,15 +781,10 @@
         <section id="system" hidden>
           <div class="line">
             <h2>Activity</h2>
-            <div class="line activity-links">
-              <a class="report-link" href="#/collection">Data feeds</a>
-              <a class="report-link" href="#/hours">Working hours</a>
-              <a class="report-link" href="#/alerts">Alert settings</a>
+            <div class="research-actions" role="group" aria-label="Research controls">
+              <button class="primary" id="research-toggle" hidden></button>
+              <button id="research-stop" aria-label="Stop research" hidden>Stop</button>
             </div>
-          </div>
-          <div class="research-actions" role="group" aria-label="Research controls">
-            <button class="primary" id="research-toggle" hidden></button>
-            <button id="research-stop" aria-label="Stop research" hidden>Stop</button>
           </div>
           <div class="activity-overview">
             <div>
@@ -881,11 +871,17 @@
           </div>
           <p id="activity-errors" role="alert" hidden></p>
           <div class="line">
-            <h3>Latest checks</h3>
-            <small id="activity-count"></small>
+            <h3>Workflow run log</h3>
+            <button id="workflow-plans" type="button" aria-haspopup="dialog" hidden>Project plans</button>
           </div>
-          <div id="activity-checks"></div>
-          <p><a href="/providers">Data providers →</a></p>
+          <div id="activity-runs"></div>
+          <div id="run-pages" class="line" hidden>
+            <small id="run-page" role="status"></small>
+            <div>
+              <button id="run-prev" type="button">Newer</button>
+              <button id="run-next" type="button">Older</button>
+            </div>
+          </div>
           {{PUBLIC_SNAPSHOT}}
           <details class="activity-details">
             <summary>Technical details</summary>

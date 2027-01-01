@@ -79,7 +79,8 @@ function activityResult(run, check) {
     };
   }
   if (Number.isFinite(moves?.compared)) {
-    const counts = [moves.compared.toLocaleString() + (moves.compared === 1 ? " price compared" : " prices compared"), moves.triggered + " qualified"];
+    const counts = [moves.compared.toLocaleString() + (moves.compared === 1 ? " price compared" : " prices compared")];
+    if (moves.triggered != null) counts.push(moves.triggered + " qualified");
     const news = newsCoverageText(moves.news_coverage);
     if (news) counts.push(news);
     if (moves.thin) counts.push(moves.thin + " lacked sufficient liquidity");
@@ -140,43 +141,8 @@ function renderActivity(data) {
   errors.hidden = !last.errors?.length;
   errors.textContent = errors.hidden ? "" : "Feed errors in the latest collection · " + last.errors.join(", ");
 
-  const list = get("activity-checks");
-  const enabled = data.mandates.filter(m => m.enabled);
-  get("activity-count").textContent = enabled.length + " of " + data.mandates.length + " projects enabled";
-  const rows = enabled.map(m => {
-    const run = data.mandate_runs?.[m.id], check = data.mandate_checks?.[m.id];
-    return { m, run, time: run ? run.time : check?.time, result: activityResult(run, check) };
-  });
-  rows.sort((a, b) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0));
-  list.replaceChildren();
-  if (!rows.length) {
-    add(list, "p", "All projects are paused.");
-    add(list, "a", "Manage projects →", "report-link").href = "#/collection";
-  }
-  for (const { m, run, time, result } of rows) {
-    const item = add(list, "article");
-    const info = add(item, "div");
-    add(info, "b", m.name);
-    const seconds = m.settings.interval;
-    const interval = seconds % 60 ? seconds + " sec" : seconds / 60 + " min";
-    add(info, "small", (time ? activityTime(time) + " · " : "") + (m.settings.calendar ? scheduleLabel(m.settings) : "Scan interval " + interval));
-    const outcome = add(item, "div");
-    add(outcome, "span", result.label, "tag " + (result.tone || ""));
-    if (result.detail) add(outcome, "p", result.detail);
-    if (run?.feed_errors) add(outcome, "small", run.feed_errors + (run.feed_errors === 1 ? " feed error" : " feed errors"), "feed-warning");
-    const action = add(item, "div");
-    if (!result.report && data.readings?.[m.id]) {
-      const link = add(action, "a", m.settings.briefing ? "View briefing →" : "View readings →", "report-link");
-      link.href = findingsPath(m.id);
-      link.onclick = () => { get("reading-panel").open = true; };
-    } else if (result.report) {
-      const title = result.previous ? "Previous decision" : "View decision";
-      add(action, "a", title + " →", "report-link").href = "#/reports/" + encodeURIComponent(result.report);
-      if (result.previous && run.last_fresh) add(action, "small", activityTime(run.last_fresh));
-    } else if (!result.gateway && (run?.feed_errors || run?.status === "Collection failed" || run?.missing?.length)) {
-      add(action, "a", "Check feeds →", "report-link").href = "#/collection";
-    }
-  }
+  get("workflow-plans").hidden = !data.mandates.length;
+  if (document.body.dataset.page === "system") loadWorkflowRuns();
 
   const metrics = get("metrics"), models = get("models");
   metrics.replaceChildren();
@@ -205,4 +171,74 @@ function renderActivity(data) {
   metric("Chat model", modelName(data.model));
   metric("Research model", modelName(data.research_model));
   for (const m of data.models) metric(m.name, m.backend + (m.installed ? " · Installed" : ""), models);
+}
+
+// Run rows are independent of the current project and its latest check.
+function runProjectName(run, project) {
+  return project?.name || "Archived project · " + run.mandate_id.slice(0, 8);
+}
+
+function runType(run, project) {
+  if (run.event_moves) return "Price monitor";
+  if (run.market_insights) return "Market Insights";
+  if (run.provider_check) return "Data collection";
+  if (run.card_id) return "Research";
+  if (run.revision && project?.revision === run.revision) return workflowPlan(project).type;
+  return "Scheduled run";
+}
+
+let runPage = 1, runRequest = 0, renderedRuns;
+async function loadWorkflowRuns(page = runPage, focus = false) {
+  const version = ++runRequest;
+  const list = $("activity-runs"), pager = $("run-pages");
+  if (!list.childElementCount) list.textContent = "Loading runs…";
+  try {
+    const data = await request("/api/workflow-runs?page=" + page);
+    if (version !== runRequest) return;
+    const owners = new Map(roster.map(m => [m.id, m]));
+    const key = JSON.stringify([data, roster.map(m => [m.id, m.revision])]);
+    if (renderedRuns === key) return;
+    runPage = data.page;
+    pager.hidden = data.pages <= 1;
+    $("run-prev").disabled = data.page <= 1;
+    $("run-next").disabled = data.page >= data.pages;
+    $("run-page").textContent = "Page " + data.page + " of " + data.pages;
+    const rows = data.runs.map(run => {
+      const owner = owners.get(run.mandate_id);
+      const result = activityResult(run);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-haspopup", "dialog");
+      const name = document.createElement("span");
+      name.textContent = runProjectName(run, owner);
+      const time = document.createElement("small");
+      time.textContent = activityTime(run.time) + " · " + runType(run, owner);
+      name.append(time);
+      const badge = document.createElement("span");
+      badge.className = "tag " + (result.tone || "");
+      badge.textContent = result.label;
+      button.append(name, badge);
+      button.onclick = () => projects.showRun(run, owner);
+      return button;
+    });
+    if (!rows.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "Scheduled runs will appear here when they finish.";
+      rows.push(empty);
+    }
+    list.replaceChildren(...rows);
+    if (focus && document.body.dataset.page === "system" && rows[0].tagName === "BUTTON") {
+      rows[0].focus({preventScroll:true});
+      list.scrollIntoView({block:"start"});
+    }
+    renderedRuns = key;
+  } catch {
+    if (version !== runRequest) return;
+    renderedRuns = null;
+    pager.hidden = true;
+    const retry = document.createElement("button");
+    retry.textContent = "Couldn’t load runs. Try again";
+    retry.onclick = () => loadWorkflowRuns(page, true);
+    list.replaceChildren(retry);
+  }
 }

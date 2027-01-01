@@ -1174,9 +1174,7 @@ body:not([data-page="findings"]) #markets { display: none; }
 #hours-result { min-height: 1.5em; }
 
 /* Activity */
-.activity-links, #activity-checks a { font-size: 14px; font-weight: 550; }
-.activity-links { gap: 8px 20px; }
-.activity-overview, #activity-checks, .activity-details {
+.activity-overview, #activity-runs, .activity-details {
   border: 1px solid var(--line);
   border-radius: 15px;
   background: var(--panel);
@@ -1194,34 +1192,40 @@ body:not([data-page="findings"]) #markets { display: none; }
 #system small { display: block; margin-top: 5px; }
 #system h3 { font-size: 19px; margin: 0; }
 #activity-errors, #system .feed-warning { color: #ffd1ad; }
-#activity-checks { padding: 0 22px; margin: 12px 0 20px; }
-#activity-checks > a { display: inline-block; margin-bottom: 14px; }
-#activity-checks article {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 165px;
-  align-items: center;
-  gap: 14px 28px;
-  padding: 20px 0;
-  border: 0;
-  border-radius: 0;
-  margin: 0;
+#activity-runs { padding: 0 18px; margin-top: 12px; scroll-margin-top: 125px; }
+#activity-runs > button {
+  display: grid; width: 100%; grid-template-columns: minmax(0,1fr) auto 14px;
+  align-items: center; gap: 14px; border: 0; border-radius: 0; background: none;
+  text-align: left; font-size: 14px; font-weight: 500; padding: 15px 0;
 }
-#activity-checks article + article { border-top: 1px solid var(--line); }
-#activity-checks article > div:last-child { text-align: right; }
-#activity-checks p { font-size: 14px; margin: 7px 0 0; }
-#activity-checks .tag { display: inline-block; }
+#activity-runs > button + button { border-top: 1px solid var(--line); }
+#activity-runs > button:hover { color: var(--accent); }
+#activity-runs > button::after {
+  content: ""; width: 6px; height: 6px; border: solid var(--muted); border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+#activity-runs > button > span:first-child { overflow-wrap: anywhere; }
+#activity-runs small { font-size: 13px; font-weight: 400; color: var(--muted); }
+#activity-runs .tag { text-align: right; white-space: normal; max-width: 180px; }
+#workflow-plans, #run-pages button { padding: 6px 11px; font-size: 13px; }
+#run-pages { margin: 12px 0 20px; flex-wrap: wrap; }
+#run-pages small { margin: 0; }
+#activity-runs p { margin: 16px 0; font-size: 14px; color: var(--muted); }
+#activity-runs + #run-pages[hidden] + * { margin-top: 20px; }
+@media (max-width: 620px) {
+  #activity-runs { padding: 0 12px; }
+  #activity-runs > button { grid-template-columns: minmax(0,1fr) 12px; gap: 8px; }
+  #activity-runs > button::after { grid-area: 1 / 2 / 3 / 3; }
+  #activity-runs .tag { justify-self: start; max-width: none; text-align: left; }
+}
 .activity-details { padding: 15px 22px; background: transparent; }
 .activity-details > summary { color: var(--text); font-weight: 550; }
 .activity-details dl { display: grid; grid-template-columns: 1fr 2fr; gap: 10px 20px; font-size: 14px; }
 .activity-details dd { color: var(--muted); margin: 0; }
 @media (max-width: 850px) {
-  #activity-checks article, .activity-overview { grid-template-columns: 1fr; gap: 12px; }
+  .activity-overview { grid-template-columns: 1fr; gap: 12px; }
   .activity-overview > div + div { border: 0; border-top: 1px solid var(--line); padding: 12px 0 0; }
-  #activity-checks article > div:last-child { text-align: left; }
-  #activity-checks article > div:empty { display: none; }
   .activity-overview, .activity-details { padding: 16px; }
-  #activity-checks { padding: 0 16px; }
-  .activity-links { gap: 6px 14px; font-size: 13px; }
 }
 
 .source-snapshot { margin: 1rem 0; overflow-wrap: anywhere; line-height: 1.65; }
@@ -1247,7 +1251,6 @@ body[data-configured="true"] .intro { display: none; }
 #system .research-actions:has(button:not([hidden])) { display: flex; }
 #system .research-actions:not(:has(button:not([hidden]))) { display: none; }
 #system .research-actions button { padding: 10px 16px; font-size: 14px; }
-#system .activity-links { flex-wrap: wrap; }
 #system > .line { flex-wrap: wrap; gap: 12px; }
 
 #files .line { flex-wrap: wrap; gap: 8px; }

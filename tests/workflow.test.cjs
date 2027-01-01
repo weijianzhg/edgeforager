@@ -39,7 +39,7 @@ test("live progress belongs to the selected project even with concurrent scans",
 });
 
 const card = { card_id: "card-1", mandate_id: "a", mandate_revision: "1", snapshot_id: "snap", verdict: "REJECT" };
-const run = { status: "Completed", card_id: card.card_id, snapshot_id: card.snapshot_id };
+const run = { mandate_id: project.id, revision: project.revision, status: "Completed", card_id: card.card_id, snapshot_id: card.snapshot_id };
 
 test("a report must match all known run and project identifiers", () => {
   assert.ok(scope.workflowMatches(card, project, card.card_id, run));
@@ -64,7 +64,7 @@ function drawer() {
   };
   Object.assign(scope, {
     $, document: { createElement: node, body: { dataset: { page: "project" } } },
-    marketNames: () => "AMD", runHealth: { a: run }, lastChecks: {},
+    marketNames: () => "AMD", scheduleLabel: () => "Hourly", runHealth: { a: run }, lastChecks: {},
     request(path) {
       if (path === "/api/workflow") return Promise.resolve({ needs: { stocks: [], commodities: [], checks: [] } });
       assert.equal(path, "/api/reports/card-1");
@@ -73,8 +73,7 @@ function drawer() {
   });
   const ui = scope.projectWorkflow();
   ui.refresh(project);
-  $("workflow-preview").onclick();
-  $("workflow-run").onclick();
+  ui.showRun(run, project);
   return { $, ui, reads, contents: () => JSON.stringify($("workflow-body")) };
 }
 const response = {
@@ -122,17 +121,42 @@ test("recorded assignments stay with the report and late responses cannot overwr
   assert.match(contents(), /Reviewer 1 · Quantitative checks · supported/);
 });
 
-test("a failed newer run replaces the old report and a revision change closes the drawer", async () => {
+test("a newer run or project edit does not change an open run", async () => {
   const { $, ui, reads, contents } = drawer();
-  scope.runHealth.a = { status: "Missing prices", last_fresh_card: card.card_id };
-  ui.refresh(project);
+  scope.runHealth.a = { ...run, status: "Missing prices", card_id: null, last_fresh_card: card.card_id };
+  ui.refresh({ ...project, revision: "2" });
   reads.shift()(response);
   await settle();
+  assert.equal($("workflow").open, true);
+  assert.match(contents(), /Result A/);
+  ui.showRun(scope.runHealth.a, project);
   assert.equal(reads.length, 0);
   assert.match(contents(), /Missing prices/);
   assert.doesNotMatch(contents(), /Result A/);
-  ui.refresh({ ...project, revision: "2" });
+  ui.page("project");
   assert.equal($("workflow").open, false);
+});
+
+test("historical reports use their saved revision and never borrow later instructions", async () => {
+  const { ui, reads, contents } = drawer();
+  ui.showRun(run, { ...project, revision: "2", question: "New question" });
+  reads.pop()(response);
+  await settle();
+  assert.match(contents(), /Result A/);
+  assert.doesNotMatch(contents(), /New question|Saved instructions/);
+});
+
+test("archived runs retain their recorded steps without an unrelated current plan", async () => {
+  const { $, ui, reads, contents } = drawer();
+  ui.showRun({mandate_id:"old", status:"Completed", event_moves:{
+    kalshi:12, polymarket:34, compared:21, triggered:1, thin:3, sent:1, delivery:["sent"]
+  }}, project);
+  reads.shift()(response);
+  await settle();
+  assert.equal($("workflow-tabs").hidden, true);
+  assert.match($("workflow-title").textContent, /Archived project/);
+  assert.match(contents(), /1 alert sent.*34 Polymarket.*12 Kalshi.*21 compared.*3 below minimum liquidity.*Alert sent/);
+  assert.doesNotMatch(contents(), /Result A|Saved instructions/);
 });
 
 test("a blocked recommendation shows the final verdict, evidence age and objection before assignments", async () => {

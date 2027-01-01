@@ -197,7 +197,7 @@ function projectWorkspace() {
       !selected.enabled ? "Paused" : state.mode === "paused" ? "Research paused" :
       state.mode === "stopped" ? "Research stopped" : !active ? "Research idle" :
       !state.hours.open ? "Outside working hours" : "Scheduled";
-    workflow.status(label, jobs);
+    workflow.status(jobs);
     $("project-frequency").textContent = projectScheduleLabel(saved);
     $("schedule-next").textContent = [nextRun === label ? "" : nextRun, output].filter(Boolean).join(" · ");
     $("schedule-status").textContent = label + " · " + frequency;
@@ -467,6 +467,6 @@ function projectWorkspace() {
       recent();
     }
   };
-  return {item, page, open, refresh, forget, status, get research() { return research; },
+  return {item, page, open, refresh, forget, status, showRun:workflow.showRun, get research() { return research; },
     model(value, delivery) { model = value; alerts = delivery; }};
 }

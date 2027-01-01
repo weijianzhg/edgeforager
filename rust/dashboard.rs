@@ -5,6 +5,7 @@ mod filters;
 pub(crate) use filters::overview as review_overview;
 mod findings;
 pub(crate) mod reports;
+mod workflow_runs;
 use crate::{read_json, research::validation, state};
 use anyhow::{Result, ensure};
 use serde_json::Value as V;
@@ -989,6 +990,10 @@ fn route(
         ),
         "/api/validation" => Reply::dynamic(json_type, serde_json::to_vec(&validation::list()?)?),
         "/mo.json" => Reply::dynamic(json_type, serde_json::to_vec(&activity()?)?),
+        p if p == "/api/workflow-runs" || p.starts_with("/api/workflow-runs?") => Reply::dynamic(
+            json_type,
+            workflow_runs::page(&state(), p.split_once('?').map_or("", |(_, q)| q))?,
+        ),
         p if p.starts_with("/api/findings?") => Reply::dynamic(
             json_type,
             filters::page(

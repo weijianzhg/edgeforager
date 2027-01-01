@@ -20,7 +20,7 @@ Choose a project under **My projects** in the sidebar. Click the EdgeForager log
 
 [Mobile view](screenshots/project-mobile.png) · [Schedule settings](screenshots/project-schedule.png)
 
-Open **Instructions** below **Workflow** to read or edit the full text. **Data feeds** and **Private files** show the number of saved feeds and attachments. Open **Schedule** for the next run, working hours and exact times.
+Open **Instructions** on a project to read or edit the full text. **Data feeds** and **Private files** show the number of saved feeds and attachments. Open **Schedule** for the next run, working hours and exact times.
 
 The number beside **Findings** counts this project’s items for review, including recent alerts. Click the row to see those items, newest first. The header shows the project name. The link keeps the same project when you refresh. Use **Findings** in the sidebar to see all projects.
 
@@ -32,11 +32,11 @@ Editing a project linked to an external conversation asks you to confirm that it
 
 ### See how a project runs
 
-Open **Workflow** from the project or from an active chat. **Plan** shows the saved instructions, public data feeds and any private files available to scheduled research. A research project passes your instructions to the researcher and to an independent planner. The planner sets review questions before the researcher starts and keeps them separate from the research task. If a model has saved instructions for writing alerts, you can inspect them here too.
+Open **Activity → Project plans** and choose a project, including one that has never run. The plan shows the saved instructions, public data feeds and any private files available to scheduled research. A research project passes your instructions to the researcher and to an independent planner. The planner sets review questions before the researcher starts and keeps them separate from the research task. If a model has saved instructions for writing alerts, you can inspect them here too.
 
-Use **Enable schedule** or **Pause schedule** for this project. The shared research service and working hours still apply. During a scan, the workflow shows the active role for the selected project.
+In the project’s **Schedule**, use **Enable schedule** or **Pause schedule** for this project. The shared research service and working hours still apply. During a scan, the workflow shows the active role for the selected project.
 
-Choose **Latest run** to see the recorded questions, answer, rule checks, each reviewer’s feedback and the final decision. Expand the tasks to read the actual instructions when available. Older reports may lack reviewer task text. Briefings, rule-based monitors and Market Insights show their own steps and results.
+Open an entry in **Activity → Workflow run log** to see the recorded questions, answer, rule checks, each reviewer’s feedback and the final decision. Expand the tasks to read the actual instructions when available. Older reports may lack reviewer task text. Briefings, rule-based monitors and Market Insights show their own steps and results.
 
 [Example plan](screenshots/project-workflow.png) · [Example run with two reviewers](screenshots/project-review.png) · [Mobile run](screenshots/project-review-mobile.png). The examples use a synthetic AMD project and sample data.
 
@@ -86,7 +86,7 @@ New projects start paused. Open **Data feeds** to [choose data providers](source
 
 ## Run a live scan
 
-With a local model configured, select **Start research** in **Activity**. Use the same page to check progress and see the latest result for each enabled mandate. **Pause research** lets the current task finish. **Stop** requests cancellation. [Restart research](getting-started.md#research-controls) starts a new scan with the saved settings.
+With a local model configured, select **Start research** in **Activity**. Use the same page to check progress and browse recorded runs across projects. **Pause research** lets the current task finish. **Stop** requests cancellation. [Restart research](getting-started.md#research-controls) starts a new scan with the saved settings.
 
 Public collection can continue while the model works. Mandates with identical public requests share a snapshot and receive separate analyses. The local model reviews them in turn. Check the [collection schedule](operations.md#collection-during-analysis) if new quotes arrive faster than research cards.
 
@@ -112,17 +112,17 @@ The single-plan commands `collection`, `collect` and `run` start from the first 
 
 In a [multi-agent study](research-vault.md#start-a-study), agents take turns within each round. **Done** means the agent posted its contribution for this round. The reviewer takes a separate turn after the last round when time allows. Helper numbers identify local model requests within a lead’s turn. The map shows no prompts or responses. Completed studies appear under **Findings → Saved reports**.
 
-**Activity → Latest checks** lists each enabled mandate once, most recent check first. Each entry shows the interval or selected weekdays and times. Collection, model availability and working hours can affect when the next check finishes. Check and collection times use your browser’s local time. Working hours follow the research host’s clock.
+**Activity → Workflow run log** shows scheduled attempts across projects, newest first, including earlier versions and paused projects. Use **Older** and **Newer** to page through history. The time shown is local to your browser. Working hours follow the research host’s clock.
 
-- **View decision** opens the report for that check. The row explains alert delivery when a matching record is available.
-- **Waiting for market** means fresh quotes are needed. **Previous decision** opens the last saved decision with fresh quotes when available.
+- Open a row for its recorded results. **View full report** opens the matching saved decision, when available. **Current plan** shows how the project is configured today.
+- **Waiting for market** means the run needed fresh quotes.
 - For missing prices or failed checks, look for affected symbols, repeated failures and any retry time. Check **Projects → Data feeds** if a source keeps failing.
 - Expand **Technical details** for watch cycles, automatic research, host resources, the selected model and the model catalog.
 
 ## Read the evidence
 
-- **Findings** lists items for review, newest first. Open a row to see the saved decision or market report. Price alerts expand in place. A historical replay is labelled separately. Choose a project to narrow the list and see its latest briefing or provider readings.
-- **Latest run** and decision reports show the conclusion, any reviewer objections and the age of the evidence at decision time. Expand the evidence to inspect the underlying observations and checks.
+- **Findings** lists items for review, newest first. Open a row to see the saved decision or market report. Price alerts expand in place. A historical replay is labelled separately. Open **Findings** from a project to narrow the list and see its latest briefing or provider readings.
+- **Run details** and decision reports show the conclusion, any reviewer objections and the age of the evidence at decision time. Expand the evidence to inspect the underlying observations and checks.
 - **Findings → Saved reports** lists saved decisions and completed studies. Each report stays tied to the original observation. Expand the timeline to inspect the evidence and any gaps. Reports can contain private research text.
 
 For the AMD example, [check the timestamps](operations.md#reading-recorded-comparisons). A tech benchmark comparison requires USD returns from the same UTC day, recorded no more than five minutes apart. A missing comparison can mean the observations did not line up.
