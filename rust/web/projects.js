@@ -177,7 +177,7 @@ function projectWorkspace() {
       if (focus === m.id) button.focus({preventScroll:true});
     }
   }
-  $("project-findings").onclick = () => { if (selected) findingMandate.value = selected.id; };
+  $("project-findings").onclick = () => { $("reading-panel").open = false; };
   $("schedule-question").onclick = () => submit(input.value.trim(), true);
   function status(state, jobs) {
     research = state;
@@ -412,8 +412,8 @@ function projectWorkspace() {
     $("project").classList.toggle("empty-project", empty);
     $("project-name").textContent = m.name;
     $("project-feeds").textContent = marketNames(m) || "Add data feeds";
-    $("project-result").textContent = m.settings.briefing && runHealth[m.id]?.status === "Completed" ?
-      "Read latest briefing" : activityResult(runHealth[m.id], lastChecks[m.id]).label;
+    $("project-findings").href = findingsPath(m.id);
+    $("project-result").textContent = findingCounts.get(m.id) ?? 0;
     workflow.refresh(m);
     status(research);
     recent();

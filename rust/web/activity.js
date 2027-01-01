@@ -1,5 +1,9 @@
 "use strict";
 
+function findingsPath(id) {
+  return id ? "#/findings/" + encodeURIComponent(id) : "#/findings";
+}
+
 function activityTime(value) {
   const date = new Date(typeof value === "number" ? value * 1000 : value);
   if (!value || !Number.isFinite(date.getTime())) return "Time unavailable";
@@ -163,8 +167,8 @@ function renderActivity(data) {
     const action = add(item, "div");
     if (!result.report && data.readings?.[m.id]) {
       const link = add(action, "a", m.settings.briefing ? "View briefing →" : "View readings →", "report-link");
-      link.href = "#/findings";
-      link.onclick = () => { get("finding-mandate").value = m.id; get("reading-panel").open = true; };
+      link.href = findingsPath(m.id);
+      link.onclick = () => { get("reading-panel").open = true; };
     } else if (result.report) {
       const title = result.previous ? "Previous decision" : "View decision";
       add(action, "a", title + " →", "report-link").href = "#/reports/" + encodeURIComponent(result.report);

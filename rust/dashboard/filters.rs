@@ -439,6 +439,11 @@ mod tests {
         assert_eq!(counts["reviews"], 3);
         assert_eq!(latest.as_deref(), Some("card-recent"));
         let first = get("mandate=a&reviews=true&page=1")?;
+        // The project overview shows the full review count, even when
+        // only one result fits on the first page.
+        assert_eq!(counts["mandates"][0]["id"], "a");
+        assert_eq!(counts["mandates"][0]["reviews"], first["count"]);
+        assert_eq!(first["count"], 2);
         assert_eq!(first["pages"], 2);
         assert!(txt(&first["html"]).contains("#/reports/card-recent"));
         let second = get("reviews=true&mandate=a&page=2")?;

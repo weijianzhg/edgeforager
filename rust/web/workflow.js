@@ -248,8 +248,8 @@ function projectWorkflow() {
     if (time) add(summary, "small", activityTime(time));
     if (m.settings.briefing && run?.status === "Completed") {
       const link = add(summary, "a", "Read briefing in Findings");
-      link.href = "#/findings";
-      link.onclick = () => { findingMandate.value = m.id; $("reading-panel").open = true; };
+      link.href = findingsPath(m.id);
+      link.onclick = () => { $("reading-panel").open = true; };
     }
     if (run?.market_insights) {
       const stats = run.market_insights;

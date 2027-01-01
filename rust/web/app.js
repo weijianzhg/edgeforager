@@ -349,7 +349,18 @@ function updateList(container, html) {
   for (const el of container.querySelectorAll("details[data-key]")) el.open = open.has(el.dataset.key);
 }
 const findingMandate = $("finding-mandate");
+const findingCounts = new Map();
 let findingPage = 1, findingRequest = 0, readingsByProject, hasCurrentFindings;
+function selectFindingProject(id) {
+  // A direct link can arrive before the roster or outlive a deleted project.
+  // Never turn a missing project into an unfiltered list.
+  findingMandate.value = id;
+  if (id && !findingMandate.value) {
+    findingMandate.add(new Option("Unavailable project", id));
+    findingMandate.value = id;
+  }
+  $("review-tab").href = findingsPath(id);
+}
 function findingOptions(data) {
   readingsByProject = data.readings || {};
   hasCurrentFindings = data.count && !data.activity.preview;
@@ -361,9 +372,8 @@ function findingOptions(data) {
   }
   findingMandate.replaceChildren(new Option("All projects", ""),
     ...Array.from(options, ([id, label]) => new Option(label, id)));
-  if (options.has(selectedId)) findingMandate.value = selectedId;
-  $("review-count").textContent = findingMandate.value
-    ? data.filters.mandates.find(m => m.id === selectedId)?.reviews || 0 : data.filters.reviews;
+  selectFindingProject(selectedId);
+  $("review-count").textContent = selectedId ? findingCounts.get(selectedId) ?? 0 : data.filters.reviews;
   const hasResults = data.html || data.saved_review || Object.keys(readingsByProject).length;
   const welcome = data.activity.preview || (!data.count && (!hasResults || !hasProfile || needsModel || hosted));
   $("welcome").hidden = !welcome;
@@ -399,7 +409,11 @@ async function loadFindings(page = 1) {
     $("finding-next").disabled = findingPage === data.pages;
     $("review-count").textContent = data.count;
     if (!mandate) $("count").textContent = data.count;
-    status.textContent = !data.count ? (saved ? "" : "No items for review.") :
+    else {
+      findingCounts.set(mandate, data.count);
+      if (selected?.id === mandate) $("project-result").textContent = data.count;
+    }
+    status.textContent = !data.count ? (mandate ? "No findings for this project." : "No items for review.") :
       "Newest first" + (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
     updateList(cards, data.html);
   } catch (error) {
@@ -411,6 +425,8 @@ async function loadFindings(page = 1) {
 }
 findingMandate.onchange = () => {
   $("reading-panel").open = false;
+  selectFindingProject(findingMandate.value);
+  history.replaceState(null, "", findingsPath(findingMandate.value));
   loadFindings();
 };
 $("finding-prev").onclick = () => loadFindings(findingPage - 1);
@@ -444,15 +460,18 @@ function showTab(name) {
     showPrivateFiles(name === "files" && hasProfile ? selected : null);
   }
   if (name === "findings") {
+    let id = page === "findings" ? reportId || "" : "";
+    try { id = decodeURIComponent(id); } catch { /* Keep malformed links scoped. */ }
+    selectFindingProject(id);
     loadFindings(previousPage === "reports" ? findingPage : 1);
-  }
+  } else ++findingRequest;
   reports.show(name === "reports", reportId);
   window.scrollTo(0, 0);
   for (const s of sections) s.hidden = s.id !== name;
   // Preserve direct links to reports, notifications and private settings.
   let parent = name;
   for (const group of document.querySelectorAll(".subnav")) {
-    const current = group.querySelector('a[href="#/' + name + '"]');
+    const current = group.querySelector(name === "findings" ? "#review-tab" : 'a[href="#/' + name + '"]');
     group.hidden = !current;
     group.querySelector("[aria-current]")?.removeAttribute("aria-current");
     if (current) {
@@ -469,10 +488,7 @@ function showTab(name) {
 document.querySelectorAll("#sidebar nav button").forEach(
   (b) =>
     (b.onclick = () => {
-      if (b.dataset.view === "findings") {
-        findingMandate.value = "";
-        if (location.hash === "#/findings") loadFindings();
-      }
+      if (b.dataset.view === "findings" && location.hash === "#/findings") loadFindings();
       location.hash = "/" + b.dataset.view;
     }),
 );
@@ -1189,6 +1205,8 @@ async function update() {
   // A missing Insights model must not block independent price checks.
   const independent = data.mandates.filter(m => !m.settings.extras.includes("market-insights"));
   needsModel = hasProfile && !researchModel && !movesOnly({ ...data, mandates: independent });
+  findingCounts.clear();
+  for (const m of data.filters.mandates) findingCounts.set(m.id, m.reviews);
   if (!savingMandate && version === rosterVersion) {
     marketTelegram = !!data.market_telegram;
     roster = data.mandates;

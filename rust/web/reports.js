@@ -421,7 +421,7 @@ const reports = (() => {
       rt = c.runtime;
     detail.replaceChildren();
     const meta = add(detail, "div", null, "line");
-    add(meta, "a", "← Findings", "report-link").href = "#/findings";
+    add(meta, "a", "← Findings", "report-link").href = get("review-tab").href;
     if (!data.brief) add(meta, "span", date(data.completed));
     const valid = c.verdict === "REVIEW" && c.rejected_by_validator === false && c.sandbox_checks_matched !== false;
     add(meta, "span", data.brief?.verdict || c.verdict || "Unknown", valid ? "tag good" : "tag neutral");

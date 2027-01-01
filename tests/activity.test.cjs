@@ -8,6 +8,12 @@ vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename });
 const result = context.activityResult;
 const check = { id: "card-1", reason: "not-validated", stage: "costs", verdict: "REJECT" };
 
+test("project findings links keep the project ID separate from the global list", () => {
+  assert.equal(context.findingsPath(""), "#/findings");
+  assert.equal(context.findingsPath("default"), "#/findings/default");
+  assert.equal(context.findingsPath("watch/a #1"), "#/findings/watch%2Fa%20%231");
+});
+
 test("describe a rejection only when the alert record matches the decision", () => {
   const run = { status: "Completed", card_id: "card-1", verdict: "REJECT" };
   assert.match(result(run, check).detail, /didn’t cover costs/);

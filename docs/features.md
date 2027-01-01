@@ -20,6 +20,8 @@ Choose a project under **My projects** in the sidebar. Click the EdgeForager log
 
 [Mobile view](screenshots/project-mobile.png) · [Schedule settings](screenshots/project-schedule.png)
 
+Open **Instructions** below **Workflow** to read or edit the full text. The number beside **Findings** counts this project’s items for review, including recent alerts. Click the row to see those items, newest first. The project filter stays in the link when you refresh. Use **Findings** in the sidebar to see all projects.
+
 Use **Delete project** to remove any project, including Main research. Confirming removes its schedule and uploads. Saved reports remain. The next project opens, or the one above if you removed the last entry. Only an empty list takes you back to **Projects**.
 
 Open **Profile settings → Default projects** to reset Polymarket & Kalshi and Market Insights. Reset replaces their names, instructions, feeds and schedules. Existing projects keep their enabled or paused state. Missing defaults return paused. Your custom projects, uploads and reports stay intact.
