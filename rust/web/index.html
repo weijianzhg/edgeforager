@@ -254,13 +254,13 @@
           <input hidden id="file-picker" type="file" multiple accept=".csv,.tsv,.xlsx,.json,.jsonl,.pdf,.txt,.md,.png,.jpg,.jpeg" />
           <p id="file-owner"></p>
           <p id="file-guidance" hidden>
-            Use <a class="report-link" href="#/private">Instructions</a> to tell the scheduled analyst what to check. Chat cannot open uploads.
-            Uploading the same name replaces the file. Saved findings may contain private details.
+            Use <a class="report-link" href="#/private">Instructions</a> to tell the analyst what to check.
+            Scans require a managed local model and an offline document image for PDFs and images. Saved findings may contain private details.
           </p>
           <div id="file-list"></div>
           <p id="file-status" role="status"></p>
-          <p id="file-limits" hidden>CSV, TSV, Excel (.xlsx), JSON, JSONL, text, Markdown, PDF, PNG or JPEG · 10 MiB per file · 64 files and 40 MiB per mandate.
-            Scans require a managed local model. PDFs and images also require the offline document image.</p>
+          <p id="file-limits" hidden>CSV, TSV, Excel (.xlsx), JSON, JSONL, text, Markdown, PDF, PNG or JPEG · 10 MiB per file · 64 files and 40 MiB per project.
+            Uploading a file with the same name replaces it.</p>
         </section>
         <section id="team" hidden aria-labelledby="team-title">
           <h1 id="team-title">Your OpenClaw team</h1>

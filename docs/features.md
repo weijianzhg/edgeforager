@@ -69,7 +69,7 @@ Select a project and open its settings.
 | --- | --- |
 | [Instructions](screenshots/mandate-instructions.png) | Name the project and describe what the analyst should investigate. Review [suggested feeds](operations.md#plan-from-a-private-question) before saving any public terms. |
 | [Data feeds](collection.png) | Search the catalog, browse by topic or filter to **Data providers**. Open **Selected** to review your choices. Check the public request preview, then select **Save feeds**. |
-| [Private files](private-files.md) | Attach files to an eligible project for its scheduled analyst. Chat cannot open uploads. Only a managed local model can receive the saved finding summary in chat. |
+| [Private files](private-files.md) | Upload files to any project. The file panel shows whether scheduled research can read them. Chat cannot open uploads. Only a managed local model can receive the saved finding summary in chat. |
 | Scan schedule | Switching projects highlights the saved preset, such as [weekdays at 09:00](screenshots/project-schedule.png). You can also enter exact intervals in seconds. **Save schedule** leaves pending feed edits untouched. |
 
 For the AMD example, choose **Stocks & ETFs**, enter `AMD` and add **Market benchmark**. Select QQQ, SPY, DIA or IWM. To include economic data, open **FRED** and [configure an action](screenshots/mandate-provider.png). Providers see public inputs, IP address and timing.

@@ -54,11 +54,13 @@ impl Mandate {
     fn model_free(&self) -> bool {
         self.relative_rule().is_some() || self.settings.model_free()
     }
-    pub(crate) fn accepts_files(&self) -> bool {
+    // Every project can store attachments. Only a local research scan can
+    // receive a snapshot of them, never a public or conversation-bound job.
+    pub(crate) fn uses_private_files(&self) -> bool {
         (!self.built_in || self.starter.is_some())
             && self.agent.is_none()
             && !self.settings.briefing
-            && (!self.model_free() || (!self.enabled && self.settings.unconfigured()))
+            && !self.model_free()
             && !self.settings.market_insights()
     }
     pub fn revision(&self) -> String {
@@ -81,7 +83,8 @@ impl Mandate {
         let mut v = json!(self);
         v["revision"] = json!(self.revision());
         v["alert_label"] = json!(self.alert_label());
-        v["accepts_files"] = json!(self.accepts_files());
+        v["accepts_files"] = json!(true);
+        v["uses_private_files"] = json!(self.uses_private_files());
         v
     }
     pub fn for_analysis(&self, base: &V) -> V {

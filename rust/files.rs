@@ -381,17 +381,12 @@ fn attachments(root: &Path, m: &crate::mandates::Mandate, data: &Value) -> Resul
     let path = mandate_db(root, &m.id);
     let string = |key: &str| data[key].as_str().context("Missing file parameter");
     let action = string("action")?;
-    let allowed = m.accepts_files();
     if action == "list" && !path.try_exists()? {
-        return Ok(json!({"files":[], "allowed":allowed}));
+        return Ok(json!({"files":[], "allowed":true}));
     }
     ensure!(
         matches!(action, "list" | "remove" | "add"),
         "Unknown file action"
-    );
-    ensure!(
-        action != "add" || allowed,
-        "Choose a mandate with an OpenShell research agent"
     );
     let mut db = Library::open_db(&path)?;
     match action {
@@ -411,7 +406,7 @@ fn attachments(root: &Path, m: &crate::mandates::Mandate, data: &Value) -> Resul
             )?;
             ensure!(
                 count <= MAX_COUNT && size <= MAX_STUDY,
-                "Limit each mandate to 64 files and 40 MiB"
+                "Limit each project to 64 files and 40 MiB"
             );
             tx.commit()?;
         }
@@ -419,7 +414,7 @@ fn attachments(root: &Path, m: &crate::mandates::Mandate, data: &Value) -> Resul
         _ => (),
     }
     let mut list = db.list(false)?;
-    Ok(json!({"files":list["files"].take(), "allowed":allowed}))
+    Ok(json!({"files":list["files"].take(), "allowed":true}))
 }
 
 // Only a selection bound to the current owner can enter the analyst path.
@@ -450,7 +445,7 @@ impl MandateFiles {
 
 pub(crate) fn for_scan(m: &crate::mandates::Mandate) -> Result<Option<MandateFiles>> {
     let root = crate::home();
-    if !mandate_db(&root, &m.id).try_exists()? {
+    if !m.uses_private_files() || !mandate_db(&root, &m.id).try_exists()? {
         return Ok(None);
     }
     crate::mandates::with_file_owner(&m.id, &m.revision(), |owner| {
@@ -461,7 +456,7 @@ pub(crate) fn for_scan(m: &crate::mandates::Mandate) -> Result<Option<MandateFil
 
 fn snapshot(root: &Path, m: &crate::mandates::Mandate) -> Result<Option<MandateFiles>> {
     let path = mandate_db(root, &m.id);
-    if !path.try_exists()? {
+    if !m.uses_private_files() || !path.try_exists()? {
         return Ok(None);
     }
     let mut db = Library::open_db(&path)?;
@@ -472,7 +467,6 @@ fn snapshot(root: &Path, m: &crate::mandates::Mandate) -> Result<Option<MandateF
     )? {
         return Ok(None);
     }
-    ensure!(m.accepts_files(), "This mandate cannot use private files");
     Ok(Some(MandateFiles {
         id: m.id.clone(),
         revision: m.revision(),
@@ -717,14 +711,16 @@ mod tests {
         )?;
         assert!(snapshot(root, &b)?.unwrap().selection.needs_ocr_image());
         b.built_in = true;
-        assert!(upload(&b, "QQ==").is_err());
-        assert!(snapshot(root, &b).is_err());
+        upload(&b, "QQ==")?;
+        assert!(snapshot(root, &b)?.is_none());
         b.built_in = false;
         b.settings.extras.push("market-insights".into());
-        assert!(upload(&b, "QQ==").is_err());
+        upload(&b, "QQ==")?;
+        assert!(snapshot(root, &b)?.is_none());
         b.settings.extras.clear();
         b.settings.markets.clear();
-        assert!(upload(&b, "QQ==").is_err());
+        upload(&b, "QQ==")?;
+        assert!(snapshot(root, &b)?.is_none());
         Ok(())
     }
 

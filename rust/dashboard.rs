@@ -766,12 +766,14 @@ impl Reply {
 struct HttpError {
     status: u16,
     message: String,
+    expired_session: bool,
 }
 impl HttpError {
     fn new(status: u16, msg: impl Into<String>) -> Self {
         Self {
             status,
             message: msg.into(),
+            expired_session: false,
         }
     }
 }
@@ -828,10 +830,18 @@ async fn handler(
                     | "/api/validation"
                     | "/api/validation/mandate"
             ) && header("Origin") == format!("http://{host}")
-                && header("X-EdgeForager") == token.as_str()
                 && header("Content-Type") == "application/json")
         {
             return Err(HttpError::new(400, "Invalid local request"));
+        }
+        if !settings_form && header("X-EdgeForager") != token.as_str() {
+            // Only this rejection happens before dispatch and is safe for
+            // the file picker to retry with a fresh dashboard session.
+            return Err(HttpError {
+                status: 400,
+                message: "Dashboard session expired. Refresh the page and try again.".into(),
+                expired_session: true,
+            });
         }
         let max_body = if path == "/api/files" {
             crate::files::MAX_FILE.div_ceil(3) * 4 + 2048
@@ -1029,7 +1039,10 @@ async fn respond(
             err.status,
             Reply::dynamic(
                 "application/json",
-                serde_json::to_vec(&json!({"error": err.message})).unwrap_or_default(),
+                serde_json::to_vec(
+                    &json!({"error": err.message, "expired_session": err.expired_session}),
+                )
+                .unwrap_or_default(),
             ),
         ),
     };

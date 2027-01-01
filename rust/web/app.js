@@ -22,11 +22,24 @@ async function request(path, payload, timeout = 10000, progress) {
       }
     : {};
   if (progress) options.headers.Accept = "application/x-ndjson";
-  const response = await fetch(path, { ...options, signal: AbortSignal.timeout(timeout) });
+  options.signal = AbortSignal.timeout(timeout);
+  const response = await fetch(path, options);
   if (progress && response.ok && response.headers.get("content-type")?.startsWith("application/x-ndjson"))
     return readChatStream(response.body, progress);
-  const data = await response.json();
-  if (!response.ok) throw Error(data.error || "Request failed");
+  let data = await response.json();
+  if (response.ok) return data;
+  // A local restart rotates the session. Retry files once, only on an
+  // explicit pre-dispatch rejection. Keep the original project and revision.
+  if (path !== "/api/files" || response.status !== 400 || !data.expired_session)
+    throw Error(data.error || "Request failed");
+  const page = await fetch("/", {mode:"same-origin", redirect:"error", cache:"no-store", signal:options.signal});
+  const fresh = page.ok && new DOMParser().parseFromString(await page.text(), "text/html")
+    .querySelector("meta[name=session]")?.content;
+  if (!fresh || fresh === options.headers["X-EdgeForager"]) throw Error(data.error);
+  document.querySelector("meta[name=session]").content = options.headers["X-EdgeForager"] = fresh;
+  const retry = await fetch(path, options);
+  data = await retry.json();
+  if (!retry.ok) throw Error(data.error || "Request failed");
   return data;
 }
 function message(text, error = false, savedEditor = "") {

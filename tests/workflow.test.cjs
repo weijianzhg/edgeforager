@@ -87,20 +87,21 @@ const response = {
 };
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-test("a late file count cannot replace the file guidance for a fixed project", async () => {
+test("a late research file count cannot overwrite a monitor's own attachments", async () => {
   const { $, ui } = drawer();
   let finish;
   scope.request = path => {
     assert.equal(path, "/api/files");
     return new Promise(resolve => { finish = resolve; });
   };
-  ui.refresh({ ...project, revision: "2", accepts_files: true });
+  ui.refresh({ ...project, revision: "2", accepts_files: true, uses_private_files: true });
   const pending = finish;
-  ui.refresh({ ...project, id: "b", built_in: true, accepts_files: false });
-  assert.equal(finish, pending);
-  finish({ files: [{ name: "example.csv" }] });
+  ui.refresh({ ...project, id: "b", built_in: true, accepts_files: true, uses_private_files: false });
+  assert.notEqual(finish, pending);
+  finish({ files: [{ name: "monitor.txt" }] });
+  pending({ files: [{ name: "example.csv" }, { name: "portfolio.xlsx" }] });
   await settle();
-  assert.equal($("project-file-count").textContent, "Not used by this project");
+  assert.equal($("project-file-count").textContent, "1 file · Stored only");
   ui.refresh({ ...project, revision: "2", accepts_files: true });
   finish({ files: [] });
   await settle();

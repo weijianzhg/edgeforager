@@ -1232,6 +1232,39 @@ fn validate_yahoo_period_before_creating_or_editing_a_mandate() -> Result<()> {
 }
 
 #[test]
+fn default_projects_can_store_and_remove_their_own_files_without_changing_schedules() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    setup_starter_profile(dir.path())?;
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    let before = roster(&dash)?;
+    let path = "/api/files";
+    for i in [1, 2] {
+        let project = &before[i];
+        assert_eq!(project["accepts_files"], true);
+        assert_eq!(project["uses_private_files"], false);
+        let mut request = json!({"action":"add","name":"notes.txt","content":"QQ==",
+            "mandate_id":project["id"],"revision":project["revision"]});
+        let added: Value = dash.post_json(path, &request)?.error_for_status()?.json()?;
+        assert_eq!(added["allowed"], true);
+        assert_eq!(added["files"][0]["name"], "notes.txt");
+        request["action"] = json!("list");
+        assert_eq!(
+            dash.post_json(path, &request)?
+                .error_for_status()?
+                .json::<Value>()?,
+            added
+        );
+        request["action"] = json!("remove");
+        request["id"] = added["files"][0]["id"].clone();
+        let removed: Value = dash.post_json(path, &request)?.error_for_status()?.json()?;
+        assert_eq!(removed["files"], json!([]));
+    }
+    assert_eq!(roster(&dash)?, before);
+    Ok(())
+}
+
+#[test]
 fn private_files_require_origin_and_session_and_never_return_bytes() -> Result<()> {
     let dir = tempfile::tempdir()?;
     setup_custom_profile(dir.path())?;
@@ -1241,16 +1274,14 @@ fn private_files_require_origin_and_session_and_never_return_bytes() -> Result<(
     let owner = &roster(&dash)?[0];
     let upload = json!({"action":"add","name":"account.txt","content":"U0VDUkVU",
         "mandate_id":owner["id"],"revision":owner["revision"]});
-    assert_eq!(
-        dash.post_with_headers(path, &dash.url, "bad", &upload)?
-            .status(),
-        400
-    );
-    assert_eq!(
-        dash.post_with_headers(path, "https://untrusted.invalid", &dash.token, &upload)?
-            .status(),
-        400
-    );
+    let expired = dash.post_with_headers(path, &dash.url, "bad", &upload)?;
+    assert_eq!(expired.status(), 400);
+    assert_eq!(expired.json::<Value>()?["expired_session"], true);
+    let foreign =
+        dash.post_with_headers(path, "https://untrusted.invalid", &dash.token, &upload)?;
+    assert_eq!(foreign.status(), 400);
+    assert_eq!(foreign.json::<Value>()?["expired_session"], false);
+    assert!(!dir.path().join("private_files").exists());
     let body = dash.post_json(path, &upload)?.error_for_status()?.text()?;
     assert!(!body.contains("SECRET") && !body.contains("U0VDUkVU"));
     let file = &serde_json::from_str::<Value>(&body)?["files"][0];
@@ -1520,7 +1551,8 @@ fn chat_schedule_is_a_private_draft_until_approved() -> Result<()> {
     assert_eq!(digest["settings"], approved["settings"]);
     assert_eq!(digest["question"], approved["question"]);
     assert_eq!(digest["name"], approved["name"]);
-    assert_eq!(digest["accepts_files"], false);
+    assert_eq!(digest["accepts_files"], true);
+    assert_eq!(digest["uses_private_files"], false);
     assert_eq!(roster(&dash)?[1], *digest);
 
     // An old cross-project request cannot select another project.

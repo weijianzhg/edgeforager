@@ -12,7 +12,7 @@ function showPrivateFiles(mandate) {
   add.onclick = null;
   $("file-count").textContent = "";
   $("file-guidance").hidden = $("file-limits").hidden = true;
-  $("file-owner").textContent = mandate ? "" : "Set up a research mandate to attach files.";
+  $("file-owner").textContent = mandate ? "" : "Choose a project to attach files.";
   status.textContent = "";
   if (!mandate) return;
 
@@ -20,12 +20,18 @@ function showPrivateFiles(mandate) {
   let allowed = false;
   function render(data) {
     allowed = data.allowed;
-    $("file-owner").textContent = allowed
-      ? "Files stay with “" + mandate.name + "”. Its analyst and independent verifier can read the original portfolio workbook in separate offline OpenShell sandboxes."
-      : "“" + mandate.name + "” doesn’t use private files. You can attach files to a custom research project.";
-    $("file-guidance").hidden = $("file-limits").hidden = !allowed;
+    $("file-owner").textContent = mandate.uses_private_files
+      ? "Scheduled research can read these files locally. Project chat can’t open them."
+      : "Files stay in this project. Chat and the current workflow don’t read them.";
+    $("file-guidance").hidden = !mandate.uses_private_files;
+    $("file-limits").hidden = !allowed;
     $("file-count").textContent = data.files.length || "";
     list.replaceChildren();
+    if (!data.files.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "No files attached yet.";
+      list.append(empty);
+    }
     for (const file of data.files) {
       const row = document.createElement("div"), text = document.createElement("span");
       const info = document.createElement("small"), remove = document.createElement("button");
@@ -51,7 +57,7 @@ function showPrivateFiles(mandate) {
   async function update(payload, files) {
     if (view !== fileView) return;
     controls(true);
-    status.textContent = files ? "Uploading…" : "";
+    status.textContent = files ? "Uploading…" : payload.action === "list" ? "Loading files…" : "Removing…";
     try {
       if (files) {
         for (const file of files) {
@@ -71,7 +77,10 @@ function showPrivateFiles(mandate) {
         status.textContent = "Uploaded to “" + mandate.name + "”.";
       } else {
         const data = await request("/api/files", {...scope, ...payload});
-        if (view === fileView) render(data);
+        if (view === fileView) {
+          render(data);
+          status.textContent = "";
+        }
       }
     } catch (error) {
       if (view === fileView) status.textContent = error.message;

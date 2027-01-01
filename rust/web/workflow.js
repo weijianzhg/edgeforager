@@ -130,7 +130,7 @@ function projectWorkflow() {
     pending.then(names => {
       if (files !== pending) return;
       $("project-file-count").textContent = !names ? "View files" : !names.length ? "Add files" :
-        names.length + (names.length === 1 ? " file" : " files") + " · Scheduled research";
+        names.length + (names.length === 1 ? " file" : " files") + (m.uses_private_files ? " · Scheduled research" : " · Stored only");
     });
   }
 
@@ -148,7 +148,8 @@ function projectWorkflow() {
       files?.then(names => {
         if (view !== token) return;
         info.textContent = !names ? "Private file list unavailable." : names.length ?
-          "Available for scheduled research only" : "No private files attached.";
+          (m.uses_private_files ? "Available for scheduled research only" : "Stored in this project. This workflow doesn’t read them.") :
+          "No private files attached.";
         list(namesList, names);
       });
       add(inputs, "a", "Manage private files").href = "#/files";
@@ -313,7 +314,7 @@ function projectWorkflow() {
       dialog.close();
       view = files = null;
       scope = next;
-      $("project-file-count").textContent = m.accepts_files ? "For scheduled research" : "Not used by this project";
+      $("project-file-count").textContent = "View files";
     }
     current = m;
     plan = workflowPlan(m);
