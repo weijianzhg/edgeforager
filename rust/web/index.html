@@ -19,6 +19,7 @@
     <script defer src="/swarm.js"></script>
     <script defer src="/feed-catalog.js"></script>
     <script defer src="/schedule.js"></script>
+    <script defer src="/workflow.js"></script>
     <script defer src="/projects.js"></script>
     <script defer src="/app.js"></script>
   </head>
@@ -47,7 +48,7 @@
         <button data-view="system"><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>Activity</button>
       </nav>
       <div id="sidebar-scroll">
-        <div class="side-heading">Projects <button id="mandate-new" disabled title="New project" aria-label="New project"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
+        <div class="side-heading">Projects <button id="mandate-new" disabled title="New project" aria-label="New project"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New project</button></div>
         <input type="search" id="mandate-search" hidden aria-label="Find a project" placeholder="Find a project" />
         <div id="mandate-list" role="group" aria-label="Select a project"></div>
         <div id="recents" hidden>
@@ -68,6 +69,7 @@
       <div id="workspace-bar">
         <button id="menu-open" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
         <span id="page-title"></span>
+        <button id="workflow-open" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>Workflow</button>
         <a id="project-schedule" href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule</a>
       </div>
     <div class="intro">
@@ -115,8 +117,8 @@
         </div>
         <section id="projects" aria-label="Project chat" hidden>
           <div id="chat-intro">
-            <img src="/mo-solo.png" alt="" width="86" height="86" />
-            <h1 id="project-name"></h1>
+            <img src="/mo-solo.png" alt="" width="64" height="64" />
+            <div><div id="project-type"></div><h1 id="project-name"></h1></div>
           </div>
           <div id="conversation" role="log" aria-label="Messages"></div>
           <form id="composer">
@@ -168,9 +170,14 @@
             </form>
           </template>
           <div id="project-info">
-            <a href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <span id="project-question"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a id="project-instructions" href="#/private"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>Instructions <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg><span id="project-question"></span></a>
+            <button id="workflow-preview" aria-haspopup="dialog">
+              <svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>
+              <span><strong id="workflow-path"></strong><small id="workflow-status"></small></span>
+              <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+            </button>
             <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span>For scheduled research</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span id="project-file-count">For scheduled research</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-frequency"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/findings" id="project-findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="project-result"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
           </div>
@@ -202,18 +209,28 @@
           <a href="#/alerts">Alerts</a>
           <a href="/providers" target="_blank" rel="noopener" title="Opens in a new tab">Provider access ↗</a>
         </div>
+        <dialog id="workflow" aria-labelledby="workflow-title">
+          <header><div><small>Scheduled workflow</small><h2 id="workflow-title"></h2></div>
+            <button id="workflow-close" aria-label="Close workflow" autofocus>×</button></header>
+          <p id="workflow-live" role="status"></p>
+          <div id="workflow-tabs" role="group" aria-label="Workflow view">
+            <button id="workflow-plan">Plan</button><button id="workflow-run">Latest run</button>
+          </div>
+          <div id="workflow-body"></div>
+          <footer><a href="#/schedule">Schedule settings</a><button id="workflow-toggle"></button></footer>
+        </dialog>
         <dialog id="new-mandate">
           <form id="mandate-create">
             <h2>New project</h2>
             <label>Name<input name="title" maxlength="80" required placeholder="e.g. Energy and weather" /></label>
-            <label>Private instructions (optional)<textarea name="question" placeholder="What should Mo keep in mind?" rows="3" maxlength="4096"></textarea></label>
+            <label>Private instructions (optional)<textarea name="question" placeholder="What should Mo investigate? When should you be alerted?" rows="3" maxlength="4096"></textarea></label>
             <details id="new-feeds"><summary>Data feeds for chat and scheduled runs</summary>
             <label class="check"><input type="checkbox" name="suggest" checked />Start with feeds suggested by this question</label>
             <button type="button" id="choose-providers">+ Choose data providers</button>
             <div id="new-actions"></div>
             <p id="copy-source"></p>
             </details>
-            <p>Chat right away. Scheduled runs start paused.</p>
+            <p>You can add private files to research projects after creation. Schedules start paused.</p>
             <p role="alert" id="create-error"></p>
             <footer><button type="button" id="create-cancel">Cancel</button>
             <button class="primary">Create project</button></footer>

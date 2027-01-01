@@ -14,11 +14,23 @@ Run `./edgeforager dashboard` if the dashboard is not already running. Open [the
 
 ## Ask a question or schedule a project
 
-Open **Projects** in the sidebar. Each existing mandate appears as a project. Use **+** to create one with just a name. The command line and saved files still use `mandate`.
+Open **Projects** in the sidebar. Each existing mandate appears as a project. Choose **New project** to create one with just a name. The command line and saved files still use `mandate`.
 
 ![Project chat with links to instructions, feeds, schedule and findings](screenshots/project-chat.png)
 
 [Mobile view](screenshots/project-mobile.png) · [Schedule settings](screenshots/project-schedule.png)
+
+### See how a project runs
+
+Open **Workflow** from the project or from an active chat. **Plan** shows the saved instructions, public data feeds and any private files available to scheduled research. A research project passes your instructions to the researcher and to an independent planner. The planner sets review questions before the researcher starts and keeps them separate from the research task. If a model has saved instructions for writing alerts, you can inspect them here too.
+
+Use **Enable schedule** or **Pause schedule** for this project. The shared research service and working hours still apply. During a scan, the workflow shows the active role for the selected project.
+
+Choose **Latest run** to see the recorded questions, answer, rule checks, each reviewer’s feedback and the final decision. Expand the tasks to read the actual instructions when available. Older reports may lack reviewer task text. Briefings, rule-based monitors and Market Insights show their own steps and results.
+
+[Example plan](screenshots/project-workflow.png) · [Example run with two reviewers](screenshots/project-review.png) · [Mobile run](screenshots/project-review-mobile.png). The examples use a synthetic AMD project and sample data.
+
+### Ask or schedule in chat
 
 - **Ask now.** In a project that tracks NVDA, type “What’s happening with NVIDIA right now?” and press Enter. Shift+Enter adds a line. Chat checks the latest snapshot of all saved project feeds, even with the schedule paused. It reuses a matching snapshot from chat or a scheduled run for up to 30 seconds. If none is fresh, it refreshes the full set through NVIDIA OpenShell. Change **Data feeds** to add a symbol.
 - **Check the answer.** The snapshot time tells you when EdgeForager collected the data. Individual quotes can be older. Check the observation times and warnings about delayed, stale or missing prices below the answer. Chat leaves schedules and alert baselines unchanged and sends no alerts.
@@ -28,7 +40,7 @@ Open **Projects** in the sidebar. Each existing mandate appears as a project. Us
 - **Read a briefing.** With **Write a market briefing** checked, the model summarizes each scheduled snapshot using the same evidence as chat, including dated closes when markets are shut. **Findings** keeps the latest local summary and its sources. Briefings use public feeds only and send no alerts. Clear the checkbox for the usual alert checks.
 - **Confirm once.** **Schedule** adds an independent project without changing the original. If research is idle, the confirmation also identifies the other enabled projects that will start. Cancel to discard the draft. A manual pause or stop requires explicit approval to resume or restart. Choose a fixed interval of 1 to 1,440 minutes or up to 12 clock times on selected days. Times must fall inside shared hours. The start is included and the end is excluded. The clock follows the host’s local time through daylight saving changes. A skipped minute has no run and a repeated minute runs once.
 - **Edit through chat.** Say “Move my morning briefing to 9 am” or “Change my AMD watch to every five minutes.” Chat looks up the saved project locally, shows its current schedule and fills the card with the proposed change. If several projects match, pick one by name. **Save changes** updates that project in place and preserves its enabled or paused state. **Cancel** discards the draft. To move just one of several times, specify both times, as in “Move my briefing from 8 am to 9 am.”
-- **Adjust later.** Choose **View schedule** to pause the new project or change its frequency. The manual **+** flow still creates a paused project. Built-in projects keep their fixed settings. Choose **Make a copy** to customize one.
+- **Adjust later.** Choose **View schedule** to pause the new project or change its frequency. **New project** creates a paused project. Built-in projects keep their fixed settings. Choose **Make a copy** to customize one.
 
 ![Editable market briefing with Monday through Friday selected at 08:00](screenshots/chat-schedule.png)
 

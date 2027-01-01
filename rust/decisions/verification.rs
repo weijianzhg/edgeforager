@@ -153,8 +153,9 @@ pub(crate) fn review(
     input: &Value,
     turn: &Value,
     mut progress: impl FnMut(usize, usize),
-) -> Result<Value> {
+) -> Result<(Value, Vec<String>)> {
     let count = team_size(turn);
+    let mut assignments = Vec::new();
     let questions = rows(&turn["verification_planner"]["questions"]);
     let mut agents = Vec::new();
     for i in 0..count {
@@ -180,9 +181,10 @@ pub(crate) fn review(
         }
         report["runtime"] = reply["runtime"].clone();
         report["returned_utc"] = reply["returned_utc"].clone();
+        assignments.push(prompt);
         agents.push(report);
     }
-    Ok(json!(agents))
+    Ok((json!(agents), assignments))
 }
 
 // Combine the host-checked rules and all required opinions. No voting,

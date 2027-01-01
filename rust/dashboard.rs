@@ -647,6 +647,18 @@ fn update(path: &str, data: &V) -> Result<V> {
         crate::control::change(data)?;
         return activity();
     }
+    if path == "/api/workflow" {
+        // Preview the saved project, including paused ones, without waking a
+        // model, collecting data or sending the instructions back in the URL.
+        let m = crate::mandates::load()?
+            .into_iter()
+            .find(|m| data["id"] == m.id && data["revision"] == m.revision())
+            .context("Project changed. Reopen the workflow.")?;
+        return Ok(json!({
+            "needs": crate::evidence::requirements(&m.question),
+            "communication": crate::attention::project_plan(&m)
+        }));
+    }
     if path == "/api/evidence" {
         return evidence_preview(data);
     }
@@ -767,6 +779,7 @@ async fn handler(
                     | "/api/chat"
                     | "/api/schedules"
                     | "/api/evidence"
+                    | "/api/workflow"
                     | "/api/mandate"
                     | "/api/mandates"
                     | "/api/research"
@@ -884,6 +897,7 @@ fn route(
             Reply::asset("text/javascript", include_bytes!("web/feed-catalog.js"))
         }
         "/files.js" => Reply::asset("text/javascript", include_bytes!("web/files.js")),
+        "/workflow.js" => Reply::asset("text/javascript", include_bytes!("web/workflow.js")),
         "/projects.js" => Reply::asset("text/javascript", include_bytes!("web/projects.js")),
         "/schedule.js" => Reply::asset("text/javascript", include_bytes!("web/schedule.js")),
         "/app.js" => Reply::asset("text/javascript", include_bytes!("web/app.js")),

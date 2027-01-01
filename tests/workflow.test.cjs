@@ -1,0 +1,112 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const scope = {};
+for (const name of ["activity", "workflow"]) {
+  const filename = require.resolve("../rust/web/" + name + ".js");
+  vm.runInNewContext(fs.readFileSync(filename, "utf8"), scope, { filename });
+}
+const project = { id: "a", revision: "1", question: "Compare AMD and QQQ", settings: { markets: ["stocks"], extras: [] } };
+
+test("only research plans describe independent research and verification", () => {
+  assert.equal(scope.workflowPlan(project).team, true);
+  for (const [settings, type] of [
+    [{ extras: ["event-moves"] }, "Price monitor"],
+    [{ extras: ["market-insights"] }, "Market Insights"],
+    [{ briefing: true }, "Scheduled briefing"],
+    [{ markets: [] }, "Data collection"],
+  ]) {
+    const plan = scope.workflowPlan({ ...project, settings });
+    assert.equal(plan.type, type);
+    assert.ok(!plan.team);
+  }
+  const rule = scope.workflowPlan({ ...project, agent: { trails_bps: 125 } });
+  assert.match(rule.steps[1][1], /125 basis points/);
+  assert.ok(!rule.team);
+});
+
+test("live progress belongs to the selected project even with concurrent scans", () => {
+  const jobs = [
+    { kind: "scan", mandate: "b", phase: "analyst" },
+    { kind: "collect", mandate: "a", phase: "prices" },
+    { kind: "scan", phase: "planning" },
+  ];
+  assert.equal(scope.workflowPhase(jobs, "a"), "");
+  jobs.push({ kind: "scan", mandate: "a", phase: "reviewing", agent: 2, agents: 3 });
+  assert.equal(scope.workflowPhase(jobs, "a"), "Reviewer 2 of 3");
+  assert.equal(scope.workflowPhase(jobs, "b"), "Researching");
+});
+
+const card = { card_id: "card-1", mandate_id: "a", mandate_revision: "1", snapshot_id: "snap", verdict: "REJECT" };
+const run = { status: "Completed", card_id: card.card_id, snapshot_id: card.snapshot_id };
+
+test("a report must match all known run and project identifiers", () => {
+  assert.ok(scope.workflowMatches(card, project, card.card_id, run));
+  assert.ok(scope.workflowMatches(card, project, card.card_id, null));
+  for (const key of ["card_id", "mandate_id", "mandate_revision", "snapshot_id"]) {
+    assert.ok(!scope.workflowMatches({ ...card, [key]: "old" }, project, card.card_id, run), key);
+  }
+});
+
+// A deferred response lets us switch views between the request and the
+// render. The fake DOM intentionally has no HTML parser.
+function drawer() {
+  const elements = new Map(), reads = [];
+  const node = () => ({
+    children: [], append(child) { this.children.push(child); },
+    replaceChildren() { this.children = []; }, setAttribute() {},
+    close() { this.open = false; }, showModal() { this.open = true; },
+  });
+  const $ = id => {
+    if (!elements.has(id)) elements.set(id, node());
+    return elements.get(id);
+  };
+  Object.assign(scope, {
+    $, document: { createElement: node, body: { dataset: { page: "projects" } } },
+    marketNames: () => "AMD", runHealth: { a: run }, lastChecks: {},
+    request(path) {
+      if (path === "/api/workflow") return Promise.resolve({ needs: { stocks: [], commodities: [], checks: [] } });
+      assert.equal(path, "/api/reports/card-1");
+      return new Promise(resolve => reads.push(resolve));
+    },
+  });
+  const ui = scope.projectWorkflow();
+  ui.refresh(project);
+  $("workflow-open").onclick();
+  $("workflow-run").onclick();
+  return { $, ui, reads, contents: () => JSON.stringify($("workflow-body")) };
+}
+const response = {
+  card: { ...card, analyst_summary: "Result A", verification: {
+    planner: { questions: ["Does it hold?"] },
+    agents: [{ questions: ["Does it hold?"], status: "SUPPORTED", reason: "Verified A" }],
+  } },
+  evidence: { card_id: card.card_id, trace: { task: "Research A", review_assignments: ["Review A"] } },
+};
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("recorded assignments stay with the report and late responses cannot overwrite a plan", async () => {
+  const { $, reads, contents } = drawer();
+  $("workflow-plan").onclick();
+  reads.shift()(response);
+  await settle();
+  assert.doesNotMatch(contents(), /Result A/);
+  $("workflow-run").onclick();
+  reads.shift()(response);
+  await settle();
+  for (const text of ["Research A", "Result A", "Review A", "Verified A"]) assert.ok(contents().includes(text));
+});
+
+test("a failed newer run replaces the old report and a revision change closes the drawer", async () => {
+  const { $, ui, reads, contents } = drawer();
+  scope.runHealth.a = { status: "Missing prices", last_fresh_card: card.card_id };
+  ui.refresh(project);
+  reads.shift()(response);
+  await settle();
+  assert.equal(reads.length, 0);
+  assert.match(contents(), /Missing prices/);
+  assert.doesNotMatch(contents(), /Result A/);
+  ui.refresh({ ...project, revision: "2" });
+  assert.equal($("workflow").open, false);
+});

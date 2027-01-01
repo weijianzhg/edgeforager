@@ -14,6 +14,8 @@ pub enum ScanPhase {
     Reviewing { agent: usize, agents: usize },
     Finishing,
     Prices,
+    Insights,
+    Briefing,
 }
 
 #[derive(Serialize, Deserialize)]

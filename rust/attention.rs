@@ -110,6 +110,23 @@ fn research_memory_path(mandate_id: &str) -> PathBuf {
         .join(format!("research-{}.json", digest(mandate_id)))
 }
 
+// Return only the saved communication preferences for this revision.
+// Alert history and raw model output stay outside the project preview.
+pub(crate) fn project_plan(m: &crate::mandates::Mandate) -> Option<Value> {
+    let plan = if m.settings.market_insights() {
+        crate::market_insights::saved_plan(m)?
+    } else {
+        let path = research_memory_path(&m.id);
+        let (mut saved, _) =
+            crate::dashboard::reports::document(path.parent()?, path.file_name()?.to_str()?)?;
+        if saved["revision"] != m.revision() {
+            return None;
+        }
+        saved["communication_plan"].take()
+    };
+    parse_research_plan(&plan)
+}
+
 pub(crate) struct ComposedAlert {
     pub(crate) mandate_id: String,
     pub(crate) revision: String,

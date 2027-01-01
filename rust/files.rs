@@ -431,6 +431,10 @@ pub(crate) struct MandateFiles {
 }
 
 impl MandateFiles {
+    pub(crate) fn count(&self) -> usize {
+        self.selection.blobs.len()
+    }
+
     pub(crate) fn for_analyst(&self, profile: &Value, spec: &Value) -> Result<&Selection> {
         ensure!(
             profile["mandate_id"] == self.id && profile["mandate_revision"] == self.revision,

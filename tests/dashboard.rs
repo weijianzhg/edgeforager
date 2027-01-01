@@ -129,6 +129,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         "app.js",
         "files.js",
         "projects.js",
+        "workflow.js",
         "schedule.js",
         "feed-catalog.js",
         "activity.js",
@@ -253,6 +254,55 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         )?
         .error_for_status()?;
         assert_eq!(roster(&dash)?, list);
+    }
+    Ok(())
+}
+
+#[test]
+fn workflow_reads_only_the_matching_projects_alert_preferences() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let dir = tempfile::tempdir()?;
+    let home = dir.path();
+    assert!(
+        cli_command(home)
+            .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
+            .output()?
+            .status
+            .success()
+    );
+    let dash = DashboardHarness::spawn(home, Path::new(""))?;
+    let projects = roster(&dash)?;
+    let folder = home.join("state/attention");
+    fs::create_dir_all(&folder)?;
+    for (m, prefix) in [(&projects[0], "research-"), (&projects[2], "")] {
+        let key = hex::encode(Sha256::digest(m["id"].as_str().unwrap().as_bytes()));
+        let file = folder.join(format!("{prefix}{key}.json"));
+        let request = json!({"id":m["id"],"revision":m["revision"]});
+        let preview = || -> Result<Value> {
+            Ok(dash
+                .post_json("/api/workflow", &request)?
+                .error_for_status()?
+                .json()?)
+        };
+        let mut saved = json!({"revision":"other", "recent_alerts":["private"],
+            "communication_plan":{"focus":"Price moves", "style":"Brief", "extra":"private"}});
+        fs::write(&file, saved.to_string())?;
+        assert!(preview()?["communication"].is_null());
+        saved["revision"] = m["revision"].clone();
+        fs::write(&file, saved.to_string())?;
+        let result = preview()?;
+        assert_eq!(
+            result["communication"],
+            json!({"focus":"Price moves","style":"Brief"})
+        );
+        assert!(!result.to_string().contains("private"));
+        assert!(result["needs"]["checks"].is_array());
+        assert!(
+            !dash
+                .post_json("/api/workflow", &json!({"id":m["id"],"revision":"stale"}))?
+                .status()
+                .is_success()
+        );
     }
     Ok(())
 }

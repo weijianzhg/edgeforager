@@ -979,5 +979,5 @@ const reports = (() => {
   picker.onchange = () => {
     location.hash = path(picker.value);
   };
-  return { show };
+  return { show, mandateResult };
 })();

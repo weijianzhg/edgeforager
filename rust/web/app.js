@@ -1250,7 +1250,7 @@ function showActivity(a) {
   const live = (a.research.validating ? "Running a historical test. " : "") + (activitySummary || status);
   if ($("system-status").textContent !== live) $("system-status").textContent = live;
   if ($("activity").textContent !== status) $("activity").textContent = status;
-  projects.status(a.research);
+  projects.status(a.research, a.jobs || []);
   if (!celebration) motion(a.study || a.scans > 1 ? "team" : busy ? "searching" : "idle");
 }
 async function changeResearch(action) {
@@ -1299,7 +1299,7 @@ async function poll() {
     if (version === controlVersion) {
       renderSwarm(null);
       displayRunStatus(researchStatus(null));
-      projects.status(null);
+      projects.status(null, []);
       $("system-status").textContent = $("activity").textContent = "Cannot reach the dashboard. Retrying…";
       toggle.disabled = stopResearch.disabled = true;
       if (!celebration) motion("idle");

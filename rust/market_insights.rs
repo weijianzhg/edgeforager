@@ -102,7 +102,7 @@ pub(crate) fn saved_review(m: &Mandate) -> Option<Value> {
         .then_some(saved)
 }
 
-fn saved_plan(m: &Mandate) -> Option<Value> {
+pub(crate) fn saved_plan(m: &Mandate) -> Option<Value> {
     let path = review_path(m);
     let (saved, _) =
         crate::dashboard::reports::document(path.parent()?, path.file_name()?.to_str()?)?;

@@ -4,6 +4,7 @@
 // browser storage or URLs. Only an approved recurring task is saved.
 function projectWorkspace() {
   const input = $("question"), form = $("composer"), log = $("conversation");
+  const workflow = projectWorkflow();
   const threads = [], current = new Map();
   let thread, model, research, alerts;
   const mobile = matchMedia("(max-width: 860px)");
@@ -47,7 +48,8 @@ function projectWorkspace() {
       system: "Activity", hours: "Working hours", alerts: "Alerts", schedule: "Schedule",
       collection: "Data feeds", private: "Instructions", files: "Private files"};
     $("page-title").textContent = titles[name] || selected?.name || "Projects";
-    $("project-schedule").hidden = name !== "projects";
+    $("project-schedule").hidden = $("workflow-open").hidden = name !== "projects";
+    workflow.page(name);
     menu(false);
   }
 
@@ -68,7 +70,7 @@ function projectWorkspace() {
   };
   $("project-findings").onclick = () => { if (selected) findingMandate.value = selected.id; };
   $("schedule-question").onclick = () => submit(input.value.trim(), true);
-  function status(state) {
+  function status(state, jobs) {
     research = state;
     if (!selected) return;
     const start = $("schedule-start"), controls = $("research-toggle");
@@ -78,6 +80,7 @@ function projectWorkspace() {
       !selected.enabled ? "Paused" : state.mode === "paused" ? "Research paused" :
       state.mode === "stopped" ? "Research stopped" : !active ? "Research idle" :
       !state.hours.open ? "Outside working hours" : "Scheduled";
+    workflow.status(label, jobs);
     $("project-frequency").textContent = frequency + " · " + label;
     $("schedule-status").textContent = label + " · " + frequency;
     start.hidden = !state || !selected.enabled || controls.hidden || controls.value === "pause";
@@ -240,6 +243,7 @@ function projectWorkspace() {
     $("project-feeds").textContent = marketNames(m) || "Choose feeds";
     $("project-result").textContent = m.settings.briefing && runHealth[m.id]?.status === "Completed" ?
       "Read latest briefing" : activityResult(runHealth[m.id], lastChecks[m.id]).label;
+    workflow.refresh(m);
     status(research);
     recent();
   }

@@ -286,10 +286,16 @@ pub fn examine(
     research::validation::check_scan(&input, &mut turn, verification, workbook.as_ref())?;
     turn["checks_utc"] = json!(chrono::Utc::now().to_rfc3339());
     if !verify {
-        turn["agents"] =
+        let (agents, assignments) =
             decisions::verification::review(manager, &input, &turn, |agent, agents| {
                 scan.phase(ScanPhase::Reviewing { agent, agents });
             })?;
+        turn["agents"] = agents;
+        // Keep task text in local report evidence, outside decision and alert payloads.
+        turn["trace"]["private_file_count"] =
+            json!(scan.files.as_ref().map_or(0, |files| files.count()));
+        turn["trace"]["review_assignments"] = json!(assignments);
+        turn["trace"]["evidence_checks"] = input["profile"]["evidence_plan"]["checks"].clone();
     }
     scan.phase(ScanPhase::Finishing);
     let card = decisions::validate(&input, &turn, strategy)?;
@@ -847,6 +853,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         } else {
                             Err("Model required")
                         };
+                        let _active = Marker::start(scan_work(scoped, ScanPhase::Insights)).ok();
                         let report = shared
                             .get_or_init(|| {
                                 crate::market_insights::Shared::save(&due, snapshot, notify)
@@ -909,6 +916,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                             manager =
                                 Some(Analyst::new(model(scoped)?, a.bedrock_region.as_deref())?);
                         }
+                        let _active = Marker::start(scan_work(scoped, ScanPhase::Briefing)).ok();
                         crate::dashboard::save_briefing(
                             manager.as_ref().unwrap(),
                             m,
