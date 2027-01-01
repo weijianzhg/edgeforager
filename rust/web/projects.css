@@ -56,25 +56,26 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
 [data-page=project] .content { padding-top: 0; }
 #project {
   display: flex; flex-direction: column; min-height: calc(100dvh - 69px);
-  max-width: 724px; margin: auto; padding: clamp(24px, 6vh, 72px) 0 36px;
+  max-width: 724px; margin: auto; padding: clamp(18px, 3.5vh, 40px) 0 24px;
 }
-#chat-intro { display: flex; align-items: center; gap: 18px; margin-bottom: 24px; }
+#chat-intro { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
 #chat-intro img { object-fit: contain; filter: drop-shadow(0 0 26px #8671ff55); }
 #project-name {
   font-size: clamp(27px, 3vw, 39px); font-weight: 550; letter-spacing: -.052em;
   margin: 4px 0 0; overflow-wrap: anywhere; line-height: 1.16; text-wrap: balance;
 }
 #composer {
-  background: #191a32; border: 1px solid #414362; border-radius: 22px;
-  box-shadow: 0 14px 42px #03041144; padding: 18px 16px 14px 20px;
+  background: #191a32; border: 1px solid #414362; border-radius: 10px;
+  box-shadow: 0 8px 24px #03041133; padding: 10px 12px 8px;
 }
 #composer:focus-within { border-color: #9384c7; }
 #question {
-  font-size: 16px; field-sizing: content; min-height: 62px; max-height: 28dvh;
+  display: block; width: 100%; font-size: 16px; line-height: 1.45;
+  field-sizing: content; min-height: 24px; max-height: 28dvh;
   padding: 0; margin: 0; background: none; resize: none; outline: none; border: none; border-radius: 0;
 }
 #question::placeholder { color: #a4a6be; }
-.compose-actions { color: var(--muted); font-size: 13px; margin-top: 6px; }
+.compose-actions { color: var(--muted); font-size: 13px; margin-top: 4px; }
 #chat-model { margin-right: auto; }
 #schedule-question { padding: 6px 10px; gap: 6px; font-size: 13px; white-space: nowrap; }
 #send {
@@ -85,18 +86,25 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
 #send .icon { width: 21px; height: 21px; stroke-width: 2.2; }
 #composer p { font-size: 13px; margin-bottom: 0; }
 #chat-error { color: #ffb6bb; }
-#project-info { margin: 12px 4px 0; }
-#project-info a { gap: 13px; padding: 16px 3px; color: #e3e3f5; text-decoration: none; font-weight: 530; }
+#project-info { margin: 0 4px; }
+#project-info a { gap: 13px; padding: 12px 3px; color: #e3e3f5; text-decoration: none; font-weight: 530; }
 #project-info a + a { border-top: 1px solid #bcbdff1c; }
 #project-info span { margin-left: auto; max-width: 61%; font-size: 13px; color: #afb2ce; font-weight: 410; }
 #project-info .icon { color: #b4a3e6; }
 #project-info .icon:last-child { width: 15px; color: #8b8fad; }
 #project-info a:hover, #project-info a:hover .icon { color: var(--accent); }
-#project.started { padding: 24px 0; }
+#project.started { padding: 0 0 24px; }
+#project.started #project-info {
+  position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; column-gap: 18px;
+  margin: 0 0 10px; border-bottom: 1px solid var(--line); background: var(--bg);
+}
+#project.started #project-info a { font-size: 13px; padding: 10px 0; border: none; }
+#project.started #project-info a span, #project.started #project-info svg,
+#project.started #workflow-preview { display: none; }
 #project.started #composer { position: sticky; bottom: 18px; box-shadow: 0 22px var(--bg); }
 #project.started:has(.schedule-card) #composer { position: static; }
 #project.started #conversation { flex: 1; }
-#conversation > div { margin-bottom: 26px; scroll-margin-bottom: 200px; }
+#conversation > div { margin-bottom: 26px; scroll-margin: 90px 0 160px; }
 #conversation p { color: var(--text); font-size: 16px; white-space: pre-wrap; line-height: 1.65; }
 #conversation > div:nth-child(even) b { color: var(--accent); }
 #conversation > div:nth-child(odd) { margin-left: auto; background: #1c1c36; width: fit-content; max-width: 90%; padding: 12px 16px; border-radius: 16px; }
@@ -119,18 +127,20 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
   #project { min-height: calc(100dvh - 59px); }
 }
 @media (max-width: 540px) {
-  #project-info { margin: 16px 2px 0; }
+  #project-info { margin: 0 2px; }
   #project-info a { gap: 8px; font-size: 13px; }
   #project-info span { max-width: 52%; font-size: 12px; }
   #chat-intro img { width: 48px; height: 48px; }
   #project { padding-top: 24px; }
-  #composer { padding: 14px; }
 }
 #conversation small, #conversation summary { color: #a2dad0; font-size: 12px; }
 #conversation small { display: block; margin: 5px 0; }
 @media (max-width: 520px) {
   .compose-actions { gap: 6px; }
   #schedule-question { margin-left: auto; padding: 6px; font-size: 12px; }
+}
+@media (max-width: 460px) {
+  #project.started #project-info { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 8px; }
 }
 
 /* Keep the proposed task and its approval in the same conversation. */
@@ -300,18 +310,15 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
 #project-list strong.enabled { color: var(--accent); }
 #all-projects { color: var(--muted); text-decoration: none; }
 #all-projects::after { content: "/"; margin-left: 10px; color: #797b9b; }
-#project-info { margin-top: 0; }
 #project-overview {
   align-self: flex-start; padding: 8px 0; background: transparent; border: none;
   color: var(--lilac); margin-bottom: 14px; font-size: 14px;
 }
-#chat-heading { font-weight: 520; font-size: 14px; margin: 20px 4px 10px; }
-#project:not(.started) #composer { margin-bottom: 24px; }
-#project:not(.started) #question { min-height: 42px; }
+#chat-heading { font-weight: 520; font-size: 14px; margin: 14px 4px 7px; }
 #project.empty-project:not(.started) #workflow-preview,
 #project.fixed-project #schedule-question { display: none; }
 #project.needs-instructions #project-question, #project.empty-project #project-feeds { color: var(--accent); }
-#project.needs-instructions #project-info #project-instructions {
+#project.needs-instructions:not(.started) #project-info #project-instructions {
   background: #8073ea12; padding: 16px; border-radius: 14px; border: 1px solid #afa1f433;
 }
 #project.needs-instructions #project-question::after {

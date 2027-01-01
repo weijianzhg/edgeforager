@@ -308,7 +308,7 @@ function projectWorkflow() {
       dialog.close();
       view = files = null;
       scope = next;
-      $("project-file-count").textContent = "For scheduled research";
+      $("project-file-count").textContent = m.accepts_files ? "For scheduled research" : "Not used by this project";
     }
     current = m;
     plan = workflowPlan(m);

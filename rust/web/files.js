@@ -22,7 +22,7 @@ function showPrivateFiles(mandate) {
     allowed = data.allowed;
     $("file-owner").textContent = allowed
       ? "Files stay with “" + mandate.name + "”. Its analyst and independent verifier can read the original portfolio workbook in separate offline OpenShell sandboxes."
-      : "“" + mandate.name + "” does not run a customizable OpenShell analyst. Choose a research mandate with market feeds to attach files.";
+      : "“" + mandate.name + "” doesn’t use private files. You can attach files to a custom research project.";
     $("file-guidance").hidden = $("file-limits").hidden = !allowed;
     $("file-count").textContent = data.files.length || "";
     list.replaceChildren();

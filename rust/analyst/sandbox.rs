@@ -194,6 +194,29 @@ struct Started {
     job: V,
 }
 
+impl Started {
+    fn expired(&mut self, ttl: Duration) -> bool {
+        self.start.elapsed() >= ttl || !matches!(self.proc.0.try_wait(), Ok(None))
+    }
+}
+
+#[test]
+fn prepared_turn_must_still_be_running_and_fresh_after_collection() -> Result<()> {
+    let mut turn = Started {
+        session: String::new(),
+        proc: Turn(Command::new("sleep").arg("60").spawn()?),
+        start: Instant::now(),
+        job: V::Null,
+    };
+    let ttl = Duration::from_secs(45);
+    assert!(!turn.expired(ttl));
+    assert!(turn.expired(Duration::ZERO));
+    turn.proc.0.kill()?;
+    turn.proc.0.wait()?;
+    assert!(turn.expired(ttl));
+    Ok(())
+}
+
 pub(crate) struct Sandbox {
     prepared: std::sync::Mutex<Option<Started>>,
     pub(super) progress: Option<ProjectProgress>,
@@ -398,6 +421,14 @@ impl Sandbox {
             *sb.prepared.get_mut().unwrap() = Some(turn);
         }
         Ok(sb)
+    }
+
+    pub(crate) fn preparation_expired(&self, ttl: Duration) -> bool {
+        self.prepared
+            .lock()
+            .unwrap()
+            .as_mut()
+            .is_some_and(|turn| turn.expired(ttl))
     }
 
     fn job(spec: &V, provider: &str, prompt: &str, role: &str, timeout: u64) -> V {

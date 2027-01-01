@@ -595,7 +595,6 @@ function drawMandates() {
   $("built-in-note").textContent = selected.agent
     ? "This project is managed by an agent. Change its plan in the original conversation."
     : "Built-in projects have fixed settings. Make a copy to customize them.";
-  $("project-files").hidden = !selected.accepts_files;
   if (!visible.length) list.textContent = "No matching projects";
   for (const m of visible) {
     const button = projects.item("folder", m.name);

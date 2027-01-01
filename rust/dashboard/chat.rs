@@ -106,6 +106,12 @@ struct Warm {
 }
 static SESSION: Mutex<Option<Warm>> = Mutex::new(None);
 
+pub(super) fn busy() -> bool {
+    matches!(SESSION.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+}
+
+const PREPARED_TTL: Duration = Duration::from_secs(45);
+
 // Prepare at most one empty local OpenClaw session. No project information,
 // provider request, or previous workspace ever enters this slot. Joining the
 // worker on drop ensures shutdown also cleans up in-flight preparation.
@@ -164,7 +170,7 @@ fn workspace(spec: &V) -> Result<analyst::Sandbox> {
     let spare = SPARE.lock().unwrap().take();
     if let Some(mut spare) = spare
         && spare.spec == *spec
-        && spare.since.elapsed() < Duration::from_secs(45)
+        && spare.since.elapsed() < PREPARED_TTL
         && let Some(setup) = spare.setup.take()
         && let Ok(Ok(sb)) = setup.join()
     {
@@ -177,7 +183,7 @@ pub(super) fn evict_idle() {
     let expired = SPARE
         .try_lock()
         .ok()
-        .and_then(|mut slot| slot.take_if(|s| s.since.elapsed() >= Duration::from_secs(45)));
+        .and_then(|mut slot| slot.take_if(|s| s.since.elapsed() >= PREPARED_TTL));
     drop(expired);
     if let Ok(mut slot) = SESSION.try_lock()
         && slot
@@ -272,6 +278,15 @@ pub(super) fn answer(data: &V, events: Events) -> Result<V> {
         }
         Ok((model?, sandbox?, capture))
     })?;
+    // The guest timeout starts at preparation, before public collection.
+    // A slow full snapshot may have consumed the waiting turn's budget.
+    // Replace only a blank session, never replay a submitted model request.
+    let sandbox = if sandbox.preparation_expired(PREPARED_TTL) {
+        drop(sandbox);
+        analyst::Sandbox::create()?
+    } else {
+        sandbox
+    };
     // Overlap a single blank follow-up with the current OpenClaw startup.
     // It can also handle a format retry without reusing the failed session.
     if managed {

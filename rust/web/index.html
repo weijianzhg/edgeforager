@@ -118,15 +118,15 @@
               <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
             </button>
             <a href="#/collection"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data feeds <span id="project-feeds"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span id="project-file-count">For scheduled research</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/schedule"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule <span id="project-timing"><b id="project-frequency"></b><small id="project-next"></small></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <a href="#/files" id="project-files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Private files <span id="project-file-count">For scheduled research</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
             <a href="#/findings" id="project-findings"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings <span id="project-result"></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
           </div>
           <button id="project-overview" hidden>← Project overview</button>
           <div id="conversation" role="log" aria-label="Messages"></div>
           <label for="question" id="chat-heading">Ask in this project</label>
           <form id="composer">
-            <textarea id="question" rows="2" maxlength="4096" required aria-label="Ask a question" placeholder="Ask a question or describe a recurring check…" disabled></textarea>
+            <textarea id="question" rows="1" maxlength="4096" required aria-label="Ask a question" placeholder="Ask a question or describe a recurring check…" disabled></textarea>
             <div class="compose-actions">
               <a id="chat-model" href="#/team" title="View team models">Checking model…</a>
               <button type="button" id="schedule-question" hidden><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Schedule this</button>

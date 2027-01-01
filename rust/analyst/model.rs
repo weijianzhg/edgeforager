@@ -618,9 +618,13 @@ impl Model {
                 && self.spec["backend"] == "llama-server"
                 && let Some(progress) = progress
             {
-                preview::read(limited, &mut raw, progress)?;
+                preview::read(limited, &mut raw, progress).context(
+                    "The model connection closed before the answer was complete. Try again.",
+                )?;
             } else {
-                limited.read_to_end(&mut raw)?;
+                limited.read_to_end(&mut raw).context(
+                    "The model connection closed before the response was complete. Try again.",
+                )?;
             }
             ensure!(raw.len() <= 16 * 1024 * 1024, "Oversized model response");
             check_completion(&raw, sse, &data)?;

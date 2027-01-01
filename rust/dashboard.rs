@@ -281,7 +281,8 @@ fn activity() -> Result<V> {
     );
     Ok(
         json!({"preview":preview,"scans":active.scans,"study":active.study,"collecting":active.collectors > 0,
-        "collectors":active.collectors,"jobs":active.jobs,"revision":digest(format!("{times:?}{preview:?}{timing:?}")),
+        "collectors":active.collectors,"jobs":active.jobs,"chat_busy":chat::busy(),
+        "revision":digest(format!("{times:?}{preview:?}{timing:?}")),
         "research":research}),
     )
 }

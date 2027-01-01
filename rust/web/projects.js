@@ -238,8 +238,8 @@ function projectWorkspace() {
     const hosted = model?.backend === "bedrock";
     const unavailable = !hasProfile || !model || (model.backend === "llama-server" && !model.installed);
     input.disabled = !hasProfile;
-    input.placeholder = thread?.turns.length ? "Ask a follow-up or describe a change…" : selected?.built_in || selected?.agent ?
-      "Ask about this project or test a rule on the latest data…" : "Ask a question, test an idea, or tell Mo what to change…";
+    input.placeholder = thread?.turns.length ? "Ask a follow-up…" : selected?.built_in || selected?.agent ?
+      "Ask a question or test a rule…" : "Ask, test an idea or suggest a change…";
     $("chat-model").textContent = model ? "OpenClaw · " + model.name : "No chat model";
     $("chat-aws").hidden = !hosted;
     $("chat-region").required = hosted;
@@ -271,7 +271,7 @@ function projectWorkspace() {
   function render() {
     const started = thread.turns.length || thread.pending;
     $("project-overview").hidden = !started;
-    $("chat-heading").hidden = $("chat-intro").hidden = $("project-info").hidden = !!started;
+    $("chat-heading").hidden = $("chat-intro").hidden = !!started;
     $("project").classList.toggle("started", !!started);
     log.replaceChildren();
     const chat = thread;
@@ -447,7 +447,9 @@ function projectWorkspace() {
       }
       chat.turns.push(turn);
     } catch (err) {
-      chat.error = err.message;
+      chat.error = err.message === "Invalid local request"
+        ? "Your dashboard session expired. Copy your question, refresh this page and try again."
+        : err.name === "TypeError" ? "Lost the dashboard connection. Try sending again." : err.message;
       if (!keepDraft && !chat.draft) chat.draft = question;
     } finally {
       clearInterval(timer);

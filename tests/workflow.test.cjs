@@ -87,6 +87,26 @@ const response = {
 };
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+test("a late file count cannot replace the file guidance for a fixed project", async () => {
+  const { $, ui } = drawer();
+  let finish;
+  scope.request = path => {
+    assert.equal(path, "/api/files");
+    return new Promise(resolve => { finish = resolve; });
+  };
+  ui.refresh({ ...project, revision: "2", accepts_files: true });
+  const pending = finish;
+  ui.refresh({ ...project, id: "b", built_in: true, accepts_files: false });
+  assert.equal(finish, pending);
+  finish({ files: [{ name: "example.csv" }] });
+  await settle();
+  assert.equal($("project-file-count").textContent, "Not used by this project");
+  ui.refresh({ ...project, revision: "2", accepts_files: true });
+  finish({ files: [] });
+  await settle();
+  assert.equal($("project-file-count").textContent, "Add files");
+});
+
 test("recorded assignments stay with the report and late responses cannot overwrite a plan", async () => {
   const { $, reads, contents } = drawer();
   $("workflow-plan").onclick();
