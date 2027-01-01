@@ -410,9 +410,7 @@ function projectWorkspace() {
     if (document.body.dataset.page === "project") $("page-title").textContent = m.name;
     const empty = !m.settings.markets.length && !m.settings.plugins?.length;
     $("project").classList.toggle("empty-project", empty);
-    $("project").classList.toggle("needs-instructions", !m.question);
     $("project-name").textContent = m.name;
-    $("project-question").textContent = m.question || "Add instructions";
     $("project-feeds").textContent = marketNames(m) || "Add data feeds";
     $("project-result").textContent = m.settings.briefing && runHealth[m.id]?.status === "Completed" ?
       "Read latest briefing" : activityResult(runHealth[m.id], lastChecks[m.id]).label;

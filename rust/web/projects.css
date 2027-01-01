@@ -233,12 +233,7 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
 #project-type, #workflow header small {
   color: var(--lilac); font-size: var(--project-caption); text-transform: uppercase; letter-spacing: .1em; font-weight: 600;
 }
-#project-info #project-instructions { flex-wrap: wrap; row-gap: 7px; }
-#project-instructions .icon:last-of-type { margin-left: auto; width: 15px; }
-#project-info #project-question {
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
-  width: 100%; max-width: none; font-size: var(--project-text); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere;
-}
+#project-instructions .icon:last-child { margin-left: auto; }
 #workflow-preview {
   width: 100%; display: flex; align-items: center; gap: 13px; text-align: left; padding: 15px;
   background: #8073ea12; border: 1px solid #afa1f433; border-radius: 14px;
@@ -329,13 +324,7 @@ body:not([data-page=system]) .intro, [data-page=project] .foot { display: none; 
 }
 #chat-heading { font-weight: 500; font-size: var(--project-text); margin: 14px 4px 7px; }
 
-#project.needs-instructions #project-question, #project.empty-project #project-feeds { color: var(--accent); }
-#project.needs-instructions:not(.started) #project-info #project-instructions {
-  margin-top: 12px; background: #8073ea12; padding: 16px; border-radius: 14px; border: 1px solid #afa1f433;
-}
-#project.needs-instructions #project-question::after {
-  content: " to tell the researcher what to look for."; color: var(--muted);
-}
+#project.empty-project #project-feeds { color: var(--accent); }
 #new-mandate h2 { margin: 0 0 18px; }
 #new-mandate input { width: 100%; }
 #new-mandate #copy-source { line-height: 1.55; }
