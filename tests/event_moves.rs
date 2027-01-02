@@ -74,7 +74,12 @@ fi
     let history = std::cell::RefCell::new(Vec::new());
     let run = move |age: i64, p: i64, k: i64| -> Result<Value> {
         let ts = chrono::Utc::now().timestamp() - age;
-        let prices = json!({"P:12":[p,ts,"Oregon Senate election","elections","123:456",ts+1000,"The certified statewide result determines settlement."],"K:KXCPI-27MAY-T0.0":[k,ts,"CPI in May · Above 0.0%","KXCPI","KXCPI-27MAY",ts+1000,"The official CPI release determines settlement."]});
+        let prices = json!({
+            "P:12":[p,ts,"Oregon Senate election","elections","123:456",1893456000,
+                "The certified statewide result determines settlement."],
+            "K:KXCPI-27MAY-T0.0":[k,ts,"CPI in May · Above 0.0%","KXCPI","KXCPI-27MAY",1812716940,
+                "The official CPI release determines settlement.",1812630600]
+        });
         let received = chrono::Utc::now().timestamp();
         let mut books = json!({});
         let size = if age == 70 { 249999999 } else { 250000000 };
@@ -215,6 +220,14 @@ fn movement_watch_uses_private_route_and_distinct_transitions() -> Result<()> {
         3
     );
     assert_eq!(text.matches("Related news · AP").count(), 2);
+    assert_eq!(
+        text.matches("Eligible for resolution · 01 Jan 2030 00:00 UTC\nRelated news · AP")
+            .count(),
+        2
+    );
+    assert!(text.contains(
+        "Expected resolution · 10 Jun 2027 12:30 UTC\nVenue rules · The official CPI release"
+    ));
     assert!(text.contains("Oregon Senate election results delayed"));
     assert!(text.contains("https://news.google.com/rss/articles/TestStory?oc=5"));
     assert_eq!(
@@ -268,6 +281,7 @@ fn daily_digest_counts_each_qualifying_contract_once() -> Result<()> {
     run(20, 390000, 470000)?;
     let text = fs::read_to_string(outbox)?;
     assert!(text.contains("2 markets qualified"), "{text}");
+    assert!(!text.contains("resolution ·"));
     assert!(!text.contains("Oregon Senate") && !text.contains("CPI in May"));
     Ok(())
 }
@@ -371,6 +385,8 @@ fn reminders_omit_news_and_market_details() -> Result<()> {
         "Oregon",
         "CPI in May",
         "Venue rules",
+        "resolution ·",
+        "Trading closes",
         "¢",
     ] {
         assert!(!text.contains(detail));

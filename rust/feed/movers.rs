@@ -61,7 +61,9 @@ fn add(
                     .unwrap_or("")
                     .chars()
                     .take(240)
-                    .collect::<String>()
+                    .collect::<String>(),
+                // Kalshi's expected resolution can precede its trading close.
+                timestamp(&market["expected_expiration_time"])
             ])
         });
     }
@@ -477,11 +479,14 @@ fn kalshi_preserves_the_specific_event_for_links() {
     let mut out = Quotes::new();
     let event = json!({"category":"Economics","series_ticker":"KXCPI","event_ticker":"KXCPI-27MAY",
         "markets":[{"ticker":"KXCPI-27MAY-T0.0","event_ticker":"KXCPI-27MAY",
-        "close_time":"2027-06-10T12:29:00Z","market_type":"binary","status":"active","last_price_dollars":"0.5600"}]});
+        "close_time":"2027-06-11T12:29:00Z","expected_expiration_time":"2027-06-10T08:30:00-04:00",
+        "market_type":"binary","status":"active","last_price_dollars":"0.5600"}]});
     kalshi(&[event], &mut out, 1798134091);
     let quote = &out["K:KXCPI-27MAY-T0.0"];
     assert_eq!(quote[3], "KXCPI");
     assert_eq!(quote[4], "KXCPI-27MAY");
+    assert_eq!(quote[5], 1812716940);
+    assert_eq!(quote[7], 1812630600);
 }
 
 #[test]

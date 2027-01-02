@@ -190,7 +190,9 @@ Immediate alerts group qualifying contracts by scan. Each new qualifying move ca
 
 With **Include related news** (`event-news`), detailed movement alerts can include one related headline, publisher, publication time in UTC and article link. This option follows the catalogue scan interval, independently of the general RSS interval. The public collector searches five fixed Google News RSS topics alongside each catalogue scan. These cover politics, world events, AI, economic data and fuel prices. Failed or empty searches can be retried once each, for at most ten requests per scan. It never sends contract titles, triggers or private text to Google. Matching runs locally against a selection of publishers and only considers reports from the 24 hours up to the price observation. A match is background only and cannot establish why a price moved.
 
-When news is off or there is no close match, the alert uses a short excerpt from the venue’s resolution rules or its listed end time if available. Check the full terms at the market link. Missing context never disqualifies a move. Private reminders and daily counts omit this detail.
+Detailed alerts show each contract’s date and time in UTC, even when a headline matches. [Kalshi](https://docs.kalshi.com/getting_started/market_lifecycle) alerts show the expected resolution time, or **Trading closes** if the estimate is missing. [Polymarket](https://docs.polymarket.com/concepts/resolution) alerts show when the market becomes eligible for resolution. Final settlement can come later.
+
+When news is off or there is no close match, the alert includes a short excerpt from the venue’s resolution rules if available. Check the full terms at the market link. Missing context never disqualifies a move. Private reminders and daily counts omit these details.
 
 Check **Alerts** for venue counts and **Activity** for coverage. The local `state/event-moves/` folder holds the rolling baseline and movement receipts, including the displayed context. The receipts stay local after the public snapshot retention period. Price checks generate no trading cards.
 
