@@ -77,6 +77,69 @@ test("failed delivery stays pending, failed acknowledgement does not duplicate a
   }
 });
 
+test("a fresh Pi listener acknowledges saved findings and shows new IDs even with identical text", async (t) => {
+  const { mkdtempSync, rmSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const { setImmediate: flush } = require("node:timers/promises");
+  const { registerPi } = await import("../integrations/agents/pi.mjs");
+  const profile = mkdtempSync(join(tmpdir(), "edgeforager-pi-"));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ["setInterval"] });
+
+  // Even the shortened ID displayed in the message is identical.
+  const a = "a".repeat(64);
+  const b = "a".repeat(63) + "b";
+  const pending = [a, b];
+  let reads = 0;
+  const acks = [];
+  const messages = [];
+  const handlers = {};
+  const pi = {
+    on: (name, handler) => (handlers[name] = handler),
+    registerTool() {},
+    registerCommand() {},
+    sendMessage: (message) => messages.push(message),
+  };
+  const ctx = {
+    sessionManager: {
+      getSessionId: () => "resumed",
+      getBranch: () => [{ type: "custom_message", details: { eventId: a } }],
+    },
+    ui: { notify: assert.fail },
+  };
+  const env = { EDGEFORAGER_HOME: profile, EDGEFORAGER_BIN: join(profile, "ef") };
+  registerPi(pi, env, (_binary, home, host, session) => {
+    assert.deepEqual([home, host, session], [profile, "pi", "resumed"]);
+    return async (cmd) => {
+      if (cmd.action === "next") {
+        reads++;
+        return { event: { id: pending[0], time: 1700000000, message: "test" } };
+      }
+      assert.deepEqual(cmd, { action: "ack", id: pending[0] });
+      acks.push(pending.shift());
+    };
+  });
+
+  await handlers.session_start({}, ctx);
+  try {
+    await flush();
+    assert.deepEqual(messages, []);
+    assert.deepEqual(acks, [a]);
+
+    t.mock.timers.runAll();
+    await flush();
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0].display, true);
+    assert.equal(messages[0].details.eventId, b);
+    assert.deepEqual(acks, [a, b]);
+  } finally {
+    await handlers.session_shutdown();
+  }
+  t.mock.timers.runAll();
+  assert.equal(reads, 2);
+});
+
 test("an in-flight read cannot post into the next session", async () => {
   const { listen } = await import("../integrations/agents/desk.mjs");
   let deliver = 0,

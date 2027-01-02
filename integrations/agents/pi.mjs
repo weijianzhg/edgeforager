@@ -1,10 +1,14 @@
 import { desk, listen, tools, control } from "./desk.mjs";
 
 export default function edgeforager(pi) {
+  registerPi(pi, process.env, desk);
+}
+
+export function registerPi(pi, env, openDesk) {
   const session = (ctx) =>
-    desk(
-      process.env.EDGEFORAGER_BIN,
-      process.env.EDGEFORAGER_HOME,
+    openDesk(
+      env.EDGEFORAGER_BIN,
+      env.EDGEFORAGER_HOME,
       "pi",
       ctx.sessionManager.getSessionId(),
     );
