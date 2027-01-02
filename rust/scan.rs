@@ -187,6 +187,13 @@ fn examine_team(
     probe: bool,
 ) -> Result<V> {
     let p = scan.profile;
+    // Authorise the frozen selection and every role before hints, planning,
+    // research or review can stage private data or start a model.
+    let private_routes = scan
+        .files
+        .as_ref()
+        .map(|files| manager.preflight_private_scan(p, files))
+        .transpose()?;
     let verify = !decisions::production(strategy);
     let rules = if verify {
         decisions::default_rules()
@@ -237,7 +244,7 @@ fn examine_team(
             && plan["base"] == false
             && plan["events"] == false
             && let Ok(hints) = manager
-                .analyst(Planner)?
+                .scan_analyst(Planner, private_routes.as_ref(), p, scan.files.as_ref())?
                 .scan_hints(q, scan.files.is_some())
         {
             plan = crate::evidence::audit(q, bundle, &hints);
@@ -289,7 +296,7 @@ fn examine_team(
     let verification = if !verify && !crate::evidence::generic(q) {
         scan.phase(ScanPhase::Planning);
         Some(research::validation::mandate_checks::prepare(
-            manager.analyst(Planner)?,
+            manager.scan_analyst(Planner, private_routes.as_ref(), p, scan.files.as_ref())?,
             q,
             &input,
         )?)
@@ -298,13 +305,15 @@ fn examine_team(
     };
     let scored = chrono::Utc::now();
     scan.phase(ScanPhase::Analyst);
-    let (mut turn, workbook) = manager.analyst(Research)?.analyze(
-        &input,
-        live_decision,
-        probe,
-        scan.active.as_mut(),
-        scan.files.as_ref(),
-    )?;
+    let (mut turn, workbook) = manager
+        .scan_analyst(Research, private_routes.as_ref(), p, scan.files.as_ref())?
+        .analyze(
+            &input,
+            live_decision,
+            probe,
+            scan.active.as_mut(),
+            scan.files.as_ref(),
+        )?;
     turn["trace"]["scored_utc"] = json!(scored.to_rfc3339());
     turn["trace"]["returned_utc"] = turn["returned_utc"].take();
     // The verifier borrows the same frozen upload as the analyst.
@@ -315,7 +324,7 @@ fn examine_team(
     turn["checks_utc"] = json!(chrono::Utc::now().to_rfc3339());
     if !verify {
         let (agents, assignments) = decisions::verification::review(
-            manager.analyst(Verifier)?,
+            manager.scan_analyst(Verifier, private_routes.as_ref(), p, scan.files.as_ref())?,
             &input,
             &turn,
             |agent, agents| {
@@ -651,7 +660,9 @@ fn cool_before_turn() -> Result<()> {
 
 fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
     let msg = err.to_string();
-    let category = if err.is::<analyst::GatewayUnavailable>() {
+    let category = if err.is::<crate::team::PrivateScanRoute>() {
+        crate::team::PrivateScanRoute::MESSAGE
+    } else if err.is::<analyst::GatewayUnavailable>() {
         "OpenShell gateway unavailable"
     } else if msg.contains("Not enough available memory")
         || msg.contains("Elevated macOS memory pressure")
@@ -711,6 +722,16 @@ fn attempt_status(row: &V, captured: bool) -> &'static str {
         None if row["invalid_output"] == true => "Validation failed",
         None => "Completed",
     }
+}
+
+#[test]
+fn private_route_failure_retains_only_the_safe_category() {
+    let err =
+        anyhow::anyhow!("synthetic private diagnostic").context(crate::team::PrivateScanRoute);
+    let row = failure(1, &err, true);
+    assert_eq!(row["category"], crate::team::PrivateScanRoute::MESSAGE);
+    assert_eq!(attempt_status(&row, true), "Analysis failed");
+    assert!(!row.to_string().contains("synthetic private diagnostic"));
 }
 
 #[test]

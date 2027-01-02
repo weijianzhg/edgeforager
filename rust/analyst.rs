@@ -384,6 +384,12 @@ impl Analyst {
     pub(crate) fn model_id(&self) -> &str {
         crate::strval(&self.0.spec["id"])
     }
+    pub(crate) fn spec(&self) -> &V {
+        &self.0.spec
+    }
+    pub(crate) fn from_private_spec(spec: V) -> Result<Self> {
+        Ok(Self(Model::for_private_scan(spec)?, Default::default()))
+    }
     pub fn verify_shutdown(self) -> Result<()> {
         self.0.verify_shutdown()
     }
