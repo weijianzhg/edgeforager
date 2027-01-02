@@ -726,8 +726,8 @@ fn attempt_status(row: &V, captured: bool) -> &'static str {
 
 #[test]
 fn private_route_failure_retains_only_the_safe_category() {
-    let err = anyhow::anyhow!("synthetic private diagnostic")
-        .context(crate::team::PrivateScanRoute);
+    let err =
+        anyhow::anyhow!("synthetic private diagnostic").context(crate::team::PrivateScanRoute);
     let row = failure(1, &err, true);
     assert_eq!(row["category"], crate::team::PrivateScanRoute::MESSAGE);
     assert_eq!(attempt_status(&row, true), "Analysis failed");

@@ -772,7 +772,11 @@ mod tests {
         changed = catalog["local"].clone();
         changed["model_path"] = json!("synthetic-changed-path");
         assert!(routes.require_same(Role::Planner, &changed).is_err());
-        assert!(routes.require_same(Role::Verifier, &catalog["other"]).is_err());
+        assert!(
+            routes
+                .require_same(Role::Verifier, &catalog["other"])
+                .is_err()
+        );
         for field in ["mandate_id", "mandate_revision"] {
             let mut invalid = local.clone();
             invalid[field] = json!("stale");
@@ -781,7 +785,12 @@ mod tests {
         // Inherited and explicit routes must be checked before any model is
         // obtained. Exercise every role, including an otherwise unused planner.
         for id in [
-            "hosted", "endpoint", "missing", "regional", "specialist", "unknown",
+            "hosted",
+            "endpoint",
+            "missing",
+            "regional",
+            "specialist",
+            "unknown",
         ] {
             let mut inherited = profile.clone();
             inherited["active_chat_model"] = json!(id);
