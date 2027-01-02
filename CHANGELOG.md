@@ -5,6 +5,7 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 ## Unreleased
 
 - Update OpenClaw to 2026.12.27 for the analyst, verifier, private files and full EC2 setup. Refresh the [WSL image](docs/wsl.md#verify-the-sandbox-and-run) and rebuild the document image with `./deploy/documents.sh` if you use private files.
+- Detailed [Telegram price alerts](docs/telegram.md#what-each-message-contains) now show when each prediction market is expected or eligible to resolve, even alongside news or contract terms.
 
 ## 0.9.0 · Draft
 

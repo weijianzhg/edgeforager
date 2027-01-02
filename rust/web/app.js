@@ -112,7 +112,7 @@ function alertPanel() {
       const label = titles.get(m.id) || m.alert_label;
       const body = privateOnly ? [[false,"Private reminder · Check your local dashboard."]] :
         insights ? [[false,"Yahoo Finance · Quotes may lag"],[false,""],[false,"14:20 UTC · Gold volume surges"],[false,"Volume reached 3.8× the prior hour’s average."]] :
-        events ? [[false,"Price moves over 15% · Both YES prices from 10¢ to under 90¢ · Cause unverified"],[false,""],[false,"Kalshi · Example contract"],[false,"YES 40¢ → 47¢"]] :
+        events ? [[false,"Price moves over 15% · Both YES prices from 10¢ to under 90¢ · Cause unverified"],[false,""],[false,"Kalshi · Example contract"],[false,"YES 40¢ → 47¢"],[true,"📅 Expected resolution · 10 Jun 2027 12:30 UTC"]] :
         lines.slice(1);
       lines = [[true,label + " · EdgeForager"],...body];
     }

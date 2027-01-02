@@ -36,10 +36,10 @@ fn add(
     venue_id: Option<&str>,
     market: &V,
 ) {
-    let price = if key.starts_with("K:") {
-        &market["last_price_dollars"]
+    let (price, end) = if key.starts_with("K:") {
+        (&market["last_price_dollars"], &market["close_time"])
     } else {
-        &market["lastTradePrice"]
+        (&market["lastTradePrice"], &market["endDate"])
     };
     let Some(p) = probability(price).filter(|p| *p > 0.) else {
         return;
@@ -54,14 +54,16 @@ fn add(
                 title.chars().take(160).collect::<String>(),
                 slug.chars().take(180).collect::<String>(),
                 venue_id,
-                timestamp(&market["close_time"]).or_else(|| timestamp(&market["endDate"])),
+                timestamp(end),
                 market["rules_primary"]
                     .as_str()
                     .or_else(|| market["description"].as_str())
                     .unwrap_or("")
                     .chars()
                     .take(240)
-                    .collect::<String>()
+                    .collect::<String>(),
+                // Kalshi's expected resolution can precede its trading close.
+                timestamp(&market["expected_expiration_time"])
             ])
         });
     }
@@ -477,11 +479,14 @@ fn kalshi_preserves_the_specific_event_for_links() {
     let mut out = Quotes::new();
     let event = json!({"category":"Economics","series_ticker":"KXCPI","event_ticker":"KXCPI-27MAY",
         "markets":[{"ticker":"KXCPI-27MAY-T0.0","event_ticker":"KXCPI-27MAY",
-        "close_time":"2027-06-10T12:29:00Z","market_type":"binary","status":"active","last_price_dollars":"0.5600"}]});
+        "close_time":"2027-06-11T12:29:00Z","expected_expiration_time":"2027-06-10T08:30:00-04:00",
+        "market_type":"binary","status":"active","last_price_dollars":"0.5600"}]});
     kalshi(&[event], &mut out, 1798134091);
     let quote = &out["K:KXCPI-27MAY-T0.0"];
     assert_eq!(quote[3], "KXCPI");
     assert_eq!(quote[4], "KXCPI-27MAY");
+    assert_eq!(quote[5], 1812716940);
+    assert_eq!(quote[7], 1812630600);
 }
 
 #[test]
@@ -511,6 +516,7 @@ fn only_live_traded_yes_contracts() {
     poly(&[m], &mut out, 5);
     assert_eq!(out["P:17"][0], 400000);
     assert_eq!(out["P:17"][4], "111:222");
+    assert_eq!(out["P:17"][5], 1893456000);
     let mut e = json!({"category":"Elections","markets":[{"ticker":"Y","close_time":"2030-01-01T00:00:00Z","market_type":"binary","status":"active","last_price_dollars":"0.2000"}]});
     kalshi(&[e.clone()], &mut out, 5);
     assert_eq!(out["K:Y"][0], 200000);

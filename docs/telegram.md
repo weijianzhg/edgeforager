@@ -39,7 +39,7 @@ Immediate stock and futures alerts include the quote time, move from the referen
 
 Open **Activity** and select **Start research** if monitoring is off. **Profile settings → Alerts** shows delivery for each mandate. Watches with Telegram delivery share the paired chat. Market Insights defaults to dashboard alerts. Pausing or changing a mandate prevents its pending findings from triggering immediate alerts. Immediate trading reviews require a fresh, validated finding and default to a minimum score of 70 with a one-hour cooldown per market. The daily digest checks the previous 24 hours on the first watch cycle after 08:00 UTC and skips empty days. **Send a private reminder only** hides market details and counts. Telegram still sees the destination and timing.
 
-[Prediction market price alerts](operations.md#prediction-market-price-alerts) check movement and liquidity independently of the analyst score and cooldown. Detailed alerts can include a related article or contract terms. The daily digest counts each qualifying contract once per venue. Private reminders omit the price, article, contract and counts.
+[Prediction market price alerts](operations.md#prediction-market-price-alerts) check movement and liquidity independently of the analyst score and cooldown. Detailed alerts show Kalshi’s expected resolution time (or trading close if unavailable) and Polymarket’s resolution eligibility time in UTC. They can also include a related article or contract terms. The daily digest counts each qualifying contract once per venue. Private reminders omit market details and counts.
 
 ## Market Insights delivery
 

@@ -79,9 +79,13 @@ fn lines(text: &str) -> impl Iterator<Item = (bool, &str)> {
         && text.contains("\nNext check\n"))
         || text.starts_with("EdgeForager · Research alert\n")
         || text.starts_with("EdgeForager · DEMO · Historical replay\n");
-    text.lines()
-        .enumerate()
-        .map(move |(i, line)| (i == 0 || (i == 1 && market) || line == "Next check", line))
+    text.lines().enumerate().map(move |(i, line)| {
+        let bold = i == 0
+            || (i == 1 && market)
+            || line == "Next check"
+            || line.starts_with(crate::movements::context::DATE_PREFIX);
+        (bold, line)
+    })
 }
 
 pub(super) fn markdown(text: &str) -> String {
@@ -734,6 +738,22 @@ mod tests {
         }
         Ok(())
     }
+    #[test]
+    fn telegram_dates_are_bold_on_both_routes() {
+        let timing = "📅 Expected resolution · 10 Jun 2027 12:30 UTC";
+        let text = format!("Title\nYES 40¢ → 47¢\n{timing}\nVenue rules · Example");
+        assert!(markdown(&text).contains(&format!("\n**{timing}**\nVenue rules")));
+        let encoded = text.encode_utf16().collect::<Vec<_>>();
+        let bold = entities(&text);
+        assert_eq!(bold.len(), 2);
+        let start = bold[1]["offset"].as_u64().unwrap() as usize;
+        let len = bold[1]["length"].as_u64().unwrap() as usize;
+        assert_eq!(
+            String::from_utf16(&encoded[start..start + len]).unwrap(),
+            timing
+        );
+    }
+
     #[test]
     fn both_telegram_routes_emphasize_the_same_lines() {
         let text = alerts::example();
