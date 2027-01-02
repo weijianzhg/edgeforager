@@ -221,12 +221,12 @@ fn movement_watch_uses_private_route_and_distinct_transitions() -> Result<()> {
     );
     assert_eq!(text.matches("Related news · AP").count(), 2);
     assert_eq!(
-        text.matches("Eligible for resolution · 01 Jan 2030 00:00 UTC\nRelated news · AP")
+        text.matches("**📅 Eligible for resolution · 01 Jan 2030 00:00 UTC**\nRelated news · AP")
             .count(),
         2
     );
     assert!(text.contains(
-        "Expected resolution · 10 Jun 2027 12:30 UTC\nVenue rules · The official CPI release"
+        "**📅 Expected resolution · 10 Jun 2027 12:30 UTC**\nVenue rules · The official CPI release"
     ));
     assert!(text.contains("Oregon Senate election results delayed"));
     assert!(text.contains("https://news.google.com/rss/articles/TestStory?oc=5"));

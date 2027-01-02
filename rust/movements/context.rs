@@ -222,8 +222,10 @@ fn news_line(quote: &Value, news: &[Value]) -> Option<String> {
     match_news(quote, &prepare_news(news))
 }
 
+pub(crate) const DATE_PREFIX: &str = "📅 ";
+
 fn resolution_time(contract: &str, quote: &Value) -> Option<String> {
-    let date = |value: &Value| DateTime::from_timestamp(value.as_i64()?, 0);
+    let date = |value: &Value| DateTime::from_timestamp(value.as_i64().filter(|t| *t > 0)?, 0);
     let (label, when) = if contract.starts_with("K:") {
         match date(&quote[7]) {
             Some(expected) => ("Expected resolution", expected),
@@ -232,7 +234,10 @@ fn resolution_time(contract: &str, quote: &Value) -> Option<String> {
     } else {
         ("Eligible for resolution", date(&quote[5])?)
     };
-    Some(format!("{label} · {} UTC", when.format("%d %b %Y %H:%M")))
+    Some(format!(
+        "{DATE_PREFIX}{label} · {} UTC",
+        when.format("%d %b %Y %H:%M")
+    ))
 }
 
 fn venue_rules(quote: &Value) -> Option<String> {
@@ -330,6 +335,19 @@ fn matching_requires_timely_and_specific_reporting() {
 }
 
 #[test]
+fn invalid_estimates_fall_back_to_trading_close_only_on_kalshi() {
+    for bad in [Value::Null, json!("invalid"), json!(0), json!(i64::MAX)] {
+        let quote = json!([400000, 123, "Title", "slug", null, 1800000000, null, bad]);
+        assert_eq!(
+            resolution_time("K:X", &quote).as_deref(),
+            Some("📅 Trading closes · 15 Jan 2027 08:00 UTC")
+        );
+        let missing_end = json!([400000, 123, "Title", "slug", null, bad, null, 1800000000]);
+        assert_eq!(resolution_time("P:12", &missing_end), None);
+    }
+}
+
+#[test]
 fn missing_news_uses_safe_venue_background_or_original_message() {
     let mut moves = json!([{"contract":"K:X","line":"price"}]);
     let mut b = json!({"prices":{"K:X":[200000,123,"Title","slug"]}});
@@ -347,7 +365,7 @@ fn missing_news_uses_safe_venue_background_or_original_message() {
     append(&mut moves, &b);
     assert_eq!(
         moves[0]["line"],
-        "price\nTrading closes · 15 Jan 2027 08:00 UTC"
+        "price\n📅 Trading closes · 15 Jan 2027 08:00 UTC"
     );
     b["prices"]["K:X"][6] =
         json!("The market settles on the national average at $3.25.\nhttps://invalid.example/@bot");

@@ -36,10 +36,10 @@ fn add(
     venue_id: Option<&str>,
     market: &V,
 ) {
-    let price = if key.starts_with("K:") {
-        &market["last_price_dollars"]
+    let (price, end) = if key.starts_with("K:") {
+        (&market["last_price_dollars"], &market["close_time"])
     } else {
-        &market["lastTradePrice"]
+        (&market["lastTradePrice"], &market["endDate"])
     };
     let Some(p) = probability(price).filter(|p| *p > 0.) else {
         return;
@@ -54,7 +54,7 @@ fn add(
                 title.chars().take(160).collect::<String>(),
                 slug.chars().take(180).collect::<String>(),
                 venue_id,
-                timestamp(&market["close_time"]).or_else(|| timestamp(&market["endDate"])),
+                timestamp(end),
                 market["rules_primary"]
                     .as_str()
                     .or_else(|| market["description"].as_str())
@@ -516,6 +516,7 @@ fn only_live_traded_yes_contracts() {
     poly(&[m], &mut out, 5);
     assert_eq!(out["P:17"][0], 400000);
     assert_eq!(out["P:17"][4], "111:222");
+    assert_eq!(out["P:17"][5], 1893456000);
     let mut e = json!({"category":"Elections","markets":[{"ticker":"Y","close_time":"2030-01-01T00:00:00Z","market_type":"binary","status":"active","last_price_dollars":"0.2000"}]});
     kalshi(&[e.clone()], &mut out, 5);
     assert_eq!(out["K:Y"][0], 200000);
