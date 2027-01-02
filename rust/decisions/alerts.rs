@@ -811,7 +811,7 @@ mod tests {
         let mut metals = dex.clone();
         metals.markets = vec!["commodities".into(), "prediction-markets".into()];
         metals.commodities = vec!["SI=F".into()];
-        let commodity = json!({"mandate_name":"PRIVATE","authoritative_numbers":{"mode":"multi-asset"},"alpha_metrics":{"ranked_universe":[{"asset_class":"commodities","venue":"futures-energy","currency":"USD","symbol":"SI=F","price":45.,"change_pct":2.,"observed_ts":100}]}});
+        let commodity = json!({"mandate_name":"PRIVATE","analyst_summary":"PRIVATE statement balance","authoritative_numbers":{"mode":"multi-asset"},"alpha_metrics":{"ranked_universe":[{"asset_class":"commodities","venue":"futures-energy","currency":"USD","symbol":"SI=F","price":45.,"change_pct":2.,"observed_ts":100}]}});
         let base = json!({"mandate_name":"PRIVATE","block":123,"observed_utc":"2026-12-05T00:45:00Z","authoritative_numbers":{"mode":"base-dex","net_usdc":0.4,"route":{"buy_pool":"P1","sell_pool":"U5"}},"alpha_metrics":{"direction":"CROSS_VENUE_ARB"}});
         assert!(scoped_facts(&commodity, Some(&dex)).is_none());
         assert!(scoped_facts(&base, Some(&metals)).is_none());
@@ -829,6 +829,13 @@ mod tests {
                 "sent"
             );
         }
+        // Reopening the receipt store must not send the same public fact twice.
+        assert_eq!(
+            dispatch(&db, &n, "SI=F", 100, false, None, || panic!(
+                "duplicate send"
+            ))?,
+            "duplicate"
+        );
         Ok(())
     }
     #[test]

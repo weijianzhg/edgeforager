@@ -4,6 +4,8 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+- Update OpenClaw to 2026.12.27 for the analyst, verifier, private files and full EC2 setup. Refresh the [WSL image](docs/wsl.md#verify-the-sandbox-and-run) and rebuild the document image with `./deploy/documents.sh` if you use private files.
+
 ## 0.9.0 · Draft
 
 ### Projects and scheduling
