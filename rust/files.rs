@@ -430,6 +430,14 @@ impl MandateFiles {
         self.selection.blobs.len()
     }
 
+    pub(crate) fn require_current(&self) -> Result<()> {
+        ensure!(
+            crate::mandates::current(&self.id, &self.revision)?.is_some(),
+            "Private file mandate changed or is no longer active"
+        );
+        Ok(())
+    }
+
     pub(crate) fn for_analyst(&self, profile: &Value, spec: &Value) -> Result<&Selection> {
         ensure!(
             profile["mandate_id"] == self.id && profile["mandate_revision"] == self.revision,
@@ -721,6 +729,85 @@ mod tests {
         b.settings.markets.clear();
         upload(&b, "QQ==")?;
         assert!(snapshot(root, &b)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn private_scan_preflight_requires_all_bound_local_routes() -> Result<()> {
+        use crate::team::{PrivateScanRoute, PrivateScanRoutes, Role};
+        let files = MandateFiles {
+            id: "synthetic-owner".into(),
+            revision: "synthetic-revision".into(),
+            selection: Selection {
+                manifest: json!([]),
+                blobs: vec![("source-1.txt".into(), b"synthetic".to_vec())],
+            },
+        };
+        let profile = json!({
+            "mandate_id":"synthetic-owner", "mandate_revision":"synthetic-revision",
+            "active_chat_model":"local", "research_mandate":"synthetic question",
+        });
+        let catalog = json!({
+            "local":{"id":"local","role":"chat","backend":"llama-server","installed":true},
+            "other":{"id":"other","role":"chat","backend":"llama-server","installed":true},
+            "hosted":{"id":"hosted","role":"chat","backend":"bedrock","region":"eu-west-1","installed":true},
+            "endpoint":{"id":"endpoint","role":"chat","backend":"external-openai","installed":true},
+            "missing":{"id":"missing","role":"chat","backend":"llama-server","installed":false},
+            "regional":{"id":"regional","role":"chat","backend":"llama-server","region":"eu-west-1","installed":true},
+            "specialist":{"id":"specialist","role":"decision","backend":"llama-server","installed":true},
+        });
+        let resolve = |p: &Value| {
+            PrivateScanRoutes::resolve(&files, p, |role| Ok(catalog[role.model(p)?].clone()))
+        };
+        let mut local = profile.clone();
+        local["team_models"] = json!({"research":"other"});
+        let routes = resolve(&local)?;
+        routes.require_same(Role::Planner, &catalog["local"])?;
+        routes.require_same(Role::Research, &catalog["other"])?;
+        routes.require_same(Role::Verifier, &catalog["local"])?;
+        // Matching IDs do not authorise a changed backend or launch spec.
+        let mut changed = catalog["local"].clone();
+        changed["backend"] = json!("external-openai");
+        assert!(routes.require_same(Role::Planner, &changed).is_err());
+        changed = catalog["local"].clone();
+        changed["model_path"] = json!("synthetic-changed-path");
+        assert!(routes.require_same(Role::Planner, &changed).is_err());
+        assert!(routes.require_same(Role::Verifier, &catalog["other"]).is_err());
+        for field in ["mandate_id", "mandate_revision"] {
+            let mut invalid = local.clone();
+            invalid[field] = json!("stale");
+            assert!(resolve(&invalid).is_err());
+        }
+        // Inherited and explicit routes must be checked before any model is
+        // obtained. Exercise every role, including an otherwise unused planner.
+        for id in [
+            "hosted", "endpoint", "missing", "regional", "specialist", "unknown",
+        ] {
+            let mut inherited = profile.clone();
+            inherited["active_chat_model"] = json!(id);
+            assert!(resolve(&inherited).is_err());
+            for role in ["planner", "research", "verifier"] {
+                let mut invalid = profile.clone();
+                invalid["team_models"] = json!({});
+                invalid["team_models"][role] = json!(id);
+                let Err(err) = resolve(&invalid) else {
+                    panic!("invalid role accepted");
+                };
+                assert!(err.is::<PrivateScanRoute>());
+                assert!(!err.to_string().contains("synthetic"));
+            }
+        }
+        // A malformed selection and resolver errors also fail closed.
+        let mut invalid = profile.clone();
+        invalid["team_models"]["planner"] = json!(42);
+        assert!(resolve(&invalid).is_err());
+        let Err(err) = PrivateScanRoutes::resolve(&files, &profile, |_| {
+            Err(anyhow::anyhow!("synthetic private diagnostic"))
+        }) else {
+            panic!("resolver error accepted");
+        };
+        assert!(err.is::<PrivateScanRoute>());
+        assert!(!err.to_string().contains("synthetic"));
         Ok(())
     }
 

@@ -173,6 +173,70 @@ pub(crate) fn refresh(start: &V) -> Result<std::borrow::Cow<'_, V>> {
     Ok(std::borrow::Cow::Owned(result))
 }
 
+// Deliberately omit any model, project or file identifiers from a route error.
+#[derive(Debug)]
+pub(crate) struct PrivateScanRoute;
+impl PrivateScanRoute {
+    pub(crate) const MESSAGE: &str =
+        "Private files require current managed local models for planning, research and review";
+}
+impl std::fmt::Display for PrivateScanRoute {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(Self::MESSAGE)
+    }
+}
+impl std::error::Error for PrivateScanRoute {}
+
+// All three roles can receive the question or derived private evidence. Resolve
+// them before the first turn, including optional hints. Retain exact specs,
+// rather than only IDs, so later dispatch cannot reload a different endpoint.
+pub(crate) struct PrivateScanRoutes([V; 3]);
+impl PrivateScanRoutes {
+    pub(crate) fn resolve(
+        files: &crate::files::MandateFiles,
+        profile: &V,
+        mut resolve: impl FnMut(Role) -> Result<V>,
+    ) -> Result<Self> {
+        let mut checked = |role| -> Result<V> {
+            let spec = resolve(role).map_err(|_| PrivateScanRoute)?;
+            files
+                .for_analyst(profile, &spec)
+                .map_err(|_| PrivateScanRoute)?;
+            ensure!(
+                spec["role"] == "chat" && spec["installed"] == true,
+                PrivateScanRoute
+            );
+            Ok(spec)
+        };
+        let planner = checked(Planner)?;
+        let research = checked(Research)?;
+        let verifier = checked(Verifier)?;
+        Ok(Self([planner, research, verifier]))
+    }
+    fn spec(&self, role: Role) -> Result<&V> {
+        Ok(&self.0[match role {
+            Planner => 0,
+            Research => 1,
+            Verifier => 2,
+            Chat => return Err(PrivateScanRoute.into()),
+        }])
+    }
+    pub(crate) fn require_same(&self, role: Role, spec: &V) -> Result<()> {
+        ensure!(self.spec(role)? == spec, PrivateScanRoute);
+        Ok(())
+    }
+}
+
+fn require_current_private_routes(p: &V) -> Result<()> {
+    let current = profile().map_err(|_| PrivateScanRoute)?;
+    ensure!(
+        current["active_chat_model"] == p["active_chat_model"]
+            && current["team_models"] == p["team_models"],
+        PrivateScanRoute
+    );
+    Ok(())
+}
+
 // Only one managed model per worker. Roles using the same model share a
 // warm server, never a sandbox or a conversation. Drop before switching.
 pub(crate) enum Session<'a> {
@@ -184,6 +248,87 @@ pub(crate) enum Session<'a> {
     },
 }
 impl Session<'_> {
+    pub(crate) fn preflight_private_scan(
+        &self,
+        profile: &V,
+        files: &crate::files::MandateFiles,
+    ) -> Result<PrivateScanRoutes> {
+        files.require_current().map_err(|_| PrivateScanRoute)?;
+        match self {
+            Self::Fixed(model) => {
+                PrivateScanRoutes::resolve(files, profile, |_| Ok(model.spec().clone()))
+            }
+            Self::Routed {
+                profile: p,
+                region,
+                slot,
+            } => {
+                require_current_private_routes(p)?;
+                let routes = PrivateScanRoutes::resolve(files, profile, |role| {
+                    analyst::selected_model(role.model(p)?, *region)
+                })?;
+                if let Some(warm) = slot.as_ref() {
+                    for role in [Planner, Research, Verifier] {
+                        if routes.spec(role)?["id"] == warm.model_id() {
+                            routes.require_same(role, warm.spec())?;
+                        }
+                    }
+                }
+                Ok(routes)
+            }
+        }
+    }
+
+    pub(crate) fn scan_analyst(
+        &mut self,
+        role: Role,
+        routes: Option<&PrivateScanRoutes>,
+        profile: &V,
+        files: Option<&crate::files::MandateFiles>,
+    ) -> Result<&Analyst> {
+        let (routes, files) = match (routes, files) {
+            (None, None) => return self.analyst(role),
+            (Some(routes), Some(files)) => (routes, files),
+            _ => return Err(PrivateScanRoute.into()),
+        };
+        files.require_current().map_err(|_| PrivateScanRoute)?;
+        let spec = routes.spec(role)?;
+        files
+            .for_analyst(profile, spec)
+            .map_err(|_| PrivateScanRoute)?;
+        let model = match self {
+            Self::Fixed(model) => *model,
+            Self::Routed {
+                profile: p,
+                region,
+                slot,
+            } => {
+                require_current_private_routes(p)?;
+                let id = role.model(p).map_err(|_| PrivateScanRoute)?;
+                let current = analyst::selected_model(id, *region).map_err(|_| PrivateScanRoute)?;
+                routes.require_same(role, &current)?;
+                if let Some(warm) = slot.as_ref().filter(|a| a.model_id() == id) {
+                    routes.require_same(role, warm.spec())?;
+                } else {
+                    slot.take();
+                    **slot = Some(Analyst::from_private_spec(spec.clone())?);
+                }
+                // Startup can take time. A changed route must not receive a
+                // turn just because it was valid when the process started.
+                require_current_private_routes(p)?;
+                let current = analyst::selected_model(id, *region).map_err(|_| PrivateScanRoute)?;
+                routes.require_same(role, &current)?;
+                slot.as_ref().context("Model unavailable")?
+            }
+        };
+        files.require_current().map_err(|_| PrivateScanRoute)?;
+        routes.require_same(role, model.spec())?;
+        files
+            .for_analyst(profile, model.spec())
+            .map_err(|_| PrivateScanRoute)?;
+        Ok(model)
+    }
+
     pub(crate) fn analyst(&mut self, role: Role) -> Result<&Analyst> {
         let (profile, region, slot) = match self {
             Self::Fixed(model) => return Ok(model),

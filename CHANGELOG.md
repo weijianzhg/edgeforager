@@ -4,6 +4,8 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+- File-backed scheduled research verifies all participating team models use managed local inference before starting.
+
 ## 0.9.0 · Draft
 
 ### Projects and scheduling

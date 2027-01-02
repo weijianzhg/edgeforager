@@ -426,6 +426,19 @@ impl Model {
         ensure!(!crate::stopping(), "Inference cancelled");
         Self::launch(selected(id, region)?, study)
     }
+    // Launch the exact specification authorised by the private scan preflight.
+    // Do not resolve an ID again against a catalog that may have changed.
+    pub(super) fn for_private_scan(spec: V) -> Result<Self> {
+        ensure!(!crate::stopping(), "Inference cancelled");
+        ensure!(
+            spec["role"] == "chat"
+                && spec["backend"] == "llama-server"
+                && spec["region"].is_null()
+                && spec["installed"] == true,
+            "Private files require a managed local model"
+        );
+        Self::launch(spec, false)
+    }
     pub(super) fn for_documents(id: &str, trust_endpoint: bool) -> Result<Self> {
         ensure!(!crate::stopping(), "Inference cancelled");
         // Authorize the exact spec before checking resources or starting any
