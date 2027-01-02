@@ -45,7 +45,7 @@ For Bedrock, use `./install.sh --bedrock` with AWS CLI v2 supporting `aws config
 
 Set `EDGEFORAGER_HOME` to a new absolute directory before setup to evaluate this checkout with independent settings. The default directory is `~/.edgeforager/`. The installer leaves existing profiles in place. Review the saved public request plan with `./edgeforager collect --dry-run` before starting live work.
 
-The optional user units under `deploy/systemd` invoke `~/.local/bin/edgeforager`. Confirm which checkout that link selects before installing any units. The scan timer starts a fresh one-cycle watch every five minutes using the saved markets. Use a persistent `./edgeforager watch` process instead if you need different market and news intervals. The swarm timer checks for spare resources and fresh successful crypto scans. Installation does not activate either service.
+The optional user units under `deploy/systemd` invoke `~/.local/bin/edgeforager`. Confirm which checkout that link selects before installing any units. The scan timer checks for due projects on each minute boundary. If upgrading from the older five-minute timer, update the installed timer and reload the user units, or run a persistent `./edgeforager watch` for clock-based schedules. The swarm timer checks for spare resources and fresh successful crypto scans. Installation does not activate either service.
 
 ## Check correctness and measure offline replay
 

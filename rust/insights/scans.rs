@@ -229,7 +229,7 @@ pub(super) fn status(root: &Path) -> Result<V> {
     } else {
         V::Null
     };
-    let model = p["active_chat_model"].as_str();
+    let model = crate::team::Role::Research.model(&p).ok();
     let resources = analyst::model_resources(model)?;
     out["resources"] = project(
         &resources,
@@ -272,6 +272,18 @@ pub(super) fn status(root: &Path) -> Result<V> {
         let revision = m.revision();
         let mut row = json!({"id":m.id,"name":m.name,"enabled":m.enabled,"interval_seconds":m.settings.interval,
             "provider_access":crate::sources::scheduled::check_access(&m.settings.plugins).is_ok()});
+        if let Some(c) = &m.settings.calendar {
+            row["calendar"] = json!(c);
+            row["interval_seconds"] = V::Null;
+            if m.enabled
+                && research["mode"] == "enabled"
+                && (research["watching"] == true || research["scheduled"] == true)
+                && let Some(t) = c.next(chrono::Local::now())
+            {
+                row["next_estimate_utc"] = json!(t.to_utc().to_rfc3339());
+                row["estimate_elapsed"] = json!(false);
+            }
+        }
         let filename = format!("{}.json", digest(&m.id));
         if let Some((run, _)) = reports::document(&root.join("audit/runs"), &filename)
             && run["mandate_id"] == m.id
@@ -283,6 +295,7 @@ pub(super) fn status(root: &Path) -> Result<V> {
                 row["latest"]["delivery"] = receipt(root, &text(&card["card_id"]));
             }
             if m.enabled
+                && m.settings.calendar.is_none()
                 && research["mode"] == "enabled"
                 && research["hours"]["open"] == true
                 && (research["watching"] == true || research["scheduled"] == true)

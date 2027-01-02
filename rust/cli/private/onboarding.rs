@@ -210,7 +210,7 @@ pub(super) fn review(
                 "Polymarket and Kalshi every 10 minutes. Market Insights installed paused until you add a model.",
             );
         }
-        status("Main research starts paused. Manage each watch under Mandates.");
+        status("Main research starts paused. Manage each watch under Projects.");
     } else {
         status(&format!(
             "{}  ·  every {} seconds",
@@ -256,7 +256,7 @@ pub(super) fn finish(starter: bool, prices_only: bool, model: Option<&str>, host
     );
     if starter && model.is_none() {
         println!(
-            "  Polymarket and Kalshi are ready. To use Market Insights, choose a model with edgeforager setup, then enable it under Mandates."
+            "  Polymarket and Kalshi are ready. To use Market Insights, choose a model with edgeforager setup, then enable it under Projects."
         );
     } else if !prices_only && model.is_none() {
         println!("  Add a model before starting research with edgeforager setup.");

@@ -100,7 +100,7 @@ fn index(root: &Path) -> Result<Vec<Entry>> {
                     mandate: mandate(&card).into(),
                     name: card["mandate_name"]
                         .as_str()
-                        .unwrap_or("Unnamed mandate")
+                        .unwrap_or("No recorded project")
                         .chars()
                         .take(80)
                         .collect(),
@@ -224,31 +224,62 @@ fn alert_detail(line: &str) -> String {
     )
 }
 
-fn render_alert(entry: &Entry, line: &str) -> String {
+fn review_item(entry: &Entry, title: &str, source: &str, action: String) -> String {
     use html_escape::encode_text;
-    let time = chrono::DateTime::from_timestamp_millis(entry.completed).unwrap();
-    let (label, link) = if entry.id.starts_with("market-") {
-        (
+    let time = chrono::DateTime::from_timestamp_millis(entry.completed)
+        .map(|t| t.format("%d %b %Y · %H:%M UTC").to_string())
+        .unwrap_or_else(|| "Time unavailable".into());
+    format!(
+        r#"<li class="review-item"><div><strong>{}</strong><small>{} · {} · {time}</small></div>{action}</li>"#,
+        encode_text(title),
+        encode_text(&entry.name),
+        encode_text(source)
+    )
+}
+
+fn render_alert(entry: &Entry, line: &str) -> String {
+    let (headline, details) = line.split_once('\n').unwrap_or((line, ""));
+    if entry.id.starts_with("market-") {
+        return review_item(
+            entry,
+            headline,
             "AI alert · Values checked",
             format!(
-                r#"<a href="/market-insights/{}">Open Market Insights →</a>"#,
+                r#"<a href="/market-insights/{}">Market Insights →</a>"#,
                 crate::digest(&entry.mandate)
             ),
-        )
+        );
+    }
+    // Price alerts have no saved decision. Keep their original context and
+    // vetted links available on demand without manufacturing a report.
+    let action = if details.trim().is_empty() {
+        String::new()
     } else {
-        ("Price alert · Cause unverified", String::new())
+        format!(
+            r#"<details data-key="{}"><summary>View alert</summary><p>{}</p></details>"#,
+            crate::digest(&entry.id),
+            details
+                .lines()
+                .map(alert_detail)
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
     };
-    let (headline, details) = line.split_once('\n').unwrap_or((line, ""));
-    format!(
-        r#"<article class="review-alert"><small>{} · {}</small><h3>{}</h3><p>{}</p><small>{label}</small> {link}</article>"#,
-        encode_text(&entry.name),
-        time.format("%d %b %Y · %H:%M UTC"),
-        encode_text(headline),
-        details
-            .lines()
-            .map(alert_detail)
-            .collect::<Vec<_>>()
-            .join("\n")
+    review_item(entry, headline, "Price alert · Cause unverified", action)
+}
+
+fn render_review(entry: &Entry, card: &V) -> String {
+    let title = card["alpha_metrics"]["instrument"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Research decision");
+    let source = findings::source_label(card["source_mode"].as_str());
+    // Only indexed, validated card IDs can become report paths.
+    review_item(
+        entry,
+        title,
+        source,
+        format!(r##"<a href="#/reports/{}">View report →</a>"##, entry.id),
     )
 }
 
@@ -329,7 +360,13 @@ pub(super) fn page(root: &Path, query: &str, limit: usize, roster: &[Mandate]) -
             let (card, _) = reports::saved_card(root, &i.id)?;
             ((selected.is_empty() || mandate(&card) == selected)
                 && (!reviews || card["verdict"] == "REVIEW"))
-                .then(|| findings::render(&card, &staged, &history))
+                .then(|| {
+                    if reviews {
+                        render_review(i, &card)
+                    } else {
+                        findings::render(&card, &staged, &history)
+                    }
+                })
         })
         .collect::<String>();
     Ok(serde_json::to_vec(
@@ -347,6 +384,28 @@ mod tests {
         assert!(!alert_detail("<script>alert(1)</script>").contains("<script>"));
         let link = alert_detail(r#"https://kalshi.com/markets/test" onclick="alert(1)"#);
         assert!(link.contains("Open market") && !link.contains(r#"onclick=""#));
+    }
+
+    #[test]
+    fn review_rows_link_to_reports_and_leave_the_details_there() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        save_json(
+            root.join("cards/card-demo.json"),
+            &json!({
+                "card_id":"card-demo","verdict":"REVIEW","source_mode":"archive",
+                "mandate_name":"<script>","alpha_metrics":{"instrument":"ABC & DEF"},
+                "analyst_summary":"private summary","strongest_objection":"private objection"
+            }),
+        )?;
+        let result: V = serde_json::from_slice(&page(root, "reviews=true", 10, &[])?)?;
+        let html = txt(&result["html"]);
+        assert!(html.contains("ABC &amp; DEF") && html.contains("&lt;script&gt;"));
+        assert!(html.contains("Archive replay") && html.contains("#/reports/card-demo"));
+        assert!(
+            !html.contains("private") && !html.contains("<article") && !html.contains("<details")
+        );
+        Ok(())
     }
 
     #[test]
@@ -380,6 +439,11 @@ mod tests {
         assert_eq!(counts["reviews"], 3);
         assert_eq!(latest.as_deref(), Some("card-recent"));
         let first = get("mandate=a&reviews=true&page=1")?;
+        // The project overview shows the full review count, even when
+        // only one result fits on the first page.
+        assert_eq!(counts["mandates"][0]["id"], "a");
+        assert_eq!(counts["mandates"][0]["reviews"], first["count"]);
+        assert_eq!(first["count"], 2);
         assert_eq!(first["pages"], 2);
         assert!(txt(&first["html"]).contains("#/reports/card-recent"));
         let second = get("reviews=true&mandate=a&page=2")?;

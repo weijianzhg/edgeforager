@@ -147,7 +147,9 @@ fn explanation(c: &V, base: bool) -> String {
         ));
     }
     if c["rejected_by_validator"] == true || c["sandbox_checks_matched"] == false {
-        lines.push("Validation failed. See the checks below.".into());
+        if c["validator_flags"][0].is_string() {
+            lines.push("Validation failed.".into());
+        }
     } else if n["fits_portfolio"] == false && net.is_some_and(|v| v > 0.) {
         lines.push("The estimate failed the portfolio rules.".into());
     } else if a["conviction_tier"] == "NO_EDGE" && net.is_some_and(|v| v > 0.) {
@@ -283,12 +285,8 @@ pub(super) fn historical_test(c: &V) -> Option<V> {
     }))
 }
 
-pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> String {
-    let b = snapshot(dir, c).unwrap_or_default();
-    let a = &c["alpha_metrics"];
-    let n = &c["authoritative_numbers"];
-    let top = &a["ranked_universe"][0];
-    let row = b["instruments"]
+fn matching_quote<'a>(b: &'a V, top: &V) -> &'a V {
+    b["instruments"]
         .as_array()
         .and_then(|rows| {
             rows.iter().find(|r| {
@@ -297,7 +295,115 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
                     && r["price"] == top["price"]
             })
         })
-        .unwrap_or(&V::Null);
+        .unwrap_or(&V::Null)
+}
+
+pub(super) fn source_label(mode: Option<&str>) -> &str {
+    match mode {
+        Some("live-openshell-a") => "Live snapshot",
+        Some("pinned-openshell-a") => "Historical block",
+        Some("archive") => "Archive replay",
+        Some(s) => s,
+        None => "Collection mode unknown",
+    }
+}
+
+// Findings, report details and the latest-run drawer all describe the same
+// saved decision. Age is measured at the decision, never at page load.
+pub(super) fn decision_brief(c: &V, b: &V) -> V {
+    let mode = source_label(
+        c["source_mode"]
+            .as_str()
+            .or_else(|| b["source_mode"].as_str()),
+    );
+    let top = &c["alpha_metrics"]["ranked_universe"][0];
+    let utc = |s: &V| s.as_str()?.parse::<chrono::DateTime<chrono::Utc>>().ok();
+    let quote = top["observed_ts"]
+        .as_i64()
+        .or_else(|| matching_quote(b, top)["observed_ts"].as_i64())
+        .and_then(|t| chrono::DateTime::from_timestamp(t, 0));
+    let observed = quote
+        .or_else(|| utc(&c["observed_utc"]))
+        .or_else(|| utc(&b["observed_utc"]));
+    let decision = utc(&c["created_utc"]);
+    let mut timing = vec![mode.to_string()];
+    if let Some((start, end)) = observed.zip(decision).filter(|(start, end)| end >= start) {
+        let seconds = (end - start).num_seconds();
+        let age = match seconds {
+            0..60 => format!("{seconds}s"),
+            60..3600 => format!("{}m {}s", seconds / 60, seconds % 60),
+            3600..86400 => format!("{}h {}m", seconds / 3600, seconds % 3600 / 60),
+            _ => format!("{}d {}h", seconds / 86400, seconds % 86400 / 3600),
+        };
+        let subject = if quote.is_some() { "Quote" } else { "Snapshot" };
+        timing.push(format!("{subject} age at decision · {age}"));
+    }
+    timing.push(
+        observed
+            .map(|d| d.format("Observed %e %b %Y, %H:%M:%S UTC").to_string())
+            .unwrap_or_else(|| "Observation time unavailable".into()),
+    );
+    if let Some(d) = decision {
+        timing.push(d.format("Decision %e %b %Y, %H:%M:%S UTC").to_string());
+    }
+
+    let mut objections = Vec::new();
+    let mut gaps = Vec::new();
+    for (i, review) in c["verification"]["agents"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        if !c["snapshot_id"].is_string() || review["snapshot_id"] != c["snapshot_id"] {
+            continue;
+        }
+        let (items, issue) = match review["status"].as_str() {
+            Some("CONTRADICTED") => (&mut objections, "conflicting evidence"),
+            Some("INSUFFICIENT_EVIDENCE") => (&mut gaps, "missing evidence"),
+            _ => continue,
+        };
+        let reason = review["reason"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(|s| format!(" · {s}"))
+            .unwrap_or_default();
+        items.push(format!("Reviewer {} found {issue}{reason}", i + 1));
+    }
+    objections.extend(gaps);
+    for flag in c["validator_flags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(V::as_str)
+    {
+        if !flag.is_empty() {
+            objections.push(flag.to_string());
+        }
+    }
+    if objections.is_empty() && c["sandbox_checks_matched"] == false {
+        objections.push("Sandbox and host checks disagree.".into());
+    }
+    if objections.is_empty() && c["rejected_by_validator"] == true {
+        objections.push("Validation failed.".into());
+    }
+    let verdict = match c["verdict"].as_str() {
+        Some("REVIEW") => "For review",
+        Some("REJECT") => "Rejected",
+        Some("INSUFFICIENT_EVIDENCE") => "Insufficient evidence",
+        Some("EXPIRED") => "Expired",
+        Some(s) => s,
+        None => "No recorded decision",
+    };
+    json!({"verdict":verdict, "timing":timing.join(" · "), "objections":objections})
+}
+
+pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> String {
+    let b = snapshot(dir, c).unwrap_or_default();
+    let a = &c["alpha_metrics"];
+    let n = &c["authoritative_numbers"];
+    let top = &a["ranked_universe"][0];
+    let row = matching_quote(&b, top);
     let base =
         n["mode"] == "base-dex" || n["route"].is_object() || a["direction"] == "CROSS_VENUE_ARB";
     let venue = top["venue"].as_str().or_else(|| row["venue"].as_str());
@@ -315,30 +421,7 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
     let source = c["source_mode"]
         .as_str()
         .or_else(|| b["source_mode"].as_str());
-    let mode = match source {
-        Some("live-openshell-a") => "Live snapshot",
-        Some("pinned-openshell-a") => "Historical block",
-        Some("archive") => "Archive replay",
-        Some(s) => s,
-        None => "Collection mode unknown",
-    };
-    let time = top["observed_ts"]
-        .as_i64()
-        .or_else(|| row["observed_ts"].as_i64())
-        .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
-        .or_else(|| {
-            c["observed_utc"]
-                .as_str()?
-                .parse::<chrono::DateTime<chrono::Utc>>()
-                .ok()
-        })
-        .map(|d| d.format("%e %b %Y, %H:%M:%S UTC").to_string())
-        .unwrap_or_else(|| field(&c["observed_utc"]));
-    let decision = c["created_utc"]
-        .as_str()
-        .and_then(|s| s.parse::<chrono::DateTime<chrono::Utc>>().ok())
-        .map(|d| format!(" · Decision {}", d.format("%e %b %Y, %H:%M:%S UTC")))
-        .unwrap_or_default();
+    let brief = decision_brief(c, &b);
     let title = if base && n["route"].is_object() {
         format!(
             "{} → {}",
@@ -359,6 +442,20 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
         .map(|s| format!("Review priority {s:.0} / 100"))
         .unwrap_or_else(|| "Unscored".into());
     let mut reason = explanation(c, base);
+    if let Some(issue) = brief["objections"][0].as_str() {
+        reason = format!(
+            "<strong class=\"decision-issue\">{}</strong><br>{reason}",
+            esc(issue)
+        );
+    } else if let Some(objection) = c["strongest_objection"]
+        .as_str()
+        .filter(|s| !s.is_empty() && *s != "Not provided by model.")
+    {
+        reason.push_str(&format!(
+            "<br><strong>Objection</strong> · {}",
+            esc(objection)
+        ));
+    }
     if let Some(gap) = a["evidence_gaps"][0].as_str() {
         reason.push_str(&format!("<br><strong>Evidence gap</strong> · {}", esc(gap)));
     }
@@ -443,15 +540,11 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
             format!("{fit} · {why}")
         },
     );
-    let flags = list(&c["validator_flags"]);
+    let flags = list(&brief["objections"]);
     entry(
         "Validation",
         if !flags.is_empty() {
             flags
-        } else if c["sandbox_checks_matched"] == false {
-            "Sandbox and host checks disagree.".into()
-        } else if c["rejected_by_validator"] == true {
-            "Rejected by the validator.".into()
         } else if c["rejected_by_validator"] == false && c["validator_flags"] == json!([]) {
             "No flags recorded.".into()
         } else {
@@ -496,16 +589,16 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
     format!(
         r#"<article class="finding" data-key="{key}">
         <div class="line"><b>{title}</b><span class="tag {cls}">{}</span><span class="score">{score}</span></div>
-        <small class="origin">{mandate}{} · {} · Observed {time}{decision}</small>
+        <small class="origin">{mandate}{} · {}</small>
         <div class="finding-body"><div><h3>Why this result?</h3><p>{reason}</p></div>{chart}</div>
         {comparisons}{test}{link}<details class="evidence"><summary>Evidence and checks</summary>
             <dl>{evidence}</dl>
             <details class="raw"><summary>Raw data (JSON)</summary><pre>{}</pre></details>
         </details>
     </article>"#,
-        field(&c["verdict"]),
+        field(&brief["verdict"]),
         esc(provider),
-        esc(mode),
+        field(&brief["timing"]),
         esc(&format!("{raw:#}"))
     )
 }
@@ -513,6 +606,49 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brief_leads_with_matching_conflicts_and_dates_the_quote_at_decision_time() {
+        let card = json!({"verdict":"REJECT","model_verdict":"REVIEW","source_mode":"archive",
+            "snapshot_id":"saved", "alpha_metrics":{"ranked_universe":[{"observed_ts":100}]},
+            "observed_utc":"1970-01-01T00:02:00Z","created_utc":"1970-01-01T00:02:05Z",
+            "verification":{"agents":[
+                {"snapshot_id":"old","status":"CONTRADICTED","reason":"Wrong snapshot"},
+                {"snapshot_id":"saved","status":"INSUFFICIENT_EVIDENCE","reason":"No volume"},
+                {"snapshot_id":"saved","status":"CONTRADICTED","reason":"<img> Wrong units"},
+                {"snapshot_id":"saved","status":"SUPPORTED","reason":"Agreed"}
+            ]},"validator_flags":["Flagged by validator"]});
+        let brief = decision_brief(&card, &V::Null);
+        assert_eq!(brief["verdict"], "Rejected");
+        assert!(txt(&brief["timing"]).starts_with("Archive replay · Quote age at decision · 25s"));
+        assert_eq!(
+            brief["objections"],
+            json!([
+                "Reviewer 3 found conflicting evidence · <img> Wrong units",
+                "Reviewer 2 found missing evidence · No volume",
+                "Flagged by validator"
+            ])
+        );
+        let html = render(&card, Path::new("missing"), &Default::default());
+        assert!(
+            html.split_once("<details")
+                .unwrap()
+                .0
+                .contains("&lt;img&gt; Wrong units")
+        );
+        assert!(!html.contains("<img>") && !html.contains("Wrong snapshot"));
+    }
+
+    #[test]
+    fn brief_never_guesses_age_or_treats_a_researcher_objection_as_a_veto() {
+        let mut card = json!({"verdict":"REVIEW","strongest_objection":"Check later",
+            "created_utc":"2026-01-01T12:00:00Z"});
+        let brief = decision_brief(&card, &V::Null);
+        assert!(txt(&brief["timing"]).contains("Observation time unavailable"));
+        assert_eq!(brief["objections"], json!([]));
+        card["observed_utc"] = json!("2026-01-02T12:00:00Z");
+        assert!(!txt(&decision_brief(&card, &V::Null)["timing"]).contains("age at decision"));
+    }
 
     #[test]
     fn repeated_reviews_keep_observation_and_decision_times_separate() -> anyhow::Result<()> {

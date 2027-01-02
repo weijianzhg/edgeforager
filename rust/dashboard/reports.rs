@@ -214,6 +214,7 @@ fn decision(root: &Path, id: &str, detail: bool) -> Option<V> {
         if let Some(spec) = findings::historical_test(&c) {
             entry["historical_test"] = spec;
         }
+        entry["brief"] = findings::decision_brief(&c, &entry["evidence"]["snapshot"]);
         entry["card"] = c;
     }
     Some(entry)

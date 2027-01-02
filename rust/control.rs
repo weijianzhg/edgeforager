@@ -262,9 +262,7 @@ pub fn change(data: &Value) -> Result<()> {
             }
             if crate::mandates::requires_model_at_start()? {
                 let p = profile()?;
-                let model = p["active_chat_model"]
-                    .as_str()
-                    .context("Choose a model with edgeforager setup before running research.")?;
+                let model = crate::team::Role::Research.model(&p)?;
                 let spec = &analyst::models()?[model];
                 // Re-enable explicit CLI runs without opting into hosted inference.
                 if spec["backend"] == "bedrock" && old != Enabled {

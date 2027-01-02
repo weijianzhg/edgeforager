@@ -16,6 +16,7 @@ use std::{
 };
 
 mod gpu;
+mod preview;
 pub use gpu::gpu_model;
 
 fn expand(path: &str) -> PathBuf {
@@ -160,7 +161,7 @@ fn region_ok(region: &str) -> bool {
         std::sync::LazyLock::new(|| Regex::new("^[a-z]{2}-[a-z]+-[1-9][0-9]?$").unwrap());
     !region.starts_with("cn-") && REGION_RE.is_match(region)
 }
-fn selected(model: &str, region: Option<&str>) -> Result<V> {
+pub(crate) fn selected(model: &str, region: Option<&str>) -> Result<V> {
     let mut spec = catalog()?[model].take();
     ensure!(
         spec["role"] == "chat",
@@ -530,7 +531,15 @@ impl Model {
             "edgeforager-local"
         }
     }
-    pub fn chat(&self, mut data: V, timeout: Duration) -> Result<(bool, Vec<u8>)> {
+    pub fn chat(&self, data: V, timeout: Duration) -> Result<(bool, Vec<u8>)> {
+        self.chat_with_progress(data, timeout, None)
+    }
+    pub(super) fn chat_with_progress(
+        &self,
+        mut data: V,
+        timeout: Duration,
+        progress: Option<&super::ProjectProgress>,
+    ) -> Result<(bool, Vec<u8>)> {
         // Waiting for scan priority consumes the guest's remaining turn.
         let deadline = Instant::now() + timeout;
         self.check()?;
@@ -604,7 +613,19 @@ impl Model {
                         .eq_ignore_ascii_case("text/event-stream")
                 });
             let mut raw = vec![];
-            response.take(16 * 1024 * 1024 + 1).read_to_end(&mut raw)?;
+            let mut limited = response.take(16 * 1024 * 1024 + 1);
+            if sse
+                && self.spec["backend"] == "llama-server"
+                && let Some(progress) = progress
+            {
+                preview::read(limited, &mut raw, progress).context(
+                    "The model connection closed before the answer was complete. Try again.",
+                )?;
+            } else {
+                limited.read_to_end(&mut raw).context(
+                    "The model connection closed before the response was complete. Try again.",
+                )?;
+            }
             ensure!(raw.len() <= 16 * 1024 * 1024, "Oversized model response");
             check_completion(&raw, sse, &data)?;
             self.check()?;

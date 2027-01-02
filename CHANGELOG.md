@@ -4,21 +4,32 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
-- Update OpenClaw to 2026.12.26 for the analyst, verifier and full EC2 setup. Refresh the [WSL image](docs/wsl.md#verify-the-sandbox-and-run) and rebuild the document image with `./deploy/documents.sh` if you use private files.
+- Update OpenClaw to 2026.12.27 for the analyst, verifier, private files and full EC2 setup. Refresh the [WSL image](docs/wsl.md#verify-the-sandbox-and-run) and rebuild the document image with `./deploy/documents.sh` if you use private files.
 
-- Attach [private files](docs/private-files.md) to one research mandate in OpenShell. Terminal studies and folder sync use a separate library.
+## 0.9.0 · Draft
 
-- Build a standalone Pi extension archive with `node integrations/pi/pack.mjs`. It uses the same adapter as the analyst CLI.
-- [Bring Mo to your desktop](docs/mascot.md#desktop-pet) with `edgeforager mo`. Close the terminal once the cube appears. Click Mo to start, pause or resume research and open the dashboard.
+### Projects and scheduling
 
-## 0.8.0 · Draft
+- [Start a project](docs/features.md#ask-a-question-or-schedule-a-project) with a title. Existing mandates appear in the sidebar. Edit or remove either starter and restore it from **Profile settings → Default projects**.
+- Ask Mo about current markets, test an idea once or change a schedule in chat. Review the proposed changes before saving. Schedule by interval or choose specific days and times on the research host.
+- Choose a shared OpenClaw model in **Team** or set separate models for chat, planning, research and review. Open **Activity** to follow the agent map and inspect past runs across projects. Open **Findings** inside a project for its review queue.
+
+### Private files and integrations
+
+- Attach [private files](docs/private-files.md) to individual projects. Scheduled research can use them through a managed local model in OpenShell. Chat cannot open uploads. Terminal studies and folder sync use a separate library.
+- [Bring Mo to your desktop](docs/mascot.md#desktop-pet) with `edgeforager mo` to see activity, control research or open the dashboard.
+- Build a standalone Pi extension with `node integrations/pi/pack.mjs`. The OpenClaw plugin and Pi extension share the same adapter code as the CLI.
+
+[Full release notes and upgrade instructions](deploy/release/notes/v0.9.0.md)
+
+## [0.8.0](https://github.com/weijianzhg/edgeforager/releases/tag/v0.8.0) · 2026-12-30
 
 ### Research from your existing agent
 
 - Install the [native OpenClaw plugin](docs/agent-workflows.md#openclaw) as a package or load the adapter from your local EdgeForager installation. Choose one method per Gateway.
-- [Set up a mandate in OpenClaw or Pi](docs/agent-workflows.md), review the sources and frequency, then save it paused or start monitoring. Findings return to the same private conversation. [Watch the OpenClaw demo with simulated prices](README.md#use-with-your-existing-agent).
+- [Set up a mandate in OpenClaw or Pi](docs/agent-workflows.md), review the sources and frequency, then save it paused or start monitoring. Findings return to the same private conversation. [Watch the OpenClaw demo with simulated prices](docs/use-with-your-agent.md#receive-alerts-in-chat).
 - Check one US stock against QQQ, SPY, DIA or IWM once or on a schedule. The fixed rule measures underperformance since the previous close and skips stale or misaligned quotes.
-- [Try a one-off market question](README.md#use-with-your-existing-agent) with the read-only ClawHub skill or MCP tools, including a [LangChain example](docs/sources.md#langchain). The README release badge now requests a five-minute cache.
+- [Try a one-off market question](docs/use-with-your-agent.md#check-a-market-once) with the read-only ClawHub skill or MCP tools, including a [LangChain example](docs/sources.md#langchain). The README release badge now requests a five-minute cache.
 
 ### Alert review
 

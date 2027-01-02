@@ -26,9 +26,9 @@ timeout 15 openshell gateway info -o json |
   ' >/dev/null || fail "Start the local Docker-backed OpenShell gateway. See docs/wsl.md."
 
 # No checkout, private profile or model files enter the build context.
-image=localhost/edgeforager-openclaw:2026.12.26
+image=localhost/edgeforager-openclaw:2026.12.27
 docker build --network=none --tag "$image" - <<'DOCKERFILE'
-FROM ghcr.io/openclaw/openclaw:2026.12.26@sha256:3769edc15332de597516537340d26577b47ffdc10b39983243740467125272da
+FROM ghcr.io/openclaw/openclaw:2026.12.27@sha256:d79d3e568b873ffb5980f8938b0eb21cd9082bde30104c8d057a6143971e8033
 WORKDIR /sandbox
 DOCKERFILE
 

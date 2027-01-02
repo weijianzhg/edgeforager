@@ -102,7 +102,7 @@ pub(crate) fn saved_review(m: &Mandate) -> Option<Value> {
         .then_some(saved)
 }
 
-fn saved_plan(m: &Mandate) -> Option<Value> {
+pub(crate) fn saved_plan(m: &Mandate) -> Option<Value> {
     let path = review_path(m);
     let (saved, _) =
         crate::dashboard::reports::document(path.parent()?, path.file_name()?.to_str()?)?;
@@ -155,7 +155,7 @@ impl Shared {
         &self,
         m: &Mandate,
         snapshot: &Value,
-        analyst: Result<&crate::analyst::Analyst, &'static str>,
+        analyst: Result<&mut crate::team::Session<'_>, &'static str>,
     ) -> Result<Value> {
         let count = crate::rows(&snapshot["rows"]).len();
         let requested = crate::rows(&snapshot["universe"]).len();
@@ -181,6 +181,11 @@ impl Shared {
                 .filter(|v| v.is_object())
                 .cloned()
                 .or_else(|| saved_plan(m));
+            let failure = analyst
+                .as_ref()
+                .err()
+                .copied()
+                .unwrap_or("Review unavailable");
             let result = match analyst {
                 Ok(analyst) => {
                     if communication_plan.is_none()
@@ -234,7 +239,7 @@ impl Shared {
                 }
                 saved["unavailable"] = json!(true);
                 row["attention"] = json!({"unavailable":true});
-                row["status"] = json!(analyst.err().unwrap_or("Review unavailable"));
+                row["status"] = json!(failure);
             }
             crate::save_json(review_path(m), &saved)?;
             if reviewed.is_none() {
@@ -282,6 +287,8 @@ fn enabled(key: Option<&str>) -> Option<Mandate> {
 struct View<'a> {
     #[serde(flatten)]
     snapshot: &'a Value,
+    #[serde(rename = "outsideHours", skip_serializing_if = "std::ops::Not::not")]
+    outside_hours: bool,
     #[serde(rename = "intervalSeconds")]
     interval: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -308,8 +315,15 @@ fn review_view(saved: Option<Value>, end: i64) -> Value {
     }
 }
 
-fn latest(m: &Mandate) -> Result<Vec<u8>> {
-    if !crate::control::enabled().unwrap_or(false) {
+fn latest(m: &Mandate, project_link: bool) -> Result<Vec<u8>> {
+    // The project page can display a dated, revision-matched saved scan
+    // outside working hours. A manual stop or pause still closes access.
+    let active = crate::control::enabled().unwrap_or(false);
+    let outside_hours = !active
+        && project_link
+        && crate::control::local_status()
+            .is_ok_and(|s| s["mode"] == "enabled" && s["hours"]["open"] == false);
+    if !active && !outside_hours {
         return Ok(serde_json::to_vec(&json!({"status":"paused"}))?);
     }
     // Recheck the pointer on every request. Reuse immutable content across
@@ -323,12 +337,15 @@ fn latest(m: &Mandate) -> Result<Vec<u8>> {
     {
         return Ok(serde_json::to_vec(&View {
             snapshot: &snapshot,
+            outside_hours,
             interval: m.settings.interval,
             attention: (snapshot["reviewRequested"] == true)
                 .then(|| review_view(saved_review(m), end)),
         })?);
     }
-    Ok(serde_json::to_vec(&json!({"status":"waiting"}))?)
+    Ok(serde_json::to_vec(
+        &json!({"status":if outside_hours {"paused"} else {"waiting"}}),
+    )?)
 }
 
 #[test]
@@ -351,7 +368,7 @@ pub fn response(key: Option<&str>, available: bool) -> Result<Vec<u8>> {
     let data = if available {
         json!(watch.is_some())
     } else if let Some(m) = watch {
-        return latest(&m);
+        return latest(&m, key.is_some());
     } else {
         json!({"status":"disabled"})
     };

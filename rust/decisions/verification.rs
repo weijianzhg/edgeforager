@@ -148,13 +148,37 @@ fn team_size(turn: &Value) -> usize {
         .clamp(1, 3)
 }
 
+// Specialize the reviewers already needed for the frozen questions. Everyone
+// still checks the full claim and has the same power to reject it.
+fn focus(index: usize, count: usize) -> (&'static str, &'static str) {
+    match (index, count) {
+        (_, 1) => (
+            "General review",
+            "Check the calculations, source quality and assumptions together.",
+        ),
+        (0, _) => (
+            "Quantitative checks",
+            "Recalculate the decisive comparison where possible. Check signs, denominators, thresholds, units and fees.",
+        ),
+        (1, _) => (
+            "Evidence quality",
+            "Check timestamps, trading sessions, source independence, gaps and whether a comparison uses equivalent observations.",
+        ),
+        _ => (
+            "Research assumptions",
+            "Challenge the interpretation. Look for alternative explanations and identify what would falsify the conclusion.",
+        ),
+    }
+}
+
 pub(crate) fn review(
     manager: &Analyst,
     input: &Value,
     turn: &Value,
     mut progress: impl FnMut(usize, usize),
-) -> Result<Value> {
+) -> Result<(Value, Vec<String>)> {
     let count = team_size(turn);
+    let mut assignments = Vec::new();
     let questions = rows(&turn["verification_planner"]["questions"]);
     let mut agents = Vec::new();
     for i in 0..count {
@@ -168,6 +192,10 @@ pub(crate) fn review(
             .cloned()
             .collect::<Vec<_>>();
         let mut prompt = PROMPT.replace("EVIDENCE_KEYS", &keys.join(", "));
+        let (specialty, task) = focus(i, count);
+        prompt.push_str(&format!(
+            "\nAdditional focus for your independent review: {task}"
+        ));
         if packet["evidence"]["portfolio_workbook"].is_object() {
             prompt.push_str("\nThe independent Rust verifier read the frozen original inside OpenShell C. Compare each portfolio claim with portfolio_workbook. Row numbers refer to Daily, Accounts and Positions respectively. Signed direction is provided without quantities. Public feed gaps describe public market data only. They cannot establish whether a workbook field is missing. Partial coverage leaves omitted values unknown. Check the market reasoning separately. Do not infer support for unverified amounts or reveal account details.");
         }
@@ -175,14 +203,16 @@ pub(crate) fn review(
             .review_turn(&packet, &prompt)
             .context("OpenShell C result verification failed")?;
         let mut report = review_opinion(&packet, &reply);
+        report["focus"] = json!(specialty);
         for key in ["snapshot_id", "omitted", "questions"] {
             report[key] = packet[key].take();
         }
         report["runtime"] = reply["runtime"].clone();
         report["returned_utc"] = reply["returned_utc"].clone();
+        assignments.push(prompt);
         agents.push(report);
     }
-    Ok(json!(agents))
+    Ok((json!(agents), assignments))
 }
 
 // Combine the host-checked rules and all required opinions. No voting,
@@ -233,6 +263,34 @@ pub(super) fn finish(result: &mut Value, turn: &Value, snapshot: &str) -> Value 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn complementary_reviews_do_not_add_workers_or_change_the_veto() {
+        for n in 0..=5 {
+            let mut turn = json!({"verification_planner":{"questions":vec!["check"; n]}});
+            let count = team_size(&turn);
+            assert_eq!(count, n.clamp(1, 3));
+            let mut specialties = std::collections::BTreeSet::new();
+            let mut reports = Vec::new();
+            for i in 0..count {
+                let (specialty, task) = focus(i, count);
+                assert!(specialties.insert(specialty));
+                assert!(!task.is_empty());
+                reports
+                    .push(json!({"focus":specialty,"snapshot_id":"frozen","status":"SUPPORTED"}));
+            }
+            turn["agents"] = json!(reports);
+            assert_eq!(
+                finish(&mut json!({"flags":[]}), &turn, "frozen")["status"],
+                "PASS"
+            );
+            turn["agents"][count - 1]["status"] = json!("CONTRADICTED");
+            assert_eq!(
+                finish(&mut json!({"flags":[]}), &turn, "frozen")["status"],
+                "FAIL"
+            );
+        }
+    }
 
     fn sample(q: &str, answer: &str, rows: Value) -> (Value, Value) {
         let input = json!({"profile":{"research_mandate":q,"portfolio":{"secret":"PRIVATE"}},"bundle":{

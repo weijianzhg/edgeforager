@@ -72,6 +72,8 @@ fn describe(active: &Active, control: &Value) -> Status {
                     ScanPhase::Analyst => ANALYSE,
                     ScanPhase::Verifier | ScanPhase::Reviewing { .. } => REVIEW,
                     ScanPhase::Finishing => ("busy", "Finishing", "Making final checks"),
+                    ScanPhase::Insights => ("busy", "Reviewing", "Reviewing market signals"),
+                    ScanPhase::Briefing => ("busy", "Writing", "Writing a briefing"),
                     ScanPhase::Prices => ("busy", "Scanning", "Checking prices"),
                 };
             }

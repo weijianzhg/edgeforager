@@ -48,6 +48,7 @@ function swarmGroups(activity, roster) {
   };
   const phases = {
     preparing: ["scan", "Scan setup"], prices: ["scan", "Price monitor"],
+    insights: ["scan", "Market Insights"], briefing: ["scan", "Briefing"],
     planning: ["verify", "Verification planner"], analyst: ["study", "Analyst"],
     verifier: ["verify", "Rules worker"], reviewing: ["verify", "Verification agent"],
     finishing: ["scan", "Final checks"],

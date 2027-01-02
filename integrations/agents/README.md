@@ -8,7 +8,7 @@ Review the proposed rule with `/ef review`. Try `/ef once CODE` to check the fig
 
 ## Before enabling
 
-- Requires an EdgeForager 0.8.0 analyst build, a dedicated profile, a private single-owner OpenClaw Gateway on loopback and a model with tool calling. Live public data collection requires OpenShell. Tested with OpenClaw 2026.12.24 on Linux ARM64.
+- Requires an EdgeForager 0.9.0 analyst build, a dedicated profile, a private single-owner OpenClaw Gateway on loopback and a model with tool calling. Live public data collection requires OpenShell. Tested with OpenClaw 2026.12.24 on Linux ARM64.
 - Follow the [setup guide](https://github.com/weijianzhg/edgeforager/blob/main/docs/agent-workflows.md). Configure absolute paths to the binary and profile, and a dedicated session key. Do not load an exported copy alongside this plugin.
 - The plugin executes the configured local EdgeForager binary. It invokes the local OpenClaw CLI to deliver findings. Keep the Gateway and watcher running. Anyone with access to that session, host or model provider may see the results.
 - The model can preview and inspect. A user confirms a plan before saving or starting it. Prices can be delayed. A price gap measures relative performance and cannot establish its cause.

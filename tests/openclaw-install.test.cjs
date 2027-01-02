@@ -6,7 +6,7 @@ const { spawnSync } = require("node:child_process");
 // Exercise only the OpenClaw block. No host commands or network access.
 const script = fs.readFileSync(require.resolve("../deploy/ec2/prepare-ubuntu.sh"), "utf8");
 const block = script.match(/^openclaw_version=.+?\n(?=if ! command -v openshell )/ms)[0];
-const target = "OpenClaw 2026.12.26";
+const target = "OpenClaw 2026.12.27";
 function prepare(current, { preview = false, installed = target } = {}) {
   const mocks = `
     node() { :; }
@@ -25,10 +25,10 @@ function prepare(current, { preview = false, installed = target } = {}) {
 }
 
 test("full EC2 setup installs or upgrades to the exact release", () => {
-  for (const current of ["", "OpenClaw 2026.12.22", target + "-beta.1"]) {
+  for (const current of ["", "OpenClaw 2026.12.22", "OpenClaw 2026.12.26", target + "-beta.1"]) {
     const result = prepare(current);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^install --prefix \/fixture\/\.local -g openclaw@2026\.12\.26 /);
+    assert.match(result.stdout, /^install --prefix \/fixture\/\.local -g openclaw@2026\.12\.27 /);
   }
 });
 

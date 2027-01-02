@@ -11,25 +11,11 @@
   font-variant-numeric: tabular-nums;
 }
 .finding-tools {
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 16px;
 }
-.finding-tools label {
-  margin: 0;
-  font-size: 14px;
-}
-.finding-tools #finding-mandate {
-  width: min(100%, 360px);
-  text-overflow: ellipsis;
-}
-#finding-status {
-  margin-left: auto;
-}
-@media (max-width: 760px) {
-  .finding-tools { gap: 8px; }
-  .finding-tools #finding-mandate { width: 100%; }
-  #finding-status { margin: 0 auto 0 0; }
-}
+.finding-tools:has(#finding-status:empty):has(#finding-pages[hidden]) { display: none; }
 .finding-tools button {
   padding: 6px 14px;
   font-size: 14px;
@@ -557,16 +543,72 @@
   margin-top: 12px;
 }
 
-.review-alert {
-  margin: 14px 0;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: 12px;
-  background: var(--panel);
+#reading-panel { margin-bottom: 14px; }
+#reading-panel > summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+#cards { list-style: none; padding: 0; margin: 0; }
+.review-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 16px 2px;
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
-.review-alert h3 { margin: 8px 0; }
-.review-alert p { white-space: pre-wrap; margin: 8px 0; }
-.review-alert p:empty { display: none; }
-.review-alert > a { margin-left: 12px; }
+.review-item:first-child { border-top: 1px solid var(--line); }
+.review-item strong { font-weight: 540; line-height: 1.45; }
+.review-item small { display: block; margin-top: 4px; line-height: 1.5; }
+.review-item a, .review-item summary { color: var(--accent); font-size: 14px; cursor: pointer; }
+.review-item details[open] { grid-column: 1 / -1; }
+.review-item p { margin: 10px 0 0; white-space: pre-wrap; font-size: 14px; }
+@media (max-width: 600px) {
+  .review-item { grid-template-columns: minmax(0, 1fr); }
+}
+
+.decision-summary {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+#workflow-body .run-summary > strong {
+  font-size: 20px;
+}
+#workflow-body .run-summary .decision-summary small,
+#report-detail .decision-summary small {
+  display: block;
+  margin: 0 0 14px;
+  line-height: 1.6;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.decision-issue { color: #ffbf9e; overflow-wrap: anywhere; }
+.decision-summary .decision-issue {
+  border-left: 2px solid;
+  padding-left: 12px;
+  margin-bottom: 16px;
+  line-height: 1.5;
+}
+#report-detail .decision-issue details {
+  border: none;
+  margin-top: 6px;
+  padding: 0;
+  font-size: 14px;
+}
+#report-detail .decision-summary p {
+  margin: 5px 0 12px;
+}
+#workflow-body .decision-history {
+  border-top: 1px solid var(--line);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#workflow-body .decision-history > summary {
+  font-weight: 600;
+  font-size: 15px;
+  padding: 16px 0;
+}
+#workflow-body .decision-history .workflow-step > p {
+  padding: 0;
+  font-size: 14px;
+  background: transparent;
+}
+#report-detail details > .snapshot { margin-top: 12px; }

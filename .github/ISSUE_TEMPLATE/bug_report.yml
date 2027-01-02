@@ -13,7 +13,7 @@ body:
     attributes:
       label: EdgeForager version or commit
       description: Run `edgeforager --version` or share the commit you built.
-      placeholder: "0.8.0"
+      placeholder: "0.9.0"
     validations:
       required: true
   - type: input
@@ -30,8 +30,8 @@ body:
       label: Steps to reproduce
       description: What did you click or run? Include any setup needed to see the problem.
       placeholder: |
-        1. Open Mandates and select a paused mandate.
-        2. Open Scan schedule and save a one-minute interval.
+        1. Select a paused project under My projects.
+        2. Open Schedule and save a one-minute interval.
         3. Select Daily without saving again.
     validations:
       required: true

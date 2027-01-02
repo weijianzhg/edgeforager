@@ -1,8 +1,11 @@
+mod chat;
+pub(crate) use chat::save_briefing;
 mod comparison;
 mod filters;
 pub(crate) use filters::overview as review_overview;
 mod findings;
 pub(crate) mod reports;
+mod workflow_runs;
 use crate::{read_json, research::validation, state};
 use anyhow::{Result, ensure};
 use serde_json::Value as V;
@@ -131,7 +134,12 @@ fn refresh_quotes() -> Result<()> {
         "Start the dashboard with --preview to refresh quotes."
     );
     ensure!(*status != Some("collecting"), "Already fetching quotes.");
-    let plan = Settings::load()?.plan("", true)?;
+    let plan = crate::mandates::load()?
+        .into_iter()
+        .find(|m| m.id == crate::mandates::PRIMARY && m.enabled)
+        .context("The preview project is paused or no longer exists.")?
+        .settings
+        .plan("", true)?;
     *status = Some("collecting");
     std::thread::spawn(move || {
         let result = crate::collection::live(&plan, false);
@@ -256,6 +264,10 @@ fn activity() -> Result<V> {
         "audit/watch_soak.json",
         "audit/mandates",
         "audit/runs",
+        "schedule.json",
+        "watch-next.json",
+        "research-mode.json",
+        "research-hours.json",
         "memory/settlements.jsonl",
         "../profile.json",
         "../collection.json",
@@ -267,10 +279,17 @@ fn activity() -> Result<V> {
             .ok()
     });
     let preview = *PREVIEW.lock().unwrap();
+    let research = crate::control::status()?;
+    let timing = (
+        &research["watching"],
+        &research["scheduled"],
+        &research["hours"],
+    );
     Ok(
         json!({"preview":preview,"scans":active.scans,"study":active.study,"collecting":active.collectors > 0,
-        "collectors":active.collectors,"jobs":active.jobs,"revision":digest(format!("{times:?}{preview:?}")),
-        "research":crate::control::status()?}),
+        "collectors":active.collectors,"jobs":active.jobs,"chat_busy":chat::busy(),
+        "revision":digest(format!("{times:?}{preview:?}{timing:?}")),
+        "research":research}),
     )
 }
 // Only project public quote fields from a matching live capture. Neither a
@@ -366,6 +385,23 @@ fn summary(limit: usize, act: V) -> Result<V> {
         ) && run["revision"] == revision
         {
             runs[&m.id] = run;
+        }
+        if m.settings.briefing && !m.settings.model_free() && !m.settings.market_insights() {
+            if let Some((brief, _)) = reports::document(
+                &state().join("briefings"),
+                &format!("{}.json", digest(&m.id)),
+            ) && brief["revision"] == revision
+            {
+                let esc = |s: &str| html_escape::encode_text(s).into_owned();
+                let sources = crate::rows(&brief["sources"])
+                    .iter()
+                    .map(|v| esc(txt(v)))
+                    .collect::<Vec<_>>()
+                    .join("<br>");
+                readings.insert(m.id.clone(),V::String(format!(r#"<article class="empty"><div><b>{}</b><small>{}</small><p>{}</p><small>{sources}</small></div></article>"#,
+                    esc(&m.name),esc(txt(&brief["created"])),esc(txt(&brief["answer"])).replace('\n',"<br>"))));
+            }
+            continue;
         }
         if m.enabled
             && !m.settings.plugins.is_empty()
@@ -553,8 +589,20 @@ fn summary(limit: usize, act: V) -> Result<V> {
     } else {
         V::Null
     };
-    let settings = &roster[0].settings;
-    let mandates = roster.iter().map(|m| m.view()).collect::<Vec<_>>();
+    let primary = roster.iter().find(|m| m.id == crate::mandates::PRIMARY);
+    let settings = primary.map(|m| &m.settings);
+    let upcoming = crate::scan::schedule::forecast::estimates(&roster, &act["research"]);
+    let mandates = roster
+        .iter()
+        .map(|m| {
+            let mut view = m.view();
+            if let Some(time) = upcoming.get(&m.id) {
+                // Ship the host offset for this occurrence, even across a DST change.
+                view["next_run"] = json!(time.to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+            }
+            view
+        })
+        .collect::<Vec<_>>();
     let last = latest(state().join("audit/collector_requests.jsonl"));
     let quotes = (cards.is_empty() || !act["preview"].is_null())
         .then(|| first_quotes(&staged, &last))
@@ -564,9 +612,10 @@ fn summary(limit: usize, act: V) -> Result<V> {
     let watch = read_json(state().join("audit/watch_soak.json")).unwrap_or_default();
     let mem = latest(state().join("memory/settlements.jsonl"));
     let models = cached_models()?;
+    let research_model = crate::team::Role::Research.model(&p).ok();
     let resources = analyst::for_model(
         cached_resources()?,
-        &models[p["active_chat_model"].as_str().unwrap_or_default()],
+        &models[research_model.unwrap_or_default()],
     );
     let models: Vec<_> = models
         .as_object()
@@ -600,7 +649,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .max_by_key(|c| txt(&c["created_utc"]))
         .map(|c| txt(&c["card_id"]));
     Ok(
-        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"market_telegram":crate::market_insights::telegram_enabled(&p["notifications"]),"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
+        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"market_telegram":crate::market_insights::telegram_enabled(&p["notifications"]),"model":crate::team::chat(&p).ok(),"research_model":research_model,"alerts":p["notifications"]["mode"],"mandate":primary.map(|m| &m.question),"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
     )
 }
 fn update(path: &str, data: &V) -> Result<V> {
@@ -615,6 +664,9 @@ fn update(path: &str, data: &V) -> Result<V> {
         refresh_quotes()?;
         return activity();
     }
+    if path == "/api/team" {
+        return crate::team::update(data);
+    }
     if path == "/api/alerts" {
         return crate::decisions::telegram::update(data);
     }
@@ -628,13 +680,29 @@ fn update(path: &str, data: &V) -> Result<V> {
         crate::control::change(data)?;
         return activity();
     }
+    if path == "/api/workflow" {
+        // Preview the saved project, including paused ones, without waking a
+        // model, collecting data or sending the instructions back in the URL.
+        let m = crate::mandates::load()?
+            .into_iter()
+            .find(|m| data["id"] == m.id && data["revision"] == m.revision())
+            .context("Project changed. Reopen the workflow.")?;
+        return Ok(json!({
+            "needs": crate::evidence::requirements(&m.question),
+            "communication": crate::attention::project_plan(&m)
+        }));
+    }
     if path == "/api/evidence" {
         return evidence_preview(data);
     }
     if path == "/api/mandates" {
         return crate::mandates::save(data);
     }
+    if path == "/api/schedules" {
+        return chat::confirm(data);
+    }
     if path == "/api/mandate" {
+        let _lock = crate::mandates::lock()?;
         let mut p = profile()?;
         let text = data["mandate"]
             .as_str()
@@ -645,7 +713,7 @@ fn update(path: &str, data: &V) -> Result<V> {
             "Write between 1 and 4096 bytes of instructions."
         );
         ensure!(
-            p["research_mandate"] == data["previous"],
+            p["mandate_deleted"] != true && p["research_mandate"] == data["previous"],
             "Instructions changed. Reload before editing."
         );
         p["research_mandate"] = json!(text);
@@ -656,15 +724,19 @@ fn update(path: &str, data: &V) -> Result<V> {
     let plan = settings.plan("", true)?;
     crate::sources::scheduled::check_access(&plan.plugins)?;
     if path == "/api/collection" {
+        let _lock = crate::mandates::lock()?;
         ensure!(
-            serde_json::to_value(Settings::load()?)? == data["previous"],
+            (!home().join("profile.json").try_exists()? || profile()?["mandate_deleted"] != true)
+                && serde_json::to_value(Settings::load()?)? == data["previous"],
             "Settings changed. Reload before editing."
         );
         settings.save()?;
     }
     Ok(json!({"settings":settings,"plan":plan,"ts":now()}))
 }
+mod stream;
 struct Reply {
+    events: Option<stream::ChatBody>,
     mime: &'static str,
     body: Cow<'static, [u8]>,
     cache_control: &'static str,
@@ -673,6 +745,7 @@ impl Reply {
     fn dynamic(mime: &'static str, body: Vec<u8>) -> Self {
         Self {
             mime,
+            events: None,
             body: Cow::Owned(body),
             cache_control: "no-store",
         }
@@ -685,6 +758,7 @@ impl Reply {
         };
         Self {
             mime,
+            events: None,
             body: Cow::Borrowed(body),
             cache_control,
         }
@@ -693,12 +767,14 @@ impl Reply {
 struct HttpError {
     status: u16,
     message: String,
+    expired_session: bool,
 }
 impl HttpError {
     fn new(status: u16, msg: impl Into<String>) -> Self {
         Self {
             status,
             message: msg.into(),
+            expired_session: false,
         }
     }
 }
@@ -730,6 +806,7 @@ async fn handler(
         return Err(HttpError::new(400, "Invalid host"));
     }
     let path = req.uri().to_string();
+    let stream = path == "/api/chat" && header("Accept") == stream::MIME;
     let body = if req.method() == Method::POST {
         let settings_form = path == "/providers"
             && header("Origin") == format!("http://{host}")
@@ -742,17 +819,30 @@ async fn handler(
                     | "/api/refresh-quotes"
                     | "/api/collection"
                     | "/api/preview"
+                    | "/api/team"
+                    | "/api/chat"
+                    | "/api/chat/prepare"
+                    | "/api/schedules"
                     | "/api/evidence"
+                    | "/api/workflow"
                     | "/api/mandate"
                     | "/api/mandates"
                     | "/api/research"
                     | "/api/validation"
                     | "/api/validation/mandate"
             ) && header("Origin") == format!("http://{host}")
-                && header("X-EdgeForager") == token.as_str()
                 && header("Content-Type") == "application/json")
         {
             return Err(HttpError::new(400, "Invalid local request"));
+        }
+        if !settings_form && header("X-EdgeForager") != token.as_str() {
+            // Only this rejection happens before dispatch and is safe for
+            // the file picker to retry with a fresh dashboard session.
+            return Err(HttpError {
+                status: 400,
+                message: "Dashboard session expired. Refresh the page and try again.".into(),
+                expired_session: true,
+            });
         }
         let max_body = if path == "/api/files" {
             crate::files::MAX_FILE.div_ceil(3) * 4 + 2048
@@ -778,6 +868,9 @@ async fn handler(
     } else {
         return Err(HttpError::new(405, "Invalid method"));
     };
+    if stream && let Some(bytes) = body.as_ref() {
+        return Ok(stream::start(serde_json::from_slice(bytes)?));
+    }
     // File reads and local commands must not block the socket event loop.
     tokio::task::spawn_blocking(move || route(&path, body, &token, limit))
         .await
@@ -800,8 +893,15 @@ fn route(
     let json_type = "application/json; charset=utf-8";
     if let Some(body) = body {
         let data: V = serde_json::from_slice(&body)?;
-        let out = update(path, &data)?;
-        SUMMARY_GEN.fetch_add(1, Ordering::Release);
+        let out = match path {
+            "/api/chat/prepare" => chat::anticipate(&data)?,
+            "/api/chat" => chat::answer(&data, Arc::new(|_, _, _| {}))?,
+            _ => {
+                let result = update(path, &data)?;
+                SUMMARY_GEN.fetch_add(1, Ordering::Release);
+                result
+            }
+        };
         return Ok(Reply::dynamic(json_type, serde_json::to_vec(&out)?));
     }
     Ok(match path {
@@ -838,7 +938,9 @@ fn route(
                 "\n",
                 include_str!("web/findings.css"),
                 "\n",
-                include_str!("web/swarm.css")
+                include_str!("web/swarm.css"),
+                "\n",
+                include_str!("web/projects.css")
             )
             .as_bytes(),
         ),
@@ -852,6 +954,10 @@ fn route(
             Reply::asset("text/javascript", include_bytes!("web/feed-catalog.js"))
         }
         "/files.js" => Reply::asset("text/javascript", include_bytes!("web/files.js")),
+        "/workflow.js" => Reply::asset("text/javascript", include_bytes!("web/workflow.js")),
+        "/team.js" => Reply::asset("text/javascript", include_bytes!("web/team.js")),
+        "/projects.js" => Reply::asset("text/javascript", include_bytes!("web/projects.js")),
+        "/schedule.js" => Reply::asset("text/javascript", include_bytes!("web/schedule.js")),
         "/app.js" => Reply::asset("text/javascript", include_bytes!("web/app.js")),
         "/timeline.js" => Reply::asset("text/javascript", include_bytes!("web/timeline.js")),
         "/reports.js" => Reply::asset("text/javascript", include_bytes!("web/reports.js")),
@@ -873,6 +979,7 @@ fn route(
         }
         "/mo.js" => Reply::asset("text/javascript", include_bytes!("../src/assets/mo.js")),
         "/mo.png" => Reply::asset("image/png", include_bytes!("../src/assets/mo.png")),
+        "/api/team" => Reply::dynamic(json_type, serde_json::to_vec(&crate::team::settings()?)?),
         "/api/alerts" if !home().join("profile.json").exists() => Reply::dynamic(
             json_type,
             serde_json::to_vec(&json!({"needs_profile":true}))?,
@@ -883,6 +990,10 @@ fn route(
         ),
         "/api/validation" => Reply::dynamic(json_type, serde_json::to_vec(&validation::list()?)?),
         "/mo.json" => Reply::dynamic(json_type, serde_json::to_vec(&activity()?)?),
+        p if p == "/api/workflow-runs" || p.starts_with("/api/workflow-runs?") => Reply::dynamic(
+            json_type,
+            workflow_runs::page(&state(), p.split_once('?').map_or("", |(_, q)| q))?,
+        ),
         p if p.starts_with("/api/findings?") => Reply::dynamic(
             json_type,
             filters::page(
@@ -926,14 +1037,17 @@ async fn respond(
     port: u16,
     token: Arc<String>,
     limit: usize,
-) -> Result<Response<Full<Bytes>>, http::Error> {
+) -> Result<Response<http_body_util::Either<Full<Bytes>, stream::ChatBody>>, http::Error> {
     let (status, reply) = match handler(req, port, token, limit).await {
         Ok(reply) => (200u16, reply),
         Err(err) => (
             err.status,
             Reply::dynamic(
                 "application/json",
-                serde_json::to_vec(&json!({"error": err.message})).unwrap_or_default(),
+                serde_json::to_vec(
+                    &json!({"error": err.message, "expired_session": err.expired_session}),
+                )
+                .unwrap_or_default(),
             ),
         ),
     };
@@ -948,7 +1062,10 @@ async fn respond(
         .header("X-Content-Type-Options", "nosniff")
         .header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'")
         .header("Referrer-Policy", "no-referrer")
-        .body(Full::new(bytes))
+        .body(match reply.events {
+            Some(stream) => http_body_util::Either::Right(stream),
+            None => http_body_util::Either::Left(Full::new(bytes)),
+        })
 }
 
 fn serve(port: u16, limit: usize, preview: bool) -> Result<()> {
@@ -962,16 +1079,31 @@ fn serve(port: u16, limit: usize, preview: bool) -> Result<()> {
     })?;
     let token = Arc::new(uuid::Uuid::new_v4().simple().to_string());
     println!("EdgeForager dashboard · http://127.0.0.1:{port}/");
-    if preview && crate::mandates::load()?[0].enabled {
+    if preview
+        && crate::mandates::load()?
+            .iter()
+            .any(|m| m.id == crate::mandates::PRIMARY && m.enabled)
+    {
         println!("Collecting public quotes. Providers can see requested symbols and topics.");
         *PREVIEW.lock().unwrap() = Some("ready");
         refresh_quotes()?;
     }
     // Browsers open several persistent connections at once. An idle socket
     // must never hold a worker while another socket waits to load a script.
-    runtime.block_on(async {
-        loop {
-            let (stream, _) = listener.accept().await?;
+    ctrlc::set_handler(|| crate::STOP.store(true, Ordering::Relaxed))?;
+    let result = runtime.block_on(async {
+        let mut cleanup = Instant::now();
+        while !crate::stopping() {
+            if cleanup.elapsed() >= Duration::from_secs(5) {
+                tokio::task::spawn_blocking(chat::evict_idle);
+                cleanup = Instant::now();
+            }
+            let Ok(connection) =
+                tokio::time::timeout(Duration::from_secs(1), listener.accept()).await
+            else {
+                continue;
+            };
+            let (stream, _) = connection?;
             let _ = stream.set_nodelay(true);
             let token = token.clone();
             tokio::spawn(async move {
@@ -983,7 +1115,12 @@ fn serve(port: u16, limit: usize, preview: bool) -> Result<()> {
                     .await;
             });
         }
-    })
+        Ok(())
+    });
+    // Allow in-flight handlers to release the model before dropping its guard.
+    drop(runtime);
+    chat::shutdown();
+    result
 }
 
 // At most one background inference per dashboard. Never block the HTTP
@@ -1020,7 +1157,7 @@ fn evidence_preview(data: &V) -> Result<V> {
     {
         return Ok(result);
     }
-    let Some(id) = p["active_chat_model"].as_str() else {
+    let Ok(id) = crate::team::Role::Planner.model(&p) else {
         return Ok(result);
     };
     let models = crate::analyst::models()?;

@@ -81,7 +81,7 @@ edgeforager collect --dry-run
 edgeforager dashboard
 ```
 
-Open [Findings](http://127.0.0.1:18895/) and select **Start research**. Or use `edgeforager watch --cycles 1` in another terminal for a single scan. The first prediction scan establishes a baseline. Keep the Mac awake and the gateway running. Linux systemd timers and automatic spare-capacity studies are unavailable on macOS.
+Open [Activity](http://127.0.0.1:18895/#/system) and select **Start research**. Or use `edgeforager watch --cycles 1` in another terminal for a single scan. The first prediction scan establishes a baseline. Keep the Mac awake and the gateway running. Linux systemd timers and automatic spare-capacity studies are unavailable on macOS.
 
 ## Pair a private Telegram chat
 

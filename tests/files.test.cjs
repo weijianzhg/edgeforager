@@ -59,3 +59,30 @@ test("a pending file read cannot follow a mandate switch", async () => {
   assert.deepEqual(requests.map(r => r.payload.action), ["list", "list"]);
   assert.equal($("file-add").disabled, true);
 });
+
+test("a monitor can upload and remove files without promising to read them", async () => {
+  const { $, requests, readers, show } = dashboard();
+  show("Polymarket");
+  requests[0].resolve({allowed:true, files:[]});
+  await tick();
+  assert.equal($("file-add").disabled, false);
+  assert.equal($("file-guidance").hidden, true);
+  assert.match($("file-owner").textContent, /current workflow don’t read/);
+  const picker = $("file-picker");
+  picker.files = [{name:"notes.txt", size:1}];
+  picker.onchange();
+  readers[0].result = "data:text/plain;base64,QQ==";
+  readers[0].onload();
+  await tick();
+  assert.equal(requests[1].payload.action, "add");
+  assert.equal(requests[1].payload.mandate_id, "Polymarket");
+  requests[1].resolve({allowed:true, files:[{name:"notes.txt", id:"one", bytes:1}]});
+  await tick();
+  $("file-list").children[0].children[1].onclick();
+  assert.equal(requests[2].payload.action, "remove");
+  assert.equal(requests[2].payload.id, "one");
+  requests[2].resolve({allowed:true, files:[]});
+  await tick();
+  assert.equal($("file-add").disabled, false);
+  assert.equal($("file-list").children[0].textContent, "No files attached yet.");
+});

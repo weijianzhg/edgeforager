@@ -138,6 +138,10 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plugins: Vec<Plugin>,
     pub base_status: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar: Option<crate::calendar::Calendar>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub briefing: bool,
     pub interval: u64,
     pub news_interval: u64,
     pub retention_days: u64,
@@ -234,6 +238,8 @@ impl Settings {
             plugins: vec![],
             base_status: true,
             interval: 60,
+            briefing: false,
+            calendar: None,
             news_interval: 60,
             retention_days: 0,
         })
@@ -254,10 +260,23 @@ impl Settings {
         s.validate()?;
         Ok(s)
     }
+    pub(crate) fn unconfigured(&self) -> bool {
+        self.markets.is_empty() && self.plugins.is_empty()
+    }
+
     pub fn validate(&self) -> Result<()> {
+        self.validate_project(false)
+    }
+
+    // A paused project may be saved before the user chooses any data.
+    // Executable plans always go through strict validation.
+    pub(crate) fn validate_project(&self, paused: bool) -> Result<()> {
+        if let Some(calendar) = &self.calendar {
+            calendar.validate()?;
+        }
         ensure!(
             list(&self.markets, 4, |s| MARKETS.iter().any(|m| s == m.0))
-                && (!self.markets.is_empty() || !self.plugins.is_empty()),
+                && (paused || !self.unconfigured()),
             "Choose at least one distinct market or provider"
         );
         ensure!(

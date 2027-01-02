@@ -8,7 +8,7 @@
 
 The installer creates a separate WSL 2 distribution called `EdgeForager` with Ubuntu 24.04, systemd, Docker Engine, OpenShell and an `edgeforager` user. Docker Desktop is unnecessary. The [Docker group grants root-level access](https://docs.docker.com/engine/install/linux-postinstall/) inside Ubuntu. OpenShell runs Docker sandboxes sharing the WSL kernel. They provide a different isolation boundary from the Linux microVMs. Use a trusted single-user PC.
 
-The first profile includes Polymarket and Kalshi price alerts. Market Insights is also installed and stays paused until you choose a chat model in setup and enable it under **Mandates**. The installer does not download weights or pair Telegram. Close the dashboard before running the installer again. It recognizes its own distribution and preserves the existing profile. To inspect it, run `wsl -d EdgeForager -u edgeforager --cd ~` in PowerShell. Data lives under `~/.edgeforager`. Stop the dashboard and save your work before running `wsl --terminate EdgeForager` to stop that distribution.
+The first profile includes Polymarket and Kalshi price alerts. Market Insights is also installed and stays paused until you choose a chat model in setup and enable it under **Projects**. The installer does not download weights or pair Telegram. Close the dashboard before running the installer again. It recognizes its own distribution and preserves the existing profile. To inspect it, run `wsl -d EdgeForager -u edgeforager --cd ~` in PowerShell. Data lives under `~/.edgeforager`. Stop the dashboard and save your work before running `wsl --terminate EdgeForager` to stop that distribution.
 
 ### Requirements and limits
 
@@ -81,7 +81,7 @@ export EDGEFORAGER_OPENSHELL_DOCKER=1
 cargo test --release --locked --test analyst -- --ignored --test-threads=1
 ```
 
-After upgrading, rerun `./deploy/wsl.sh` before your next scan. The script builds `localhost/edgeforager-openclaw:2026.12.26` from the pinned OpenClaw image, changing only its working directory. Docker otherwise starts in `/app`, with no `/sandbox` for the worker. The check creates a temporary sandbox, checks its effective offline policy and OpenClaw version, and verifies the non-root user can create the workspace. The integration tests use a synthetic model with real OpenClaw workers and supervisor checks. They require no model weights or provider keys.
+After upgrading, rerun `./deploy/wsl.sh` before your next scan. The script builds `localhost/edgeforager-openclaw:2026.12.27` from the pinned OpenClaw image, changing only its working directory. Docker otherwise starts in `/app`, with no `/sandbox` for the worker. The check creates a temporary sandbox, checks its effective offline policy and OpenClaw version, and verifies the non-root user can create the workspace. The integration tests use a synthetic model with real OpenClaw workers and supervisor checks. They require no model weights or provider keys.
 
 Repeat the export in every terminal that starts EdgeForager. This option pins a local HTTPS gateway and selects the local image for the analyst and verifier. The collector uses the existing Debian image and public feed allowlist. Start the gateway again with `systemctl --user start openshell-gateway` after WSL stops.
 

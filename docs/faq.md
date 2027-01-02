@@ -16,13 +16,15 @@ No. It has no wallet or signing keys and places no orders. A `REVIEW` card flags
 
 ## Who sees my research question?
 
-The collector sends the public plan to approved feeds. Providers can see symbols, search terms, your IP address and timing. Keep private details in **Mandates → Instructions**. Run `./edgeforager collect --dry-run` to inspect the first mandate’s public plan.
+The collector sends the public plan to approved feeds. Providers can see symbols, search terms, your IP address and timing. Keep private details in **Projects → Instructions**. Run `./edgeforager collect --dry-run` to inspect the first mandate’s public plan.
+
+Mo runs in a fresh OpenClaw workspace with the selected project’s instructions, recent conversation, pending edits and run context. Only the managed local model can receive a matching saved finding. Chat cannot open private uploads. For configured projects, every question checks the latest matching snapshot and refreshes all those feeds if the snapshot is missing or older than 30 seconds. The collector receives no chat text. Public snapshots and request receipts can remain in local research storage after you close the conversation.
 
 The selected model receives your question. Local scans have no automatic cloud fallback. An operator endpoint follows its operator’s data practices. If you choose Bedrock, AWS receives prompts and tool results that can include holdings and instructions. Calls can incur charges. Amazon Ergo can route data globally. See [how model requests travel](../ARCHITECTURE.md#where-openclaw-sends-questions).
 
 ## Why do I see quotes but no research cards?
 
-The public preview stops after collection. For local analysis, [configure a model](getting-started.md#local-inference) and select **Start research** in **Findings**. For Bedrock, [run a hosted scan](getting-started.md#amazon-bedrock) with an explicit region. Check **Activity** for the last result and any [scan errors](operations.md#diagnosing-incomplete-scans).
+The public preview stops after collection. For local analysis, [configure a model](getting-started.md#local-inference) and select **Start research** in **Activity**. For Bedrock, [run a hosted scan](getting-started.md#amazon-bedrock) with an explicit region. Check **Activity** for the last result and any [scan errors](operations.md#diagnosing-incomplete-scans).
 
 ## Why does a test say “insufficient evidence”?
 
